@@ -862,15 +862,15 @@
         <button class="mini-btn" id="close-voices" type="button">CLOSE</button>
       </div>
       <div style="display:flex;flex-direction:column;gap:9px;font-size:12px;">
-        <button class="mini-btn" id="btn-announcer-toggle" type="button" style="width:100%;padding:7px;font-size:12px;">RING ANNOUNCER (MALE HIGH-PITCH): ON</button>
+        <button class="mini-btn" id="btn-announcer-toggle" type="button" style="width:100%;padding:7px;font-size:12px;">HINGLISH ANNOUNCER (MALE HIGH-PITCH): ON</button>
         <div>
-          <label style="display:block;color:#38bdf8;font-weight:700;margin-bottom:4px;">Announcer Male Voice (First/Final Round, K.O., Names)</label>
+          <label style="display:block;color:#38bdf8;font-weight:700;margin-bottom:4px;">Announcer Male Voice (First/Final Round, K.O., Hinglish)</label>
           <div style="display:flex;gap:6px;">
             <select id="sel-announcer-voice" style="flex:1;padding:6px;border-radius:6px;background:#1e293b;color:#fff;border:1px solid rgba(255,255,255,0.25);"></select>
             <button class="mini-btn" id="btn-test-announcer" type="button">TEST</button>
           </div>
         </div>
-        <button class="mini-btn" id="btn-charvoice-toggle" type="button" style="width:100%;padding:7px;font-size:12px;">CHARACTER VOICE: OFF (TEXT ONLY)</button>
+        <button class="mini-btn" id="btn-charvoice-toggle" type="button" style="width:100%;padding:7px;font-size:12px;">CHARACTER HINGLISH VOICE: ON (TTS + TEXT)</button>
         <div>
           <label style="display:block;color:var(--gold);font-weight:700;margin-bottom:4px;">Male Voice (Principal, Ranjan, Bhaku, Akhilesh)</label>
           <div style="display:flex;gap:6px;">
@@ -965,46 +965,131 @@
      ============================================================ */
   const FIGHTERS = [
     {
-      id: 'principal', name: 'Langda Principal', announcerName: 'Langda Principal', style: 'Principal Authority',
+      id: 'principal', name: 'Langda Principal', announcerName: 'Langda Principal', announcerHi: 'लंगड़ा प्रिंसिपल',
+      style: 'Principal Authority',
       quote: 'Look pe nahi, book pe dhyan do!',
       speechText: 'Look पे नहीं, Book पे ध्यान दो!',
       phoneticText: 'Look pay naheen, book pay dhyaan do!',
+      lines: {
+        intro: [
+          { q: 'Look pe nahi, book pe dhyan do!', hi: 'Look पे नहीं, Book पे ध्यान दो!', ph: 'Look pay naheen, book pay dhyaan do!' },
+          { q: 'Aaj teri TC kaat dunga!', hi: 'आज तेरी TC काट दूँगा!', ph: 'Aaj tayree TC kaat doonga!' }
+        ],
+        hit: [
+          { q: 'Disciplinary action! Seedha khada reh!', hi: 'Disciplinary action! सीधा खड़ा रह!', ph: 'Disciplinary action! Seedhaa khadaa reh!' },
+          { q: 'Homework kahan hai tera?!', hi: 'Homework कहाँ है तेरा?!', ph: 'Homework kahaan hai tayraa?!' }
+        ],
+        rage: [
+          { q: 'Rusticate kar dunga poore class ke saamne!', hi: 'Rusticate कर दूँगा पूरे class के सामने!', ph: 'Rusticate kar doonga pooray class kay saamnay!' }
+        ],
+        win: [
+          { q: 'Principal sir se panga mehenga padega!', hi: 'Principal Sir से पंगा महंगा पड़ेगा!', ph: 'Principal sir say pangaa mehengaa padaygaa!' }
+        ]
+      },
       voicePitch: 0.90, voiceRate: 0.96,
       skin: '#e2b285', cloth: '#2b303c', accent: '#ffd54a', hair: '#475569',
       pants: '#1e222b', styleType: 'principal', speedMul: 0.98, dmgMul: 1.12
     },
     {
-      id: 'ranjan', name: 'Ranjan Gop', announcerName: 'Ranjan Gop', style: 'Desi Powerhouse',
-      quote: 'Ruk beta!',
-      speechText: 'रुक बेटा!',
-      phoneticText: 'Rook bayta!',
+      id: 'ranjan', name: 'Ranjan Gop', announcerName: 'Ranjan Gop', announcerHi: 'रंजन गोप',
+      style: 'Desi Powerhouse',
+      quote: 'Ruk beta, abhi batata hoon!',
+      speechText: 'रुक बेटा, अभी बताता हूँ!',
+      phoneticText: 'Rook baytaa, abhee bataataa hoon!',
+      lines: {
+        intro: [
+          { q: 'Ruk beta, abhi batata hoon!', hi: 'रुक बेटा, अभी बताता हूँ!', ph: 'Rook baytaa, abhee bataataa hoon!' },
+          { q: 'Ground mera hai, hosh mein reh!', hi: 'Ground मेरा है, होश में रह!', ph: 'Ground mayraa hai, hosh mein reh!' }
+        ],
+        hit: [
+          { q: 'Ye le ek aur bhari mukka!', hi: 'ये ले एक और भारी मुक्का!', ph: 'Yay lay ek aur bhaaree mookkaa!' },
+          { q: 'Hawa nikal gayi na bhai!', hi: 'हवा निकल गई ना भाई!', ph: 'Hawaa nikal gayee naa bhaaee!' }
+        ],
+        rage: [
+          { q: 'Ab asli desi power dekh tu!', hi: 'अब असली देसी power देख तू!', ph: 'Ab aslee daysee power daykh too!' }
+        ],
+        win: [
+          { q: 'Bola tha na, humse na takrao!', hi: 'बोला था ना, हमसे ना टकराओ!', ph: 'Bolaa thaa naa, humsay naa takraao!' }
+        ]
+      },
       voicePitch: 0.94, voiceRate: 0.98,
       skin: '#d9a273', cloth: '#dc2626', accent: '#f59e0b', hair: '#111116',
       pants: '#18181b', styleType: 'brawler', speedMul: 1.04, dmgMul: 1.06
     },
     {
-      id: 'bhaku', name: 'Bhaku NCC', announcerName: 'Bhaku N C C', style: 'NCC Drill Combat',
-      quote: 'Re uchaka!',
-      speechText: 'रे उचक्का!',
-      phoneticText: 'Ray oochakka!',
+      id: 'bhaku', name: 'Bhaku NCC', announcerName: 'Bhaku N C C', announcerHi: 'भकू एन सी सी',
+      style: 'NCC Drill Combat',
+      quote: 'Re uchaka, attention mein khada ho!',
+      speechText: 'रे उचक्का, attention में खड़ा हो!',
+      phoneticText: 'Ray oochakkaa, attention mein khadaa ho!',
+      lines: {
+        intro: [
+          { q: 'Re uchaka, attention mein khada ho!', hi: 'रे उचक्का, attention में खड़ा हो!', ph: 'Ray oochakkaa, attention mein khadaa ho!' },
+          { q: 'NCC drill se bach nahi payega!', hi: 'NCC drill से बच नहीं पाएगा!', ph: 'NCC drill say bach naheen paayaygaa!' }
+        ],
+        hit: [
+          { q: 'Left right! Seedhi parade padegi!', hi: 'Left right! सीधी parade पड़ेगी!', ph: 'Left right! Seedhee parade padaygee!' },
+          { q: 'Discipline todne ki saza milegi!', hi: 'Discipline तोड़ने की सज़ा मिलेगी!', ph: 'Discipline todnay kee sazaa milaygee!' }
+        ],
+        rage: [
+          { q: 'Full NCC salute maar ke patak dunga!', hi: 'Full NCC salute मार के पटक दूँगा!', ph: 'Full NCC salute maar kay patak doonga!' }
+        ],
+        win: [
+          { q: 'Mission complete! Jai Hind!', hi: 'Mission complete! जय हिंद!', ph: 'Mission complete! Jai Hind!' }
+        ]
+      },
       voicePitch: 0.98, voiceRate: 1.02,
       skin: '#d2996a', cloth: '#b59862', accent: '#8b1e24', hair: '#1a1a1f',
       pants: '#9c804d', styleType: 'ncc', speedMul: 1.06, dmgMul: 1.02
     },
     {
-      id: 'akhilesh', name: 'Akhilesh', announcerName: 'Akhilesh', style: 'Speed Taekwondo',
-      quote: 'Ae bhaisahab!',
-      speechText: 'ऐ भाईसाहब!',
-      phoneticText: 'Ay bhaisaab!',
+      id: 'akhilesh', name: 'Akhilesh', announcerName: 'Akhilesh', announcerHi: 'अखिलेश',
+      style: 'Speed Taekwondo',
+      quote: 'Ae bhaisahab, speed dekh meri!',
+      speechText: 'ऐ भाईसाहब, speed देख मेरी!',
+      phoneticText: 'Ay bhaaisaab, speed daykh mayree!',
+      lines: {
+        intro: [
+          { q: 'Ae bhaisahab, speed dekh meri!', hi: 'ऐ भाईसाहब, speed देख मेरी!', ph: 'Ay bhaaisaab, speed daykh mayree!' },
+          { q: 'Blink kiya toh kick padegi!', hi: 'Blink किया तो kick पड़ेगी!', ph: 'Blink kiyaa toh kick padaygee!' }
+        ],
+        hit: [
+          { q: 'Taekwondo tornado kick khaa!', hi: 'Taekwondo tornado kick खा!', ph: 'Taekwondo tornado kick khaa!' },
+          { q: 'Itna slow kyun hai bhai?', hi: 'इतना slow क्यों है भाई?', ph: 'Itnaa slow kyoon hai bhaaee?' }
+        ],
+        rage: [
+          { q: 'Ab lightning combo rukega nahi!', hi: 'अब lightning combo रुकेगा नहीं!', ph: 'Ab lightning combo rookaygaa naheen!' }
+        ],
+        win: [
+          { q: 'Speed ke aage koi tikta nahi!', hi: 'Speed के आगे कोई टिकता नहीं!', ph: 'Speed kay aagay koee tiktaa naheen!' }
+        ]
+      },
       voicePitch: 1.0, voiceRate: 1.02,
       skin: '#e8ba8b', cloth: '#1d4ed8', accent: '#ffd54a', hair: '#111827',
       pants: '#0f172a', styleType: 'akhilesh', speedMul: 1.14, dmgMul: 0.98
     },
     {
-      id: 'puja', name: 'Puja Mam', announcerName: "Puja Ma'am", style: 'Saree Fury',
-      quote: 'Are beta ruk jao!',
-      speechText: 'अरे बेटा रुक जाओ!',
-      phoneticText: 'Aray bayta, rook jaao!',
+      id: 'puja', name: 'Puja Mam', announcerName: "Puja Ma'am", announcerHi: 'पूजा मैम',
+      style: 'Saree Fury',
+      quote: 'Are beta ruk jao, class baaki hai!',
+      speechText: 'अरे बेटा रुक जाओ, class बाकी है!',
+      phoneticText: 'Aray baytaa rook jaao, class baakee hai!',
+      lines: {
+        intro: [
+          { q: 'Are beta ruk jao, class baaki hai!', hi: 'अरे बेटा रुक जाओ, class बाकी है!', ph: 'Aray baytaa rook jaao, class baakee hai!' },
+          { q: 'Attendance laga ke hi bhejungi!', hi: 'Attendance लगा के ही भेजूँगी!', ph: 'Attendance lagaa kay hee bhayjoongee!' }
+        ],
+        hit: [
+          { q: 'Zero marks! Seedha baitho!', hi: 'Zero marks! सीधे बैठो!', ph: 'Zero marks! Seedhay baitho!' },
+          { q: 'Shaitani band karo abhi!', hi: 'शैतानी बंद करो अभी!', ph: 'Shaitaanee band karo abhee!' }
+        ],
+        rage: [
+          { q: 'Ab Mam ka gussa dekho tum!', hi: 'अब Mam का गुस्सा देखो तुम!', ph: 'Ab maam kaa goossaa daykho toom!' }
+        ],
+        win: [
+          { q: 'Class dismissed! Next time padh ke aana!', hi: 'Class dismissed! Next time पढ़ के आना!', ph: 'Class dismissed! Next time padh kay aanaa!' }
+        ]
+      },
       voicePitch: 1.08, voiceRate: 0.98,
       skin: '#f1c59c', cloth: '#c2185b', accent: '#ffd54a', hair: '#111116',
       blouse: '#880e4f', pants: '#ad1457', styleType: 'saree', female: true,
@@ -1311,10 +1396,11 @@
     }
   }
 
-  let charVoiceEnabled = false;
+  let charVoiceEnabled = true;
   let announcerEnabled = true;
   let announcerBusyUntil = 0;
   let _announcerTimer = null;
+  let _dialogTimer = null;
   let lastVoiceAt = 0;
   let cachedVoices = [];
   let voiceMode = 'auto'; // auto | hi | en-in
@@ -1328,6 +1414,8 @@
     voiceMode = localStorage.getItem('t7_voice_mode') || 'auto';
     const annPref = localStorage.getItem('t7_announcer');
     if (annPref === '0') announcerEnabled = false;
+    const cvPref = localStorage.getItem('t7_char_voice');
+    if (cvPref === '0') charVoiceEnabled = false;
   } catch (_) {}
 
   function refreshVoiceCache() {
@@ -1360,6 +1448,14 @@
     return MALE_VOICE_RE.test(voiceLabel(v)) && !isFemVoice(v);
   }
 
+  function isHindiLang(v) {
+    return !!v && (/^hi([-_]|$)/i.test(v.lang || '') || /hindi|हिन्दी/i.test(v.name || ''));
+  }
+
+  function isIndianEnLang(v) {
+    return !!v && (/^en[-_]?in/i.test(v.lang || '') || /india/i.test(v.name || '')) && !isHindiLang(v);
+  }
+
   function pickMaleAnnouncerVoice() {
     const live = refreshVoiceCache();
     const voices = live && live.length ? live : [];
@@ -1375,18 +1471,20 @@
     }
 
     const isEn = (v) => /^en([-_]|$)/i.test(v.lang || '');
-    const isEnIn = (v) => /^en[-_]?in/i.test(v.lang || '') || /india/i.test(v.name || '');
-    const isHi = (v) => /^hi([-_]|$)/i.test(v.lang || '') || /hindi|हिन्दी/i.test(v.name || '');
+    const indianFirst = voiceMode === 'hi'
+      ? [voices.find(v => isHindiLang(v) && isMaleVoice(v)), voices.find(v => isIndianEnLang(v) && isMaleVoice(v))]
+      : [voices.find(v => isIndianEnLang(v) && isMaleVoice(v)), voices.find(v => isHindiLang(v) && isMaleVoice(v))];
 
     const maleVoice =
-      voices.find(v => isEnIn(v) && isMaleVoice(v)) ||
+      indianFirst[0] ||
+      indianFirst[1] ||
       voices.find(v => isEn(v) && isMaleVoice(v)) ||
-      voices.find(v => isHi(v) && isMaleVoice(v)) ||
       voices.find(isMaleVoice);
     if (maleVoice) return { voice: maleVoice, confirmedMale: true };
 
     const fallback =
-      voices.find(v => isEnIn(v) && !isFemVoice(v)) ||
+      voices.find(v => isIndianEnLang(v) && !isFemVoice(v)) ||
+      voices.find(v => isHindiLang(v) && !isFemVoice(v)) ||
       voices.find(v => isEn(v) && !isFemVoice(v)) ||
       voices.find(v => !isFemVoice(v)) ||
       voices.find(isEn) ||
@@ -1394,12 +1492,22 @@
     return { voice: fallback, confirmedMale: false };
   }
 
-  function speakAnnouncer(text, opts) {
-    if (!sfxEnabled || !announcerEnabled || !text) return;
+  function resolveHinglishSpeech(call, voice) {
+    if (!call || typeof call === 'string') return call || '';
+    if (voice) {
+      if (isHindiLang(voice)) return call.hi || call.enIn || call.q || call.ph || '';
+      if (isIndianEnLang(voice)) return call.enIn || call.q || call.ph || call.hi || '';
+      return call.ph || call.enIn || call.q || call.hi || '';
+    }
+    return voiceMode === 'hi' ? (call.hi || call.enIn || call.q || '') : (call.enIn || call.q || call.ph || '');
+  }
+
+  function speakAnnouncer(call, opts) {
+    if (!sfxEnabled || !announcerEnabled || !call) return;
     const cfg = opts || {};
     const nowMs = Date.now();
-    const duckMs = cfg.duckMs || 1900;
-    const blockMs = cfg.blockMs || 1650;
+    const duckMs = cfg.duckMs || 2100;
+    const blockMs = cfg.blockMs || 1800;
     bgmDuckUntil = Math.max(bgmDuckUntil, nowMs + duckMs);
     announcerDuckUntil = Math.max(announcerDuckUntil, nowMs + duckMs);
     announcerBusyUntil = Math.max(announcerBusyUntil, nowMs + blockMs);
@@ -1408,17 +1516,19 @@
       if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
       const synth = window.speechSynthesis;
       const { voice, confirmedMale } = pickMaleAnnouncerVoice();
+      const spokenText = resolveHinglishSpeech(call, voice);
+      if (!spokenText) return;
 
       const dispatch = () => {
         try {
           if (synth.paused && synth.resume) synth.resume();
-          const u = new SpeechSynthesisUtterance(text);
+          const u = new SpeechSynthesisUtterance(spokenText);
           if (voice) u.voice = voice;
-          u.lang = (voice && voice.lang) || 'en-IN';
-          // Male high-pitch arcade ring announcer: keep authentic male resonance high-pitched without sounding female
+          u.lang = (voice && voice.lang) || (voiceMode === 'hi' ? 'hi-IN' : 'en-IN');
+          // Male high-pitch Hinglish announcer: authentic male resonance raised to crisp arena hype register
           if (voice && isFemVoice(voice)) u.pitch = 0.72;
-          else u.pitch = confirmedMale ? (cfg.pitch || 1.38) : (cfg.pitch || 1.24);
-          u.rate = cfg.rate || 1.07;
+          else u.pitch = confirmedMale ? (cfg.pitch || 1.36) : (cfg.pitch || 1.22);
+          u.rate = cfg.rate || 1.05;
           u.volume = 1.0;
           synth.speak(u);
         } catch (_) {}
@@ -1445,6 +1555,18 @@
     return 'Final Round';
   }
 
+  function pickFighterLine(def, cat) {
+    const bank = def.lines && def.lines[cat];
+    if (bank && bank.length) {
+      if (!def._lastLine) def._lastLine = {};
+      let idx = Math.floor(Math.random() * bank.length);
+      if (bank.length > 1 && def._lastLine[cat] === idx) idx = (idx + 1) % bank.length;
+      def._lastLine[cat] = idx;
+      return bank[idx];
+    }
+    return { q: def.quote, hi: def.speechText || def.quote, ph: def.phoneticText || def.quote };
+  }
+
   function pickVoiceFor(def) {
     const live = refreshVoiceCache();
     const voices = live && live.length ? live : [];
@@ -1456,8 +1578,8 @@
       if (ov) return ov;
     }
 
-    const hindi = voices.filter(v => /^hi([-_]|$)/i.test(v.lang || '') || /hindi|हिन्दी/i.test(v.name || ''));
-    const indian = voices.filter(v => /^en[-_]?in/i.test(v.lang || '') || /india/i.test(v.name || ''));
+    const hindi = voices.filter(isHindiLang);
+    const indian = voices.filter(isIndianEnLang);
 
     if (voiceMode === 'hi' && hindi.length > 0) {
       return def.female
@@ -1507,14 +1629,24 @@
     }
   }
 
-  function speakLine(def, text, force, side) {
+  function speakLine(def, catOrText, force, side, opts) {
     if (!def) return;
-    const displayLine = text || def.quote;
+    const cfg = opts || {};
+    let lineObj = null;
+    if (!catOrText || /^(intro|hit|rage|win)$/.test(catOrText)) {
+      lineObj = pickFighterLine(def, catOrText || 'intro');
+    } else if (typeof catOrText === 'object') {
+      lineObj = catOrText;
+    } else {
+      lineObj = { q: catOrText, hi: catOrText, ph: catOrText };
+    }
+    const displayLine = lineObj.q || def.quote;
     if (!displayLine) return;
+
     const nowMs = Date.now();
-    if (!force && nowMs - lastVoiceAt < 4500) return;
+    if (!force && nowMs - lastVoiceAt < 4200) return;
     if (state.playing) {
-      if (state.matchDialogCount >= 5) return;
+      if (state.matchDialogCount >= 8) return;
       state.matchDialogCount++;
     }
     lastVoiceAt = nowMs;
@@ -1543,17 +1675,16 @@
     }
 
     if (!sfxEnabled || !charVoiceEnabled) return;
-    // Never interrupt the male ring announcer (First/Second/Final Round, K.O., Character Names)
-    if (Date.now() < announcerBusyUntil) return;
-    bgmDuckUntil = Date.now() + 2100;
+    if (Date.now() < announcerBusyUntil && !cfg.queueAfterAnnouncer) return;
+
+    bgmDuckUntil = Math.max(bgmDuckUntil, Date.now() + 2100);
     try {
       if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
         const synth = window.speechSynthesis;
-        if (force) synth.cancel();
+        if (force && !cfg.queueAfterAnnouncer && Date.now() >= announcerBusyUntil) synth.cancel();
         if (synth.paused && synth.resume) synth.resume();
         const v = pickVoiceFor(def);
-        const isHindiVoice = !v || /^hi/i.test(v.lang || '') || /hindi|हिन्दी/i.test(v.name || '');
-        const spokenLine = text || (isHindiVoice ? (def.speechText || def.quote) : (def.phoneticText || def.quote));
+        const spokenLine = resolveHinglishSpeech(lineObj, v);
         const u = new SpeechSynthesisUtterance(spokenLine);
         if (v) u.voice = v;
         u.lang = (v && v.lang) || 'hi-IN';
@@ -3897,7 +4028,7 @@
     state.timer = 99;
     state.timerAccum = 0;
     state.roundPhase = 'intro';
-    state.phaseTimer = state.mode === 'practice' ? 42 : (roundNum === 1 ? 105 : 78);
+    state.phaseTimer = state.mode === 'practice' ? 42 : (roundNum === 1 ? 130 : 94);
     state.timeScale = 1.0;
     state.rageCutscene = 0;
     state.rageAttacker = null;
@@ -3914,6 +4045,7 @@
     if (av2) av2.src = getPortraitDataURL(state.p2Char);
     const roundTag = state.mode === 'practice' ? 'TRAIN' : (roundNum >= 3 ? 'FINAL' : 'ROUND ' + roundNum);
     const roundTitle = state.mode === 'practice' ? 'TRAINING' : getRoundCall(roundNum).toUpperCase();
+    const roundSub = state.mode === 'practice' ? 'PRACTICE ARENA' : (roundNum >= 3 ? 'AAR YA PAAR!' : 'TAIYAAR HO JAO');
     document.getElementById('round-lbl').textContent = roundTag;
     document.getElementById('timer-val').textContent = state.mode === 'practice' ? '∞' : '99';
     const stObj = STAGES.find(s => s.id === state.stageId) || STAGES[0];
@@ -3923,25 +4055,46 @@
     updateHUD();
     SFX.gong();
     startBGM();
-    showBanner(roundTitle, roundNum >= 3 && state.mode !== 'practice' ? 'DECIDER BATTLE' : 'GET READY', 1050);
+    showBanner(roundTitle, roundSub, 1150);
+    clearTimeout(_dialogTimer);
 
     const p1Ann = state.p1Char.announcerName || state.p1Char.name;
     const p2Ann = state.p2Char.announcerName || state.p2Char.name;
+    const p1Hi = state.p1Char.announcerHi || p1Ann;
+    const p2Hi = state.p2Char.announcerHi || p2Ann;
     if (state.mode === 'practice') {
-      speakAnnouncer('Training mode! ' + p1Ann + ' versus ' + p2Ann, { force: true, duckMs: 2400, blockMs: 2200 });
+      speakAnnouncer({
+        enIn: 'Practice mode! ' + p1Ann + ' aur ' + p2Ann + ', shuru karo!',
+        hi: 'Practice mode! ' + p1Hi + ' और ' + p2Hi + ', शुरू करो!',
+        ph: 'Practice mode! ' + p1Ann + ' or ' + p2Ann + ', shuroo karo!'
+      }, { force: true, duckMs: 2500, blockMs: 2300 });
     } else if (roundNum === 1) {
-      speakAnnouncer('First Round! ' + p1Ann + ' versus ' + p2Ann + '!', { force: true, duckMs: 3200, blockMs: 3000 });
+      speakAnnouncer({
+        enIn: 'First Round! ' + p1Ann + ' aur ' + p2Ann + ', taiyaar ho jao!',
+        hi: 'First Round! ' + p1Hi + ' और ' + p2Hi + ', तैयार हो जाओ!',
+        ph: 'First Round! ' + p1Ann + ' or ' + p2Ann + ', tayyaar ho jaao!'
+      }, { force: true, duckMs: 3400, blockMs: 3200 });
+    } else if (roundNum === 2) {
+      speakAnnouncer({
+        enIn: 'Second Round! Agli takkar ke liye taiyaar!',
+        hi: 'Second Round! अगली टक्कर के लिए तैयार!',
+        ph: 'Second Round! Aglee takkar kay liyay tayyaar!'
+      }, { force: true, duckMs: 2300, blockMs: 2000 });
     } else {
-      speakAnnouncer(getRoundCall(roundNum) + '!', { force: true, duckMs: 1900, blockMs: 1650 });
+      speakAnnouncer({
+        enIn: 'Final Round! Aar ya paar, aakhri mukabla!',
+        hi: 'Final Round! आर या पार, आख़री मुक़ाबला!',
+        ph: 'Final Round! Aar yaa paar, aakhree mookaablaa!'
+      }, { force: true, duckMs: 2400, blockMs: 2100 });
     }
 
     if (roundNum === 1) {
-      speakLine(state.p1Char, null, true, 1);
-      setTimeout(() => {
-        if (state.playing && state.round === roundNum && state.roundPhase !== 'ko') {
-          speakLine(state.p2Char, null, true, 2);
+      speakLine(state.p1Char, 'intro', true, 1);
+      _dialogTimer = setTimeout(() => {
+        if (state.playing && state.round === roundNum && state.roundPhase === 'fight') {
+          speakLine(state.p2Char, 'intro', true, 2);
         }
-      }, 3100);
+      }, 3400);
     }
   }
 
@@ -3991,7 +4144,7 @@
       SFX.ganjaBooster(panOf(f.x));
       pushCallout(f.def.name + ' GANJA BOOSTER!', 'rage');
       showBanner('GANJA BOOSTER!', 'X-RAY OVERDRIVE · 25% HP', 1100);
-      speakLine(f.def, null, true, f.side);
+      speakLine(f.def, 'rage', true, f.side);
       return;
     }
     if (keyName === 'rageart') {
@@ -4003,6 +4156,7 @@
       SFX.rage(panOf(f.x));
       pushCallout(f.def.name + ' RAGE ART!', 'rage');
       showBanner('RAGE ART!', f.def.name, 850);
+      speakLine(f.def, 'rage', true, f.side);
       return;
     }
     if (f.move) {
@@ -4182,7 +4336,7 @@
     if (isCounter) SFX.counter(hPan);
 
     if (m.dmg >= 14 || m.electric || m.isRageArt || m.level === 'throw') {
-      speakLine(att.def, null, !!m.isRageArt, att.side);
+      speakLine(att.def, m.isRageArt ? 'rage' : 'hit', !!m.isRageArt, att.side);
     }
 
     if (def.hp <= 30 && def.hp > 0 && !def.rageUsed) def.rage = true;
@@ -4323,30 +4477,44 @@
     const p1Dead = f1.hp <= 0, p2Dead = f2.hp <= 0, timeUp = state.timer <= 0;
     if (!p1Dead && !p2Dead && !timeUp) return;
 
-    state.roundPhase = 'ko'; state.phaseTimer = 175; state.timeScale = 0.24;
+    state.roundPhase = 'ko'; state.phaseTimer = 210; state.timeScale = 0.24;
     stopBGM();
+    clearTimeout(_dialogTimer);
     let p1WonRound = false;
-    const announceRoundResult = (callPrefix, winDef) => {
+    const announceRoundResult = (kind, winDef, winSide) => {
       const wName = winDef.announcerName || winDef.name;
-      speakAnnouncer(callPrefix + '! ' + wName + ' wins!', { force: true, duckMs: 3200, blockMs: 3000 });
+      const wHi = winDef.announcerHi || wName;
+      const verb = winDef.female
+        ? { enIn: 'jeet gayi!', hi: 'जीत गई!', ph: 'jeet gayee!' }
+        : { enIn: 'jeet gaye!', hi: 'जीत गए!', ph: 'jeet gayay!' };
+      const prefix = kind === 'perfect'
+        ? { enIn: 'K O! Shandaar Perfect', hi: 'K O! शानदार Perfect', ph: 'Kay Oh! Shaandaar Perfect' }
+        : kind === 'time'
+          ? { enIn: 'Time over', hi: 'Time over', ph: 'Time over' }
+          : { enIn: 'K O', hi: 'K O', ph: 'Kay Oh' };
+      speakAnnouncer({
+        enIn: prefix.enIn + '! ' + wName + ' ' + verb.enIn,
+        hi: prefix.hi + '! ' + wHi + ' ' + verb.hi,
+        ph: prefix.ph + '! ' + wName + ' ' + verb.ph
+      }, { force: true, duckMs: 3200, blockMs: 2500 });
+      speakLine(winDef, 'win', true, winSide, { queueAfterAnnouncer: true });
     };
     if (p1Dead && !p2Dead) {
       f1.ko = true; f2.victory = true; state.p2Wins++; SFX.ko();
       showBanner('K.O.!', f2.def.name + ' WINS', 2000);
-      announceRoundResult(f2.hp >= 99.5 ? 'K O! Perfect' : 'K O', f2.def);
-      speakLine(f2.def, null, true, 2);
+      announceRoundResult(f2.hp >= 99.5 ? 'perfect' : 'ko', f2.def, 2);
     } else if (p2Dead && !p1Dead) {
       f2.ko = true; f1.victory = true; state.p1Wins++; SFX.ko();
       p1WonRound = true;
       showBanner(f1.hp >= 99.5 ? 'PERFECT!' : 'K.O.!', f1.def.name + ' WINS', 2000);
-      announceRoundResult(f1.hp >= 99.5 ? 'K O! Perfect' : 'K O', f1.def);
-      speakLine(f1.def, null, true, 1);
+      announceRoundResult(f1.hp >= 99.5 ? 'perfect' : 'ko', f1.def, 1);
     } else {
       const timeWinner = f1.hp >= f2.hp ? f1 : f2;
+      const winSide = timeWinner === f1 ? 1 : 2;
       timeWinner.victory = true;
-      if (timeWinner === f1) { state.p1Wins++; p1WonRound = true; } else { state.p2Wins++; }
+      if (winSide === 1) { state.p1Wins++; p1WonRound = true; } else { state.p2Wins++; }
       showBanner('TIME OVER', timeWinner.def.name + ' WINS', 2000);
-      announceRoundResult('Time over', timeWinner.def);
+      announceRoundResult('time', timeWinner.def, winSide);
     }
     const isMatchOver = state.p1Wins >= 2 || state.p2Wins >= 2;
     setTimeout(() => {
@@ -4393,8 +4561,13 @@
         if (state.phaseTimer <= 18 && !state.fightAnnounced) {
           state.fightAnnounced = true;
           SFX.fightCall();
-          showBanner('FIGHT!', '', 600);
-          speakAnnouncer('Fight!', { force: false, duckMs: 1200, blockMs: 900, pitch: 1.42, rate: 1.12 });
+          showBanner('FIGHT!', 'SHURU KARO!', 650);
+          const fightCallObj = state.round >= 3
+            ? { enIn: 'Fight! Shuru karo!', hi: 'Fight! शुरू करो!', ph: 'Fight! Shuroo karo!' }
+            : (state.round === 2
+              ? { enIn: 'Fight! Bajao!', hi: 'Fight! बजाओ!', ph: 'Fight! Bajaao!' }
+              : { enIn: 'Fight! Ladai shuru!', hi: 'Fight! लड़ाई शुरू!', ph: 'Fight! Ladaaee shuroo!' });
+          speakAnnouncer(fightCallObj, { force: false, duckMs: 1300, blockMs: 950, pitch: 1.40, rate: 1.10 });
         }
         if (state.phaseTimer <= 0) state.roundPhase = 'fight';
       } else if (state.roundPhase === 'fight') {
@@ -4608,21 +4781,20 @@
       const b1 = document.createElement('button'); b1.type = 'button';
       b1.className = 'card' + (isP1 ? ' active-p1' : '');
       b1.innerHTML = (isP1 ? '<span class="card-badge p1">P1</span>' : '') + '<img class="card-avatar" src="' + pic + '" alt=""><div class="card-meta"><span class="card-name">' + c.name + '</span><span class="card-sub">' + c.style + '</span></div>';
-      b1.onclick = () => {
-        state.p1Char = c; renderMenu(); SFX.uiClick();
-        speakAnnouncer(c.announcerName || c.name, { force: true, blockMs: 1400, duckMs: 1200 });
-        speakLine(c, null, true, 1);
+      const selectCard = (sideKey, sideNum, c) => {
+        state[sideKey] = c; renderMenu(); SFX.uiClick();
+        const ann = c.announcerName || c.name;
+        const hi = c.announcerHi || ann;
+        speakAnnouncer({ enIn: ann + ', taiyaar!', hi: hi + ', तैयार!', ph: ann + ', tayyaar!' }, { force: true, blockMs: 1150, duckMs: 1100 });
+        speakLine(c, 'intro', true, sideNum, { queueAfterAnnouncer: true });
       };
+      b1.onclick = () => selectCard('p1Char', 1, c);
       p1El.appendChild(b1);
 
       const b2 = document.createElement('button'); b2.type = 'button';
       b2.className = 'card' + (isP2 ? ' active-p2' : '');
       b2.innerHTML = (isP2 ? '<span class="card-badge p2">P2</span>' : '') + '<img class="card-avatar" src="' + pic + '" alt=""><div class="card-meta"><span class="card-name">' + c.name + '</span><span class="card-sub">' + c.style + '</span></div>';
-      b2.onclick = () => {
-        state.p2Char = c; renderMenu(); SFX.uiClick();
-        speakAnnouncer(c.announcerName || c.name, { force: true, blockMs: 1400, duckMs: 1200 });
-        speakLine(c, null, true, 2);
-      };
+      b2.onclick = () => selectCard('p2Char', 2, c);
       p2El.appendChild(b2);
     });
 
@@ -4651,11 +4823,17 @@
   });
 
   function toggleMovelist() { document.getElementById('movelist-modal').classList.toggle('open'); }
+  function stopAllSpeech() {
+    clearTimeout(_announcerTimer);
+    clearTimeout(_dialogTimer);
+    announcerBusyUntil = 0;
+    if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (_) {} }
+  }
+
   function backToMenu() {
     state.playing = false;
     stopBGM();
-    clearTimeout(_announcerTimer);
-    if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (_) {} }
+    stopAllSpeech();
     hideVoiceToasts();
     document.getElementById('post-modal').classList.remove('open');
     document.getElementById('menu-overlay').classList.remove('hidden');
@@ -4696,7 +4874,7 @@
       return rank(a) - rank(b);
     });
     const annSorted = [...voices].sort((a, b) => {
-      const annRank = (v) => (isMaleVoice(v) ? 0 : (isFemVoice(v) ? 4 : 2)) + (/^en/i.test(v.lang || '') ? 0 : 1);
+      const annRank = (v) => (isMaleVoice(v) ? 0 : (isFemVoice(v) ? 4 : 2)) + ((isIndianEnLang(v) || isHindiLang(v)) ? 0 : 1);
       return annRank(a) - annRank(b);
     });
     const fillSelect = (sel, defaultLabel, savedURI, list) => {
@@ -4712,7 +4890,7 @@
       });
     };
 
-    fillSelect(selAnn, 'Auto Male High-Pitch (' + (autoAnn ? autoAnn.name : 'Default') + ')', savedAnnouncerVoiceURI, annSorted);
+    fillSelect(selAnn, 'Auto Male Hinglish (' + (autoAnn ? autoAnn.name : 'Default') + ')', savedAnnouncerVoiceURI, annSorted);
     fillSelect(selM, 'Auto Indian Male (' + (autoM ? autoM.name : 'Default') + ')', savedMaleVoiceURI, sorted);
     fillSelect(selF, 'Auto Indian Female (' + (autoF ? autoF.name : 'Default') + ')', savedFemaleVoiceURI, sorted);
 
@@ -4720,7 +4898,7 @@
       p.classList.toggle('active', p.dataset.vmode === voiceMode);
     });
     if (info) {
-      const hiCount = voices.filter(v => /^hi/i.test(v.lang || '')).length;
+      const hiCount = voices.filter(isHindiLang).length;
       const maleCount = voices.filter(isMaleVoice).length;
       info.textContent = voices.length
         ? 'Male Detected: ' + maleCount + ' · Hindi: ' + hiCount + ' · Total: ' + voices.length
@@ -4741,17 +4919,15 @@
     const bAnn = document.getElementById('btn-announcer-toggle');
     const b2 = document.getElementById('btn-charvoice-toggle');
     if (b1) b1.textContent = 'VOICE: ' + (announcerEnabled || charVoiceEnabled ? 'ON' : 'OFF');
-    if (bAnn) bAnn.textContent = 'RING ANNOUNCER (MALE HIGH-PITCH): ' + (announcerEnabled ? 'ON' : 'OFF');
-    if (b2) b2.textContent = charVoiceEnabled ? 'CHARACTER VOICE: ON (TTS + TEXT)' : 'CHARACTER VOICE: OFF (TEXT ONLY)';
+    if (bAnn) bAnn.textContent = 'HINGLISH ANNOUNCER (MALE HIGH-PITCH): ' + (announcerEnabled ? 'ON' : 'OFF');
+    if (b2) b2.textContent = charVoiceEnabled ? 'CHARACTER HINGLISH VOICE: ON (TTS + TEXT)' : 'CHARACTER HINGLISH VOICE: OFF (TEXT ONLY)';
   }
   const annBtn = document.getElementById('btn-announcer-toggle');
   if (annBtn) {
     annBtn.onclick = () => {
       announcerEnabled = !announcerEnabled;
       try { localStorage.setItem('t7_announcer', announcerEnabled ? '1' : '0'); } catch (_) {}
-      if (!announcerEnabled && 'speechSynthesis' in window) {
-        try { window.speechSynthesis.cancel(); } catch (_) {}
-      }
+      if (!announcerEnabled) stopAllSpeech();
       syncCharVoiceUI();
     };
   }
@@ -4759,9 +4935,8 @@
   if (cvBtn) {
     cvBtn.onclick = () => {
       charVoiceEnabled = !charVoiceEnabled;
-      if (!charVoiceEnabled && 'speechSynthesis' in window) {
-        try { window.speechSynthesis.cancel(); } catch (_) {}
-      }
+      try { localStorage.setItem('t7_char_voice', charVoiceEnabled ? '1' : '0'); } catch (_) {}
+      if (!charVoiceEnabled) stopAllSpeech();
       syncCharVoiceUI();
     };
   }
@@ -4790,10 +4965,14 @@
   };
   const testAnnBtn = document.getElementById('btn-test-announcer');
   if (testAnnBtn) {
-    testAnnBtn.onclick = () => speakAnnouncer('First Round! Fight! K O! Ranjan Gop wins!', { force: true, duckMs: 3200, blockMs: 3000 });
+    testAnnBtn.onclick = () => speakAnnouncer({
+      enIn: 'First Round! Ranjan Gop aur Akhilesh, taiyaar ho jao! Fight! K O! Ranjan Gop jeet gaye!',
+      hi: 'First Round! रंजन गोप और अखिलेश, तैयार हो जाओ! Fight! K O! रंजन गोप जीत गए!',
+      ph: 'First Round! Ranjan Gop or Akhilesh, tayyaar ho jaao! Fight! Kay Oh! Ranjan Gop jeet gayay!'
+    }, { force: true, duckMs: 3600, blockMs: 3400 });
   }
-  document.getElementById('btn-test-male').onclick = () => speakLine(FIGHTERS[1], null, true, 1);
-  document.getElementById('btn-test-female').onclick = () => speakLine(FIGHTERS[4], null, true, 2);
+  document.getElementById('btn-test-male').onclick = () => speakLine(FIGHTERS[1], 'intro', true, 1);
+  document.getElementById('btn-test-female').onclick = () => speakLine(FIGHTERS[4], 'intro', true, 2);
 
   document.getElementById('btn-fight').onclick = startMatch;
   document.getElementById('btn-rematch').onclick = startMatch;
@@ -4811,8 +4990,7 @@
     sfxEnabled = !sfxEnabled;
     if (!sfxEnabled) {
       stopBGM();
-      clearTimeout(_announcerTimer);
-      if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (_) {} }
+      stopAllSpeech();
     } else if (state.playing && state.roundPhase !== 'ko') {
       startBGM();
     }
