@@ -2403,9 +2403,9 @@
         let rxMul = 1.0, rzMul = 1.0, zShift = 0.0;
         if (ny0 < 0.08) {
           const t = Math.min(1, (0.08 - ny0) / 1.08);
-          rxMul = 1.0 - Math.pow(t, isFemale ? 1.30 : 1.55) * (isFemale ? 0.56 : 0.44);
-          rzMul = 1.0 - Math.pow(t, 1.48) * 0.30;
-          zShift = Math.sin(t * Math.PI) * (isFemale ? 0.068 : 0.082);
+          rxMul = 1.0 - Math.pow(t, isFemale ? 1.24 : 1.44) * (isFemale ? 0.62 : 0.50);
+          rzMul = 1.0 - Math.pow(t, 1.42) * 0.32;
+          zShift = Math.sin(t * Math.PI) * (isFemale ? 0.072 : 0.088);
         }
         const cheekBand = Math.exp(-Math.pow((ny0 + 0.04) / 0.16, 2));
         const jawCorner = (!isFemale && ny0 < -0.25 && ny0 > -0.68) ? Math.exp(-Math.pow((ny0 + 0.46) / 0.16, 2)) : 0;
@@ -2723,27 +2723,32 @@
 
           vec3 col;
           if (mType > 0.5 && mType < 1.5) {
-            // Subsurface Skin PBR + Dual-Lobe Pore/Sweat Specular (Tekken 7 UE4 Look)
-            float wrap = clamp((ndl + 0.50) / 1.50, 0.0, 1.0);
-            float sssBand = smoothstep(-0.36, 0.14, ndl) * (1.0 - smoothstep(0.06, 0.58, ndl));
-            vec3 sssCol = vec3(0.46, 0.13, 0.06) * sssBand * 0.62;
-            float specBroad = pow(ndh, 20.0) * (0.16 + uSpec * 0.45);
-            float specSweat = pow(ndh, 76.0) * (0.20 + uSpec * 0.95);
-            vec3 skinRim = mix(uSkyColor, vec3(1.0, 0.76, 0.64), 0.48) * pow(rimBase, 2.5) * 0.34;
-            vec3 direct = vec3(1.08, 1.02, 0.96) * wrap + sssCol + uGroundColor * fillDiff * 0.48 + uPointCol * pDiff;
-            col = baseCol * (hemi * 0.42 + direct * 0.88) + vec3(1.0, 0.95, 0.90) * (specBroad + specSweat + pSpec * 0.45) + skinRim + studioRim * 0.55 + uEmissive;
+            // Hybrid 3D Anime Cel + Subsurface Skin PBR Shader (Warm Anime Shadow Terminator + Rim Pop)
+            float animeStep = smoothstep(-0.14, 0.22, ndl);
+            float wrap = clamp((ndl + 0.52) / 1.52, 0.0, 1.0);
+            float sssBand = smoothstep(-0.34, 0.12, ndl) * (1.0 - smoothstep(0.05, 0.54, ndl));
+            vec3 sssCol = vec3(0.52, 0.14, 0.09) * sssBand * 0.68;
+            vec3 shadowTint = vec3(0.82, 0.66, 0.64);
+            vec3 litTint = vec3(1.08, 1.03, 0.99);
+            vec3 skinTone = mix(shadowTint, litTint, mix(wrap, animeStep, 0.52));
+            float specBroad = pow(ndh, 22.0) * (0.14 + uSpec * 0.42);
+            float specSweat = pow(ndh, 88.0) * (0.24 + uSpec * 0.95);
+            vec3 skinRim = mix(uSkyColor, vec3(1.0, 0.80, 0.72), 0.52) * pow(rimBase, 2.3) * 0.46;
+            vec3 direct = skinTone + sssCol + uGroundColor * fillDiff * 0.46 + uPointCol * pDiff;
+            col = baseCol * (hemi * 0.40 + direct * 0.90) + vec3(1.0, 0.96, 0.92) * (specBroad + specSweat + pSpec * 0.45) + skinRim + studioRim * 0.65 + uEmissive;
           } else if (mType > 1.5 && mType < 2.5) {
-            // Anisotropic Hair / Banarasi Silk Shader (Kajiya-Kay stretched sheen, singularity-safe)
+            // 3D Anime "Angel-Ring" Hair & Silk Shader (Kajiya-Kay + Signature Glossy Crescent Halo)
             vec3 upRef = abs(n.x) < 0.85 ? vec3(1.0, 0.15, 0.0) : vec3(0.0, 0.15, 1.0);
             vec3 rawTan = cross(n, upRef);
             vec3 tHair = rawTan / max(length(rawTan), 0.001);
             float tdoth = dot(tHair, h);
             float sinTH = sqrt(max(0.0001, 1.0 - tdoth * tdoth));
-            float anisoPrimary = pow(sinTH, 26.0) * (0.30 + uSpec * 0.85);
-            float anisoSec = pow(sinTH, 72.0) * (uSpec * 0.75);
-            float wrap = clamp((ndl + 0.30) / 1.30, 0.0, 1.0);
-            vec3 anisoCol = mix(baseCol, vec3(1.0, 0.96, 0.88), 0.55);
-            col = baseCol * (hemi * 0.44 + vec3(1.05, 1.01, 0.98) * wrap * 0.88 + uPointCol * pDiff) + anisoCol * (anisoPrimary + anisoSec) + studioRim * 0.75 + uEmissive;
+            float anisoPrimary = pow(sinTH, 24.0) * (0.34 + uSpec * 0.85);
+            float anisoSec = pow(sinTH, 68.0) * (uSpec * 0.78);
+            float angelRing = exp(-pow((n.y - 0.34 + ndv * 0.14) / 0.11, 2.0)) * smoothstep(-0.22, 0.36, ndl) * 0.46;
+            float wrap = mix(clamp((ndl + 0.30) / 1.30, 0.0, 1.0), smoothstep(-0.15, 0.28, ndl), 0.42);
+            vec3 anisoCol = mix(baseCol, vec3(1.0, 0.97, 0.92), 0.62);
+            col = baseCol * (hemi * 0.44 + vec3(1.06, 1.02, 0.98) * wrap * 0.90 + uPointCol * pDiff) + anisoCol * (anisoPrimary + anisoSec + angelRing) + studioRim * 0.86 + uEmissive;
           } else if (mType > 2.5) {
             // Metallic Chrome / Gold / Brass PBR Shader
             float wrap = clamp((ndl + 0.18) / 1.18, 0.0, 1.0);
@@ -2752,18 +2757,21 @@
             vec3 reflEnv = mix(uGroundColor * 0.55, uSkyColor * 1.15, clamp(reflect(-v, n).y * 0.5 + 0.5, 0.0, 1.0));
             col = baseCol * (hemi * 0.28 + wrap * 0.45 + reflEnv * fresnelM * 0.85 + uPointCol * pDiff) + baseCol * (metalSpec + pSpec * 1.1) + vec3(1.0) * pow(ndh, 140.0) * 0.85 + studioRim * 0.65 + uEmissive;
           } else {
-            // Woven Cloth / Leather / Arena PBR Shader (with velvety cloth rim + cavity contrast)
+            // Stylized 3D Anime Cloth / Armor PBR Shader (Sharp Fold Contrast + Luminous Rim Contour)
             float wrap = clamp((ndl + 0.24) / 1.24, 0.0001, 1.0);
-            float diff = pow(wrap, 1.10);
+            float animeFold = smoothstep(-0.16, 0.30, ndl);
+            float diff = mix(pow(wrap, 1.08), animeFold, 0.36);
             float shininess = mix(14.0, 96.0, clamp(uSpec, 0.0, 1.0));
             float specLobe = pow(ndh, shininess) * (0.14 + uSpec * 1.45);
             vec3 specTint = mix(vec3(1.0), baseCol, clamp(uSpec * 0.50, 0.0, 0.50));
-            float fresnel = 0.04 + 0.96 * pow(rimBase, 3.4);
-            vec3 clothSheen = mix(baseCol, vec3(0.92, 0.95, 1.0), 0.38) * fresnel * (0.20 + uSpec * 0.38);
+            float fresnel = 0.04 + 0.96 * pow(rimBase, 3.0);
+            vec3 clothSheen = mix(baseCol, vec3(0.92, 0.96, 1.0), 0.42) * fresnel * (0.24 + uSpec * 0.42);
             vec3 fillCol = mix(uSkyColor, vec3(0.92, 0.96, 1.0), 0.5) * fillDiff * 0.50;
-            col = baseCol * (hemi * 0.42 + vec3(1.04, 1.01, 0.98) * diff * 0.92 + fillCol + uPointCol * pDiff) + specTint * (specLobe + pSpec * uSpec) + clothSheen + studioRim * 0.65 + uEmissive;
+            col = baseCol * (hemi * 0.42 + vec3(1.05, 1.02, 0.99) * diff * 0.94 + fillCol + uPointCol * pDiff) + specTint * (specLobe + pSpec * uSpec) + clothSheen + studioRim * 0.78 + uEmissive;
           }
-          // Cinematic Tekken 7 Filmic ACES Tone Mapping
+          // Vibrant 3D Anime Saturation + Filmic ACES Tone Mapping
+          float luma = dot(col, vec3(0.299, 0.587, 0.114));
+          col = max(vec3(0.0), mix(vec3(luma), col, 1.16));
           col *= 1.06;
           col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
           col = clamp(col, 0.0, 1.0);
@@ -2933,13 +2941,15 @@
     resizeCanvas();
   }
 
-  // Gemini AI Realistic 3D Character Portraits & Seamless PBR Arena Textures
+  // Gemini AI Realistic 3D Anime Character Portraits & Seamless PBR Arena Textures
   const REAL_AVATAR_URLS = {
     principal: 'avatars/principal.jpg',
     ranjan: 'avatars/ranjan.jpg',
     bhaku: 'avatars/bhaku.jpg',
     akhilesh: 'avatars/akhilesh.jpg',
-    puja: 'avatars/puja.jpg'
+    puja: 'avatars/puja.jpg',
+    manoj: 'avatars/manoj.jpg',
+    vipin: 'avatars/vipin.jpg'
   };
   const REAL_TEX_URLS = {
     court_wood: 'textures/court_wood.jpg',
@@ -3369,26 +3379,26 @@
     g.quadraticCurveTo(cx, cy + eh * 0.62, cx - ew * 0.52, cy + eh * 0.10);
     g.closePath();
     // Realistic human sclera with subtle edge vascular warmth
-    const scG = g.createRadialGradient(cx, cy, ew * 0.15, cx, cy, ew * 0.55);
-    scG.addColorStop(0, '#f3eee6');
-    scG.addColorStop(0.78, '#e6dcd2');
-    scG.addColorStop(1, '#cbaaa2');
+    const scG = g.createRadialGradient(cx, cy, ew * 0.18, cx, cy, ew * 0.56);
+    scG.addColorStop(0, '#fcfdff');
+    scG.addColorStop(0.76, '#eef2f9');
+    scG.addColorStop(1, '#cbd5e1');
     g.fillStyle = scG;
     g.fill();
     g.clip();
 
     // Inner pink caruncle (tear duct)
     const innerX = side < 0 ? cx + ew * 0.44 : cx - ew * 0.44;
-    g.fillStyle = 'rgba(196, 98, 98, 0.68)';
-    g.beginPath(); g.arc(innerX, cy + eh * 0.08, ew * 0.11, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(225, 108, 120, 0.62)';
+    g.beginPath(); g.arc(innerX, cy + eh * 0.08, ew * 0.10, 0, Math.PI * 2); g.fill();
 
     // Strong upper-lid shadow cast onto sclera + iris
-    g.fillStyle = 'rgba(55, 58, 72, 0.36)';
-    g.fillRect(cx - ew, cy - eh, ew * 2, eh * 0.62);
+    g.fillStyle = 'rgba(30, 36, 56, 0.34)';
+    g.fillRect(cx - ew, cy - eh, ew * 2, eh * 0.60);
 
     const irX = cx + side * -ew * 0.02;
-    const irY = cy + eh * 0.03;
-    const irR = eh * 0.50;
+    const irY = cy + eh * 0.04;
+    const irR = eh * 0.54;
     const ig = g.createRadialGradient(irX, irY, irR * 0.18, irX, irY, irR);
     ig.addColorStop(0, irisTop);
     ig.addColorStop(0.55, irisMid);
@@ -3397,18 +3407,18 @@
     g.fillStyle = ig;
     g.beginPath(); g.arc(irX, irY, irR, 0, Math.PI * 2); g.fill();
     // Limbal ring
-    g.strokeStyle = 'rgba(8, 10, 16, 0.92)';
-    g.lineWidth = Math.max(1.2, eh * 0.11);
+    g.strokeStyle = 'rgba(8, 10, 16, 0.94)';
+    g.lineWidth = Math.max(1.4, eh * 0.12);
     g.stroke();
 
     // Crisp radial iris crypts / stroma fibers
     g.strokeStyle = irisTop;
-    g.globalAlpha = 0.60;
-    g.lineWidth = Math.max(0.65, eh * 0.03);
+    g.globalAlpha = 0.68;
+    g.lineWidth = Math.max(0.75, eh * 0.032);
     for (let f = 0; f < 18; f++) {
       const a = (f / 18) * Math.PI * 2;
       g.beginPath();
-      g.moveTo(irX + Math.cos(a) * irR * 0.36, irY + Math.sin(a) * irR * 0.36);
+      g.moveTo(irX + Math.cos(a) * irR * 0.34, irY + Math.sin(a) * irR * 0.34);
       g.lineTo(irX + Math.cos(a) * irR * 0.90, irY + Math.sin(a) * irR * 0.90);
       g.stroke();
     }
@@ -3416,31 +3426,31 @@
 
     // Deep pupil, luminous 3D-anime iris crescent & dual CG specular catchlights
     g.fillStyle = '#050609';
-    g.beginPath(); g.arc(irX, irY, irR * 0.41, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(irX, irY, irR * 0.40, 0, Math.PI * 2); g.fill();
     g.fillStyle = irisTop;
-    g.globalAlpha = 0.34;
-    g.beginPath(); g.arc(irX, irY + irR * 0.34, irR * 0.44, 0.15, Math.PI - 0.15); g.fill();
+    g.globalAlpha = 0.54;
+    g.beginPath(); g.arc(irX, irY + irR * 0.34, irR * 0.46, 0.15, Math.PI - 0.15); g.fill();
     g.globalAlpha = 1.0;
-    g.fillStyle = 'rgba(255,255,255,0.28)';
-    g.beginPath(); g.arc(irX, irY + irR * 0.46, irR * 0.32, 0, Math.PI); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.42)';
+    g.beginPath(); g.arc(irX, irY + irR * 0.46, irR * 0.34, 0, Math.PI); g.fill();
     g.fillStyle = '#ffffff';
-    g.beginPath(); g.arc(irX - irR * 0.32, irY - irR * 0.32, irR * 0.22, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.82)';
-    g.beginPath(); g.arc(irX + irR * 0.26, irY + irR * 0.24, irR * 0.10, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(irX - irR * 0.34, irY - irR * 0.32, irR * 0.26, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.88)';
+    g.beginPath(); g.arc(irX + irR * 0.28, irY + irR * 0.24, irR * 0.13, 0, Math.PI * 2); g.fill();
     g.restore();
 
-    // Crisp dark eyelash margin + double upper eyelid fold + subtle under-eye bag
-    g.strokeStyle = '#120f12';
+    // Bold sweeping Anime Eyelash + outer corner wing
+    g.strokeStyle = '#0d0b10';
     g.lineCap = 'round';
-    g.lineWidth = Math.max(1.4, eh * (isFemale ? 0.19 : 0.15));
+    g.lineWidth = Math.max(1.6, eh * (isFemale ? 0.21 : 0.17));
     g.beginPath();
     g.moveTo(cx - ew * 0.54, cy + eh * 0.10);
-    g.quadraticCurveTo(cx, cy - eh * 0.84, cx + ew * 0.54 + (isFemale && side > 0 ? ew * 0.11 : 0), cy - eh * (isFemale ? 0.04 : 0.0));
+    g.quadraticCurveTo(cx, cy - eh * 0.86, cx + ew * 0.56 + (side > 0 ? ew * 0.08 : 0), cy - eh * 0.04);
     g.stroke();
+    const wingX = cx + side * ew * 0.54;
+    g.lineWidth = Math.max(1.2, eh * (isFemale ? 0.14 : 0.10));
+    g.beginPath(); g.moveTo(wingX, cy); g.lineTo(wingX + side * ew * (isFemale ? 0.16 : 0.10), cy - eh * (isFemale ? 0.20 : 0.12)); g.stroke();
     if (isFemale) {
-      const wingX = cx + side * ew * 0.54;
-      g.lineWidth = Math.max(1.2, eh * 0.13);
-      g.beginPath(); g.moveTo(wingX, cy); g.lineTo(wingX + side * ew * 0.14, cy - eh * 0.17); g.stroke();
       g.strokeStyle = 'rgba(24, 16, 22, 0.52)';
       g.lineWidth = Math.max(1.0, eh * 0.08);
       g.beginPath(); g.moveTo(cx - ew * 0.42, cy + eh * 0.36); g.quadraticCurveTo(cx, cy + eh * 0.58, cx + ew * 0.42, cy + eh * 0.36); g.stroke();
@@ -3496,15 +3506,15 @@
         g.fillStyle = blush; g.fillRect(cxB - 66, 232, 132, 132);
       }
 
-      // Tekken 7 / FF7R Realistic 3D Anime eyes (expressive aperture + luminous iris)
-      drawAnimeEye(g, 186, 244, 68, 30, -1, def);
-      drawAnimeEye(g, 326, 244, 68, 30, 1, def);
+      // Expressive 3D Anime Eyes (wider tall iris aperture + intense hero eyebrows)
+      drawAnimeEye(g, 184, 242, 74, isFemale ? 42 : 36, -1, def);
+      drawAnimeEye(g, 328, 242, 74, isFemale ? 42 : 36, 1, def);
 
-      // Fibrous individual hair-stroke eyebrows
-      const browCol = def.styleType === 'principal' ? '#475569' : '#141114';
+      // Sharp angled anime warrior eyebrows
+      const browCol = def.styleType === 'principal' ? '#475569' : '#111014';
       g.strokeStyle = browCol;
       g.lineCap = 'round';
-      const browTilt = isFemale ? 4 : 8;
+      const browTilt = isFemale ? 7 : 11;
       for (const [dir, bx0, bx1] of [[-1, 142, 224], [1, 370, 288]]) {
         g.lineWidth = isFemale ? 4.2 : 7.2;
         g.globalAlpha = 0.72;
@@ -4110,10 +4120,10 @@
   function renderTree3D(tx, tz) {
     const texBark = getWallTexture('bark', '#5c3a21', '#3b2312', 'tile');
     pushMat(M4.translate(topMat(), tx, 1.45, tz)); drawTaper(0.30, 2.9, 0.46, '#5c3a21', null, 0.04, false, texBark); popMat();
-    pushMat(M4.translate(topMat(), tx, 3.25, tz)); drawSphere(2.5, 2.0, 2.5, '#256b2a', null, 0.05); popMat();
-    pushMat(M4.translate(topMat(), tx - 0.65, 3.75, tz + 0.35)); drawSphere(1.55, 1.35, 1.55, '#348e3a', null, 0.05); popMat();
-    pushMat(M4.translate(topMat(), tx + 0.65, 3.55, tz - 0.25)); drawSphere(1.65, 1.45, 1.65, '#2d7d32', null, 0.05); popMat();
-    pushMat(M4.translate(topMat(), tx, 4.15, tz + 0.1)); drawSphere(1.3, 1.1, 1.3, '#43a047', null, 0.05); popMat();
+    pushMat(M4.translate(topMat(), tx, 3.25, tz)); drawSphere(2.5, 2.0, 2.5, '#1e6b34', null, 0.10); popMat();
+    pushMat(M4.translate(topMat(), tx - 0.65, 3.75, tz + 0.35)); drawSphere(1.55, 1.35, 1.55, '#2e9e4b', null, 0.10); popMat();
+    pushMat(M4.translate(topMat(), tx + 0.65, 3.55, tz - 0.25)); drawSphere(1.65, 1.45, 1.65, '#f472b6', '#fbcfe8', 0.14); popMat();
+    pushMat(M4.translate(topMat(), tx, 4.15, tz + 0.1)); drawSphere(1.3, 1.1, 1.3, '#f9a8d4', null, 0.12); popMat();
   }
 
   function renderBench(bx, bz, rotY) {
@@ -4858,14 +4868,14 @@
       drawCyl(gp, 0.025, gp, '#10b981', '#eab308', 0.7, true);
     }
     if (f.rage && !f.ko) {
-      const pulse = 1.24 + Math.sin(time * 10) * 0.14;
-      drawCyl(pulse, 0.03, pulse, '#ff1e38', '#b91c1c', 0.4, true);
-      for (let a = 0; a < 4; a++) {
-        const ang = time * 3.8 + a * (Math.PI / 2);
-        const rx = Math.cos(ang) * 0.56, rz = Math.sin(ang) * 0.56;
-        const hFlame = 0.48 + 0.18 * Math.sin(time * 9 + a * 1.7);
-        pushMat(M4.rotY(M4.translate(topMat(), rx, hFlame * 0.5, rz), -ang));
-        drawCone(0.14, hFlame, 0.06, '#ff2a40', '#ff7b00', 0.8, true);
+      const pulse = 1.28 + Math.sin(time * 10) * 0.15;
+      drawCyl(pulse, 0.035, pulse, '#ff1e38', '#f97316', 0.65, true);
+      for (let a = 0; a < 6; a++) {
+        const ang = time * 4.2 + a * (Math.PI / 3);
+        const rx = Math.cos(ang) * 0.62, rz = Math.sin(ang) * 0.62;
+        const hFlame = 0.72 + 0.24 * Math.sin(time * 11 + a * 1.4);
+        pushMat(M4.rotZ(M4.rotY(M4.translate(topMat(), rx, hFlame * 0.55, rz), -ang), -0.18));
+        drawCone(0.16, hFlame, 0.07, a % 2 ? '#ffd54a' : '#ff2a40', '#ff7b00', 0.9, true);
         popMat();
       }
     }
@@ -5193,12 +5203,15 @@
 
     setMatType('hair');
     if (def.styleType === 'principal') {
-      // Langda Principal: Executive silver-slate hair + temple waves + 3D mustache + open gold-rimmed glasses
-      pushMat(M4.translate(topMat(), 0, 0.258, -0.006)); drawSphere(hW * 1.03, hH * 0.46, hD * 1.04, def.hair, null, 0.48); popMat();
-      pushMat(M4.translate(topMat(), -hW * 0.45, 0.205, 0.012)); drawBevel(0.034, 0.095, 0.072, def.hair, null, 0.44); popMat();
-      pushMat(M4.translate(topMat(),  hW * 0.45, 0.205, 0.012)); drawBevel(0.034, 0.095, 0.072, def.hair, null, 0.44); popMat();
-      pushMat(M4.rotX(M4.translate(topMat(), -0.058, 0.292, 0.088), 0.22)); drawSphere(0.118, 0.055, 0.108, def.hair, null, 0.50); popMat();
-      pushMat(M4.rotX(M4.translate(topMat(),  0.058, 0.286, 0.088), 0.24)); drawSphere(0.108, 0.050, 0.102, def.hair, null, 0.50); popMat();
+      // Langda Principal: Swept Anime Silver Hair + Forelock Strands + 3D Mustache + Gold-Rimmed Glasses
+      pushMat(M4.translate(topMat(), 0, 0.258, -0.006)); drawSphere(hW * 1.03, hH * 0.46, hD * 1.04, def.hair, null, 0.52); popMat();
+      pushMat(M4.translate(topMat(), -hW * 0.45, 0.205, 0.012)); drawBevel(0.036, 0.102, 0.072, def.hair, null, 0.48); popMat();
+      pushMat(M4.translate(topMat(),  hW * 0.45, 0.205, 0.012)); drawBevel(0.036, 0.102, 0.072, def.hair, null, 0.48); popMat();
+      pushMat(M4.rotX(M4.translate(topMat(), -0.058, 0.292, 0.088), 0.22)); drawSphere(0.118, 0.055, 0.108, def.hair, null, 0.54); popMat();
+      pushMat(M4.rotX(M4.translate(topMat(),  0.058, 0.286, 0.088), 0.24)); drawSphere(0.108, 0.050, 0.102, def.hair, null, 0.54); popMat();
+      // Tapered anime silver front spikes
+      pushMat(M4.rotZ(M4.rotX(M4.translate(topMat(), -0.044, 0.282, 0.112), 1.65), 0.22)); drawTaper(0.064, 0.115, 0.054, def.hair, null, 0.56); popMat();
+      pushMat(M4.rotZ(M4.rotX(M4.translate(topMat(),  0.052, 0.278, 0.112), 1.70), -0.26)); drawTaper(0.062, 0.108, 0.052, def.hair, null, 0.56); popMat();
       // 3D Executive Salt-and-pepper Mustache cushion
       pushMat(M4.translate(topMat(), 0, 0.112, fZ - 0.002)); drawSphere(0.086, 0.024, 0.028, '#cbd5e1', null, 0.30, true); popMat();
       // Open Gold-Rimmed Executive Spectacles (beveled gold wire frames + specular glint keeping realistic eyes visible)
@@ -5264,18 +5277,20 @@
       pushMat(M4.translate(topMat(), 0, 0.258, -0.008)); drawSphere(hW * 1.04, hH * 0.50, hD * 1.04, def.hair, null, 0.62); popMat();
       const tuftScale = def.styleType === 'biology' ? 0.84 : (def.styleType === 'it' ? 0.96 : 1.0);
       const tufts = [
-        [-0.092, 0.305,  0.055,  0.30,  0.38, 0.135],
-        [-0.028, 0.324,  0.068,  0.38,  0.12, 0.155],
-        [ 0.034, 0.324,  0.068,  0.36, -0.14, 0.155],
-        [ 0.098, 0.298,  0.055,  0.28, -0.40, 0.135],
-        [-0.080, 0.292, -0.072, -0.36,  0.32, 0.140],
-        [ 0.000, 0.318, -0.060, -0.32,  0.00, 0.148],
-        [ 0.080, 0.292, -0.072, -0.36, -0.32, 0.140],
-        [-0.066, 0.258,  0.118,  1.85,  0.26, 0.095],
-        [ 0.012, 0.264,  0.132,  1.92, -0.08, 0.102],
-        [ 0.078, 0.258,  0.118,  1.85, -0.26, 0.095],
-        [-0.126, 0.188,  0.026,  0.08,  0.18, 0.100],
-        [ 0.126, 0.188,  0.026,  0.08, -0.18, 0.100]
+        [-0.092, 0.305,  0.055,  0.30,  0.38, 0.145],
+        [-0.028, 0.326,  0.068,  0.38,  0.12, 0.168],
+        [ 0.034, 0.326,  0.068,  0.36, -0.14, 0.168],
+        [ 0.098, 0.298,  0.055,  0.28, -0.40, 0.145],
+        [-0.080, 0.292, -0.072, -0.36,  0.32, 0.148],
+        [ 0.000, 0.320, -0.060, -0.32,  0.00, 0.156],
+        [ 0.080, 0.292, -0.072, -0.36, -0.32, 0.148],
+        [-0.066, 0.258,  0.118,  1.88,  0.26, 0.108],
+        [ 0.012, 0.264,  0.132,  1.96, -0.08, 0.116],
+        [ 0.078, 0.258,  0.118,  1.88, -0.26, 0.108],
+        [-0.128, 0.178,  0.038,  0.22,  0.20, 0.122],
+        [ 0.128, 0.178,  0.038,  0.22, -0.20, 0.122],
+        [-0.102, 0.215,  0.106,  1.65,  0.34, 0.105],
+        [ 0.102, 0.215,  0.106,  1.65, -0.34, 0.105]
       ];
       for (const [sx, sy, sz, rx, rz, hLen] of tufts) {
         pushMat(M4.rotZ(M4.rotX(M4.translate(topMat(), sx, sy, sz), rx), rz));
@@ -6757,6 +6772,19 @@
         if (xrayOn) renderXRaySkeleton(state.xrayTarget, timeSec);
         updateAndDrawSparks(dtScale);
         updateAndDrawShockwaves(dtScale);
+      }
+      if (!xrayOn && gfxUltra) {
+        const isHall = state.stageId === 'prayerhall';
+        const pCol = isHall ? '#fde047' : '#fbcfe8';
+        const pEm = isHall ? '#f59e0b' : '#f472b6';
+        for (let k = 0; k < 10; k++) {
+          const px = Math.sin(timeSec * 0.45 + k * 1.7) * 6.5;
+          const py = 0.6 + ((k * 0.55 + (isHall ? timeSec * 0.35 : -timeSec * 0.48)) % 3.6 + 3.6) % 3.6;
+          const pz = -5.2 + Math.cos(timeSec * 0.38 + k * 2.1) * 3.8;
+          pushMat(M4.rotZ(M4.rotY(M4.translate(topMat(), px, py, pz), timeSec * 1.8 + k), timeSec * 1.3 + k));
+          drawBox(isHall ? 0.05 : 0.09, isHall ? 0.05 : 0.04, 0.02, pCol, pEm, 0.9, true);
+          popMat();
+        }
       }
     } else if (ctx2d) {
       const xrayOn = state.xrayTimer > 0 && state.xrayTarget;
