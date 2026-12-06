@@ -53,10 +53,10 @@
   .fighter-hud-wrap { display: flex; align-items: center; gap: 8px; width: 100%; }
   .fighter-hud-wrap.p2 { flex-direction: row-reverse; }
   .hud-avatar {
-    width: 44px; height: 44px; border-radius: 8px; flex-shrink: 0;
-    border: 2px solid rgba(255, 213, 74, 0.72);
-    background: #0d1322; object-fit: cover;
-    box-shadow: 0 3px 12px rgba(0,0,0,0.85);
+    width: 46px; height: 46px; border-radius: 8px; flex-shrink: 0;
+    border: 2px solid rgba(255, 213, 74, 0.78);
+    background: #0d1322; object-fit: cover; object-position: center top;
+    box-shadow: 0 3px 14px rgba(0,0,0,0.88), inset 0 0 8px rgba(255,255,255,0.12);
   }
   .fighter-hud-wrap.p2 .hud-avatar { transform: scaleX(-1); border-color: rgba(244, 63, 94, 0.75); }
   .fighter-hud-wrap.p1 .hud-avatar { border-color: rgba(56, 189, 248, 0.85); }
@@ -386,8 +386,10 @@
   }
   .card:hover { transform: translateY(-1px); border-color: rgba(255,213,74,0.55); }
   .card-avatar {
-    width: 35px; height: 35px; border-radius: 6px; flex-shrink: 0;
-    border: 1.5px solid rgba(255,213,74,0.75); background: #0f172a; object-fit: cover;
+    width: 40px; height: 40px; border-radius: 7px; flex-shrink: 0;
+    border: 1.5px solid rgba(255,213,74,0.78); background: #0f172a;
+    object-fit: cover; object-position: center top;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.65);
   }
   .card-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
   .card.active-p1 {
@@ -601,7 +603,7 @@
     border-radius: 8px; padding: 8px; display: flex; align-items: center; gap: 8px;
   }
   .online-slot.me { border-color: rgba(56, 189, 248, 0.65); background: rgba(14, 116, 144, 0.16); }
-  .online-slot img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: #0f172a; }
+  .online-slot img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; object-position: center top; background: #0f172a; }
 
   .voice-toast {
     position: absolute; top: 102px; z-index: 34; pointer-events: none; display: none;
@@ -635,8 +637,8 @@
     100% { opacity: 1; transform: translateX(0) scale(1); filter: brightness(1); }
   }
   .vt-pic {
-    width: 38px; height: 38px; border-radius: 8px; flex-shrink: 0;
-    border: 1.5px solid var(--gold); object-fit: cover; background: #0f172a;
+    width: 40px; height: 40px; border-radius: 8px; flex-shrink: 0;
+    border: 1.5px solid var(--gold); object-fit: cover; object-position: center top; background: #0f172a;
     box-shadow: 0 2px 10px rgba(0,0,0,0.7);
   }
   .voice-toast.p2 .vt-pic { transform: scaleX(-1); }
@@ -725,6 +727,7 @@
   <div class="hud-actions" id="hud-actions">
     <button class="mini-btn" id="btn-movelist">MOVES</button>
     <button class="mini-btn" id="btn-pad">PAD</button>
+    <button class="mini-btn" id="btn-gfx">GFX: ULTRA</button>
     <button class="mini-btn" id="btn-orient">LAND: ON</button>
     <button class="mini-btn" id="btn-fs">FULL</button>
     <button class="mini-btn" id="btn-bgm">BGM: ON</button>
@@ -821,6 +824,7 @@
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
           <button class="mini-btn" id="btn-bgm-menu" type="button">BGM: ON</button>
           <button class="mini-btn" id="btn-voices-menu" type="button">VOICE: OFF</button>
+          <button class="mini-btn" id="btn-gfx-menu" type="button">GFX: ULTRA</button>
           <button class="mini-btn" id="btn-orient-menu" type="button">LANDSCAPE: ON</button>
           <button class="mini-btn" id="btn-online-top" type="button" style="padding:8px 14px;font-size:12px;font-weight:800;letter-spacing:0.8px;border-color:#38bdf8;color:#bae6fd;">1V1 ONLINE</button>
           <button class="start-btn" id="btn-fight" type="button" style="padding:8px 18px;font-size:13px;">FIGHT NOW!</button>
@@ -2104,9 +2108,9 @@
       ]
     );
 
-    // 2. Smooth UV Sphere (diameter 1.0 -> radius 0.5)
+    // 2. High-Density Smooth UV Sphere (diameter 1.0 -> radius 0.5)
     {
-      const lat = 14, lon = 20;
+      const lat = 20, lon = 28;
       const pos = [], norm = [], uv = [], idx = [];
       for (let y = 0; y <= lat; y++) {
         const v = y / lat, phi = v * Math.PI;
@@ -2129,9 +2133,9 @@
       meshes.sphere = makeBufferMesh(pos, norm, uv, idx);
     }
 
-    // 2b. Sculpted Anime Head Mesh (tapered jaw/chin, subtle cheeks, seamless front face UV)
+    // 2b. Sculpted Realistic Fighter Head Mesh (cranium, cheekbone contour, sculpted jaw/chin, seamless face UV)
     {
-      const lat = 18, lon = 24;
+      const lat = 24, lon = 32;
       const pos = [], norm = [], uv = [], idx = [];
       for (let y = 0; y <= lat; y++) {
         const vFrac = y / lat;
@@ -2141,19 +2145,22 @@
         let rxMul = 1.0, rzMul = 1.0, zShift = 0.0;
         if (ny0 < 0.08) {
           const t = Math.min(1, (0.08 - ny0) / 1.08);
-          rxMul = 1.0 - Math.pow(t, 1.35) * 0.54;
-          rzMul = 1.0 - Math.pow(t, 1.45) * 0.34;
-          zShift = Math.sin(t * Math.PI) * 0.05;
+          rxMul = 1.0 - Math.pow(t, 1.42) * 0.50;
+          rzMul = 1.0 - Math.pow(t, 1.50) * 0.30;
+          zShift = Math.sin(t * Math.PI) * 0.065;
         }
+        const cheekBand = Math.exp(-Math.pow((ny0 + 0.06) / 0.18, 2));
         for (let x = 0; x <= lon; x++) {
           const uFrac = x / lon;
           const th = uFrac * Math.PI * 2;
           const bx = -Math.cos(th) * sinPhi;
           const bz = Math.sin(th) * sinPhi;
-          const frontFlat = bz > 0.2 ? (1.0 - (bz - 0.2) * 0.08) : 1.0;
-          const px = bx * rxMul * 0.5;
+          const frontFlat = bz > 0.2 ? (1.0 - (bz - 0.2) * 0.05) : 1.0;
+          const cheekFlare = (bz > 0.05) ? (1.0 + cheekBand * Math.abs(bx) * 0.055) : 1.0;
+          const browRidge = (bz > 0.45 && ny0 > 0.12 && ny0 < 0.34) ? 0.022 : 0.0;
+          const px = bx * rxMul * cheekFlare * 0.5;
           const py = ny0 * 0.5;
-          const pz = (bz * rzMul * frontFlat + zShift) * 0.5;
+          const pz = (bz * rzMul * frontFlat + zShift + browRidge) * 0.5;
           const nl = Math.hypot(bx / Math.max(0.35, rxMul), ny0, bz / Math.max(0.35, rzMul)) || 1;
           pos.push(px, py, pz);
           norm.push((bx / Math.max(0.35, rxMul)) / nl, ny0 / nl, (bz / Math.max(0.35, rzMul)) / nl);
@@ -2210,10 +2217,10 @@
       for (let i = 0; i < segs; i++) idx.push(bc, bc + i + 1, bc + i + 2);
       return makeBufferMesh(pos, norm, uv, idx);
     }
-    meshes.cyl = buildLathe(0.5, 0.5, 18);
-    meshes.taper = buildLathe(0.54, 0.36, 18);
-    meshes.cone = buildLathe(0.05, 0.52, 18);
-    meshes.skirt = buildLathe(0.28, 0.54, 18);
+    meshes.cyl = buildLathe(0.5, 0.5, 24);
+    meshes.taper = buildLathe(0.54, 0.36, 24);
+    meshes.cone = buildLathe(0.05, 0.52, 24);
+    meshes.skirt = buildLathe(0.28, 0.54, 24);
 
     // 4. Flat Front Circular Emblem Disc (radius 0.5 facing +Z)
     {
@@ -2298,35 +2305,51 @@
           float nLen = max(length(vNorm), 0.0001);
           vec3 n = vNorm / nLen;
           vec3 l = normalize(uLightDir);
+          vec3 lFill = normalize(vec3(-uLightDir.x * 0.85, 0.38, -0.58));
           vec3 v = normalize(uCamPos - vWorld);
 
           vec3 h = normalize(l + v);
+          float ndl = dot(n, l);
+          float ndv = max(dot(n, v), 0.001);
           float ndh = max(dot(n, h), 0.0001);
-          float rimBase = max(1.0 - max(dot(n, v), 0.0), 0.0001);
+          float rimBase = max(1.0 - ndv, 0.0001);
+          float hemiMix = n.y * 0.5 + 0.5;
+          vec3 hemi = mix(uGroundColor * 0.85, uSkyColor * 0.96, hemiMix);
+          float fillDiff = max(dot(n, lFill), 0.0) * 0.42;
+
           vec3 pVec = uPointPos - vWorld;
           float pDist = length(pVec);
           float pAtt = 1.0 / (1.0 + 0.14 * pDist * pDist);
-          float pDiff = max(dot(n, pVec / max(pDist, 0.001)), 0.0) * pAtt;
+          vec3 pDir = pVec / max(pDist, 0.001);
+          float pDiff = max(dot(n, pDir), 0.0) * pAtt;
+          vec3 pHalf = normalize(pDir + v);
+          float pSpec = pow(max(dot(n, pHalf), 0.0001), 24.0) * pAtt * 0.35;
 
           vec3 col;
           if (uFlags.z > 0.5) {
-            float ndl = dot(n, l);
-            float celLit = smoothstep(-0.03, 0.10, ndl);
-            float celMid = smoothstep(-0.52, -0.28, ndl);
-            vec3 animeShad = mix(vec3(0.42, 0.38, 0.60), vec3(0.72, 0.67, 0.84), celMid);
-            vec3 lightMix = mix(animeShad * (0.72 + uSkyColor * 0.26) + uGroundColor * 0.14, vec3(1.16), celLit);
-            float specCel = smoothstep(0.28, 0.44, pow(ndh, 26.0)) * uSpec * 1.48;
-            float rimLight = smoothstep(0.50, 0.76, rimBase) * 0.48;
-            col = baseCol * (lightMix + uPointCol * pDiff) + vec3(specCel) + mix(uSkyColor, vec3(1.0), 0.58) * rimLight + uEmissive;
+            // Subsurface Skin PBR Shader: wrap diffuse + warm blood scatter terminator + dual-lobe skin sheen
+            float wrap = clamp((ndl + 0.48) / 1.48, 0.0, 1.0);
+            float sssBand = smoothstep(-0.35, 0.14, ndl) * (1.0 - smoothstep(0.06, 0.56, ndl));
+            vec3 sssCol = vec3(0.42, 0.12, 0.06) * sssBand * 0.58;
+            float specBroad = pow(ndh, 18.0) * (0.14 + uSpec * 0.42);
+            float specSharp = pow(ndh, 64.0) * (uSpec * 0.82);
+            vec3 skinRim = mix(uSkyColor, vec3(1.0, 0.78, 0.68), 0.46) * pow(rimBase, 2.6) * 0.30;
+            vec3 direct = vec3(1.08, 1.03, 0.96) * wrap + sssCol + uGroundColor * fillDiff * 0.52 + uPointCol * pDiff;
+            col = baseCol * (hemi * 0.48 + direct * 0.88) + vec3(1.0, 0.94, 0.88) * (specBroad + specSharp + pSpec * 0.4) + skinRim + uEmissive;
           } else {
-            float wrap = clamp((dot(n, l) + 0.35) / 1.35, 0.0, 1.0);
-            float hemiMix = n.y * 0.5 + 0.5;
-            vec3 amb = mix(uGroundColor, uSkyColor, hemiMix) * 0.64;
-            float specAmt = pow(ndh, 36.0) * uSpec * 1.35;
-            float rim = pow(rimBase, 2.8) * 0.28;
-            col = baseCol * (amb + wrap * 0.90 + uPointCol * pDiff) + vec3(specAmt) + uSkyColor * rim + uEmissive;
+            // Full PBR Surface Shader (cloth, Banarasi silk, metal, leather, court wood, marble)
+            float wrap = clamp((ndl + 0.25) / 1.25, 0.0, 1.0);
+            float diff = pow(wrap, 1.08);
+            float shininess = mix(14.0, 96.0, clamp(uSpec, 0.0, 1.0));
+            float specLobe = pow(ndh, shininess) * (0.18 + uSpec * 1.65);
+            vec3 specTint = mix(vec3(1.0), baseCol, clamp(uSpec * 0.50, 0.0, 0.50));
+            float fresnel = 0.04 + 0.96 * pow(rimBase, 3.6);
+            vec3 envRim = mix(uSkyColor, vec3(0.95, 0.97, 1.0), 0.45) * fresnel * (0.26 + uSpec * 0.44);
+            vec3 fillCol = mix(uSkyColor, vec3(0.92, 0.96, 1.0), 0.5) * fillDiff * 0.54;
+            col = baseCol * (hemi * 0.48 + vec3(1.04, 1.01, 0.98) * diff * 0.92 + fillCol + uPointCol * pDiff) + specTint * (specLobe + pSpec * uSpec) + envRim + uEmissive;
           }
-          // Filmic ACES-style highlight compression for rich vibrant contrast
+          // Cinematic Tekken Filmic ACES tone mapping with rich contrast
+          col *= 1.04;
           col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
           col = clamp(col, 0.0, 1.0);
           float d = length(vWorld - uCamPos);
@@ -2439,14 +2462,15 @@
     }
 
     const isTouchCompact = width <= 960 || window.innerWidth <= 960 || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
-    const dpr = Math.min(window.devicePixelRatio || 1, isTouchCompact ? 1.5 : 2);
+    const maxDpr = gfxUltra ? (isTouchCompact ? 1.65 : 2.0) : 1.0;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
     if (gl) gl.viewport(0, 0, canvas.width, canvas.height);
   }
   window.addEventListener('resize', resizeCanvas);
 
-  // Frame Render State
+  // Frame Render State & Realistic PBR + Gemini Asset Pipeline
   let vpMat = M4.ident();
   const stack = [M4.ident()];
   const topMat = () => stack[stack.length - 1];
@@ -2458,10 +2482,96 @@
   const portraitCache = {};
   let toonMode = false;
   let inkOutlineW = 0;
+  let skinMode = false;
+  let gfxUltra = (() => {
+    try { return localStorage.getItem('ksvm_t7_gfx') !== 'smooth'; } catch (_) { return true; }
+  })();
 
   function setToonStyle(enabled, outlineW) {
     toonMode = !!enabled;
     inkOutlineW = outlineW || 0;
+  }
+
+  function setSkinMat(enabled) {
+    skinMode = !!enabled;
+  }
+
+  function syncGfxUI() {
+    const lbl = 'GFX: ' + (gfxUltra ? 'ULTRA' : 'SMOOTH');
+    const b1 = document.getElementById('btn-gfx');
+    const b2 = document.getElementById('btn-gfx-menu');
+    if (b1) b1.textContent = lbl;
+    if (b2) b2.textContent = lbl;
+  }
+
+  function toggleGfxMode() {
+    gfxUltra = !gfxUltra;
+    try { localStorage.setItem('ksvm_t7_gfx', gfxUltra ? 'ultra' : 'smooth'); } catch (_) {}
+    syncGfxUI();
+    resizeCanvas();
+  }
+
+  // Gemini AI Realistic 3D Character Portraits & Seamless PBR Arena Textures
+  const REAL_AVATAR_URLS = {
+    principal: 'avatars/principal.jpg',
+    ranjan: 'avatars/ranjan.jpg',
+    bhaku: 'avatars/bhaku.jpg',
+    akhilesh: 'avatars/akhilesh.jpg',
+    puja: 'avatars/puja.jpg'
+  };
+  const REAL_TEX_URLS = {
+    court_wood: 'textures/court_wood.jpg',
+    ground_turf: 'textures/ground_turf.jpg',
+    marble_hall: 'textures/marble_hall.jpg',
+    saree_silk: 'textures/saree_silk.jpg'
+  };
+  const realAvatars = {};
+  const realTextures = {};
+
+  function flushTexByPrefixes(prefixes) {
+    for (const k of Object.keys(texCache)) {
+      if (prefixes.some(p => k.startsWith(p))) {
+        if (gl && texCache[k]) { try { gl.deleteTexture(texCache[k]); } catch (_) {} }
+        delete texCache[k];
+      }
+    }
+  }
+
+  function refreshPortraitUI() {
+    if (typeof renderMenu === 'function') renderMenu();
+    if (state.playing) {
+      const av1 = document.getElementById('p1-avatar');
+      const av2 = document.getElementById('p2-avatar');
+      if (av1) av1.src = getPortraitDataURL(state.p1Char);
+      if (av2) av2.src = getPortraitDataURL(state.p2Char);
+    }
+    if (typeof syncOnlineModalUI === 'function') syncOnlineModalUI();
+  }
+
+  function preloadRealAssets() {
+    if (typeof Image === 'undefined') return;
+    Object.keys(REAL_AVATAR_URLS).forEach((id) => {
+      const img = new Image();
+      img.onload = () => {
+        if (!img.naturalWidth || !img.naturalHeight) return;
+        realAvatars[id] = img;
+        delete portraitCache[id];
+        refreshPortraitUI();
+      };
+      img.src = REAL_AVATAR_URLS[id];
+    });
+    Object.keys(REAL_TEX_URLS).forEach((key) => {
+      const img = new Image();
+      img.onload = () => {
+        if (!img.naturalWidth || !img.naturalHeight) return;
+        realTextures[key] = img;
+        if (key === 'saree_silk') flushTexByPrefixes(['cloth_puja_']);
+        else if (key === 'court_wood') flushTexByPrefixes(['floor_bb']);
+        else if (key === 'ground_turf') flushTexByPrefixes(['floor_pg']);
+        else if (key === 'marble_hall') flushTexByPrefixes(['floor_ph', 'wall_marble', 'wall_ph_marble']);
+      };
+      img.src = REAL_TEX_URLS[key];
+    });
   }
 
   function createCanvasTex(key, w, h, drawFn, repeat) {
@@ -2528,20 +2638,27 @@
   function getFloorTexture(stageId) {
     if (stageId === 'basketball') {
       return createCanvasTex('floor_bb', 1024, 512, (g, w, h) => {
-        // Varnished maple hardwood planks
-        g.fillStyle = '#cf8448';
-        g.fillRect(0, 0, w, h);
-        for (let y = 0; y < h; y += 16) {
-          g.fillStyle = (y % 32 === 0) ? 'rgba(130,60,15,0.13)' : 'rgba(255,220,170,0.08)';
-          g.fillRect(0, y, w, 15);
-          for (let x = (y % 32) * 3; x < w; x += 128) {
-            g.fillStyle = 'rgba(90,40,10,0.18)';
-            g.fillRect(x, y, 2, 16);
+        // Real Gemini-generated hardwood planks if loaded, else crisp procedural planks
+        if (realTextures.court_wood && realTextures.court_wood.naturalWidth) {
+          g.drawImage(realTextures.court_wood, 0, 0, w * 0.5, h);
+          g.drawImage(realTextures.court_wood, w * 0.5, 0, w * 0.5, h);
+          g.fillStyle = 'rgba(180, 95, 25, 0.14)';
+          g.fillRect(0, 0, w, h);
+        } else {
+          g.fillStyle = '#cf8448';
+          g.fillRect(0, 0, w, h);
+          for (let y = 0; y < h; y += 16) {
+            g.fillStyle = (y % 32 === 0) ? 'rgba(130,60,15,0.13)' : 'rgba(255,220,170,0.08)';
+            g.fillRect(0, y, w, 15);
+            for (let x = (y % 32) * 3; x < w; x += 128) {
+              g.fillStyle = 'rgba(90,40,10,0.18)';
+              g.fillRect(x, y, 2, 16);
+            }
           }
         }
         // Blue court border apron + Red painted keys
         g.strokeStyle = '#1e3a8a'; g.lineWidth = 28; g.strokeRect(14, 14, w - 28, h - 28);
-        g.fillStyle = '#b91c1c';
+        g.fillStyle = 'rgba(185, 28, 28, 0.88)';
         g.fillRect(28, h * 0.30, 170, h * 0.40);
         g.fillRect(w - 198, h * 0.30, 170, h * 0.40);
         // Crisp court lines, 3-point arcs & center School Emblem
@@ -2555,37 +2672,45 @@
         g.beginPath(); g.arc(w - 70, h / 2, 175, Math.PI - 1.25, Math.PI + 1.25); g.stroke();
         // Stadium Floodlight Glossy Varnish Reflection Highlight
         const sheen = g.createRadialGradient(w / 2, h / 2, 30, w / 2, h / 2, w * 0.45);
-        sheen.addColorStop(0, 'rgba(255,248,215,0.22)');
-        sheen.addColorStop(0.55, 'rgba(255,235,180,0.08)');
+        sheen.addColorStop(0, 'rgba(255,248,215,0.20)');
+        sheen.addColorStop(0.55, 'rgba(255,235,180,0.06)');
         sheen.addColorStop(1, 'rgba(255,255,255,0)');
         g.fillStyle = sheen; g.fillRect(0, 0, w, h);
       });
     }
     if (stageId === 'playground') {
       return createCanvasTex('floor_pg', 512, 512, (g, w, h) => {
-        g.fillStyle = '#36823d'; g.fillRect(0, 0, w, h);
-        for (let i = 0; i < 1100; i++) {
-          g.fillStyle = i % 3 === 0 ? 'rgba(24,80,28,0.34)' : (i % 2 ? 'rgba(130,220,96,0.22)' : 'rgba(255,240,140,0.08)');
-          g.fillRect((i * 73) % w, (i * 137) % h, 6, 4);
+        if (realTextures.ground_turf && realTextures.ground_turf.naturalWidth) {
+          g.drawImage(realTextures.ground_turf, 0, 0, w, h);
+        } else {
+          g.fillStyle = '#36823d'; g.fillRect(0, 0, w, h);
+          for (let i = 0; i < 1100; i++) {
+            g.fillStyle = i % 3 === 0 ? 'rgba(24,80,28,0.34)' : (i % 2 ? 'rgba(130,220,96,0.22)' : 'rgba(255,240,140,0.08)');
+            g.fillRect((i * 73) % w, (i * 137) % h, 6, 4);
+          }
+          // Sandy central fighting ground fallback
+          const grad = g.createRadialGradient(w / 2, h / 2, 48, w / 2, h / 2, 215);
+          grad.addColorStop(0, '#e3bf88');
+          grad.addColorStop(0.85, '#c89d5e');
+          grad.addColorStop(1, 'rgba(56,134,62,0)');
+          g.fillStyle = grad;
+          g.beginPath(); g.arc(w / 2, h / 2, 215, 0, Math.PI * 2); g.fill();
         }
-        // Sandy central fighting ground + chalk ring + painted school ground emblem
-        const grad = g.createRadialGradient(w / 2, h / 2, 48, w / 2, h / 2, 215);
-        grad.addColorStop(0, '#e3bf88');
-        grad.addColorStop(0.85, '#c89d5e');
-        grad.addColorStop(1, 'rgba(56,134,62,0)');
-        g.fillStyle = grad;
-        g.beginPath(); g.arc(w / 2, h / 2, 215, 0, Math.PI * 2); g.fill();
         g.strokeStyle = 'rgba(255,255,255,0.92)'; g.lineWidth = 6;
         g.beginPath(); g.arc(w / 2, h / 2, 165, 0, Math.PI * 2); g.stroke();
-        g.strokeStyle = 'rgba(255,213,74,0.45)'; g.lineWidth = 3;
+        g.strokeStyle = 'rgba(255,213,74,0.52)'; g.lineWidth = 3;
         g.beginPath(); g.arc(w / 2, h / 2, 174, 0, Math.PI * 2); g.stroke();
         drawSchoolLogoOnCtx(g, w / 2, h / 2, 78, '#ffffff', '#ffd54a', 0.88);
       });
     }
     return createCanvasTex('floor_ph', 512, 512, (g, w, h) => {
-      // Polished marble floor + ceremonial red & gold carpet + Prayer Hall emblem
-      g.fillStyle = '#e7dcc8'; g.fillRect(0, 0, w, h);
-      g.strokeStyle = 'rgba(165,140,105,0.38)'; g.lineWidth = 3;
+      if (realTextures.marble_hall && realTextures.marble_hall.naturalWidth) {
+        g.drawImage(realTextures.marble_hall, 0, 0, w, h);
+        g.strokeStyle = 'rgba(120,95,65,0.28)'; g.lineWidth = 2;
+      } else {
+        g.fillStyle = '#e7dcc8'; g.fillRect(0, 0, w, h);
+        g.strokeStyle = 'rgba(165,140,105,0.38)'; g.lineWidth = 3;
+      }
       for (let i = 0; i <= 512; i += 64) {
         g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.stroke();
         g.beginPath(); g.moveTo(0, i); g.lineTo(512, i); g.stroke();
@@ -2594,13 +2719,13 @@
       g.fillStyle = '#ffd54a';
       g.fillRect(w * 0.34, 0, 8, h);
       g.fillRect(w * 0.66 - 8, 0, 8, h);
-      g.fillStyle = 'rgba(255,213,74,0.28)';
+      g.fillStyle = 'rgba(255,213,74,0.34)';
       for (let y = 32; y < h; y += 64) {
         g.beginPath(); g.moveTo(w * 0.37, y - 6); g.lineTo(w * 0.39, y); g.lineTo(w * 0.37, y + 6); g.lineTo(w * 0.35, y); g.closePath(); g.fill();
         g.beginPath(); g.moveTo(w * 0.63, y - 6); g.lineTo(w * 0.65, y); g.lineTo(w * 0.63, y + 6); g.lineTo(w * 0.61, y); g.closePath(); g.fill();
       }
       const shine = g.createRadialGradient(w / 2, h * 0.56, 20, w / 2, h * 0.56, 230);
-      shine.addColorStop(0, 'rgba(255,245,210,0.26)');
+      shine.addColorStop(0, 'rgba(255,245,210,0.22)');
       shine.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = shine; g.fillRect(0, 0, w, h);
       drawSchoolLogoOnCtx(g, w / 2, h * 0.56, 68, '#ffffff', '#ffd54a', 0.96);
@@ -2622,7 +2747,6 @@
       }
       g.fillStyle = grad; g.fillRect(0, 0, w, h);
       if (!isIndoor) {
-        // Warm sun halo + god-rays + sunlit volumetric clouds
         const sun = g.createRadialGradient(110, 68, 8, 110, 68, 125);
         sun.addColorStop(0, 'rgba(255,254,230,0.98)');
         sun.addColorStop(0.35, 'rgba(255,230,150,0.45)');
@@ -2637,83 +2761,99 @@
   }
 
   function getIrisColors(def) {
-    if (def.styleType === 'akhilesh') return ['#7dd3fc', '#0ea5e9', '#075985'];
-    if (def.styleType === 'brawler') return ['#fdba74', '#ef4444', '#7f1d1d'];
-    if (def.styleType === 'saree') return ['#fbbf24', '#92400e', '#29150b'];
-    if (def.styleType === 'principal') return ['#bfdbfe', '#475569', '#0f172a'];
-    return ['#fcd34d', '#b45309', '#29150b'];
+    if (def.styleType === 'akhilesh') return ['#93c5fd', '#2563eb', '#1e3a8a'];
+    if (def.styleType === 'brawler') return ['#b45309', '#78350f', '#27130a'];
+    if (def.styleType === 'saree') return ['#d97706', '#6d2c12', '#1c0d07'];
+    if (def.styleType === 'principal') return ['#94a3b8', '#475569', '#0f172a'];
+    return ['#b45309', '#6c3416', '#1f0e06'];
   }
 
+  // Photorealistic Human Eye Map for 3D Fighter Heads
   function drawAnimeEye(g, cx, cy, ew, eh, side, def) {
     const isFemale = !!def.female;
     const [irisTop, irisMid, irisBot] = getIrisColors(def);
-    // Sclera almond shape
     g.save();
     g.beginPath();
-    g.moveTo(cx - ew * 0.54, cy + eh * 0.04);
-    g.quadraticCurveTo(cx, cy - eh * 0.92, cx + ew * 0.54, cy + eh * 0.02);
-    g.quadraticCurveTo(cx, cy + eh * 0.72, cx - ew * 0.54, cy + eh * 0.04);
+    g.moveTo(cx - ew * 0.52, cy + eh * 0.08);
+    g.quadraticCurveTo(cx, cy - eh * 0.84, cx + ew * 0.52, cy + eh * 0.04);
+    g.quadraticCurveTo(cx, cy + eh * 0.68, cx - ew * 0.52, cy + eh * 0.08);
     g.closePath();
-    g.fillStyle = '#f8fafc';
+    // Warm realistic human sclera (not pure cartoon white)
+    g.fillStyle = '#efeae1';
     g.fill();
     g.clip();
-    // Cool upper sclera shadow + Iris circle
-    g.fillStyle = 'rgba(148,163,184,0.34)';
+
+    // Inner pink caruncle (tear duct)
+    const innerX = side < 0 ? cx + ew * 0.44 : cx - ew * 0.44;
+    g.fillStyle = 'rgba(205, 110, 110, 0.55)';
+    g.beginPath(); g.arc(innerX, cy + eh * 0.08, ew * 0.12, 0, Math.PI * 2); g.fill();
+
+    // Upper eyelid ambient occlusion cast onto sclera
+    g.fillStyle = 'rgba(85, 95, 112, 0.34)';
     g.fillRect(cx - ew, cy - eh, ew * 2, eh * 0.62);
 
-    const irX = cx + side * -ew * 0.03;
-    const irY = cy + eh * 0.05;
-    const irR = eh * 0.44;
-    const ig = g.createLinearGradient(irX, irY - irR, irX, irY + irR);
-    ig.addColorStop(0, irisBot);
-    ig.addColorStop(0.55, irisMid);
-    ig.addColorStop(1, irisTop);
+    const irX = cx + side * -ew * 0.02;
+    const irY = cy + eh * 0.02;
+    const irR = eh * 0.52;
+    const ig = g.createRadialGradient(irX, irY, irR * 0.18, irX, irY, irR);
+    ig.addColorStop(0, irisTop);
+    ig.addColorStop(0.65, irisMid);
+    ig.addColorStop(1, irisBot);
     g.fillStyle = ig;
     g.beginPath(); g.arc(irX, irY, irR, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#090d16'; g.lineWidth = Math.max(1.2, eh * 0.06); g.stroke();
-    // Pupil & lower crescent gleam + Radial iris fibers for lifelike anime realism
+    // Dark natural limbal ring
+    g.strokeStyle = 'rgba(12, 14, 22, 0.88)';
+    g.lineWidth = Math.max(1.2, eh * 0.09);
+    g.stroke();
+
+    // Fine iris trabeculae fibers
     g.strokeStyle = irisTop;
-    g.lineWidth = Math.max(0.8, eh * 0.03);
-    for (let f = 0; f < 10; f++) {
-      const a = (f / 10) * Math.PI * 2;
+    g.globalAlpha = 0.55;
+    g.lineWidth = Math.max(0.7, eh * 0.03);
+    for (let f = 0; f < 14; f++) {
+      const a = (f / 14) * Math.PI * 2;
       g.beginPath();
-      g.moveTo(irX + Math.cos(a) * irR * 0.44, irY + Math.sin(a) * irR * 0.44);
-      g.lineTo(irX + Math.cos(a) * irR * 0.90, irY + Math.sin(a) * irR * 0.90);
+      g.moveTo(irX + Math.cos(a) * irR * 0.38, irY + Math.sin(a) * irR * 0.38);
+      g.lineTo(irX + Math.cos(a) * irR * 0.88, irY + Math.sin(a) * irR * 0.88);
       g.stroke();
     }
-    g.fillStyle = '#07090f';
-    g.beginPath(); g.arc(irX, irY - eh * 0.02, irR * 0.44, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.28)';
-    g.beginPath(); g.arc(irX, irY + irR * 0.42, irR * 0.46, 0, Math.PI); g.fill();
-    // Dual anime catchlight sparks
+    g.globalAlpha = 1.0;
+
+    // Deep natural pupil & realistic single corneal specular catchlight
+    g.fillStyle = '#07080d';
+    g.beginPath(); g.arc(irX, irY, irR * 0.42, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.22)';
+    g.beginPath(); g.arc(irX, irY + irR * 0.45, irR * 0.38, 0, Math.PI); g.fill();
     g.fillStyle = '#ffffff';
-    g.beginPath(); g.arc(irX - irR * 0.36, irY - irR * 0.36, irR * 0.28, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.arc(irX + irR * 0.34, irY + irR * 0.32, irR * 0.14, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(irX - irR * 0.34, irY - irR * 0.34, irR * 0.22, 0, Math.PI * 2); g.fill();
     g.restore();
 
-    // Bold upper anime lash + wing + eyelid crease
-    g.strokeStyle = '#0c0e17';
+    // Realistic upper eyelash line + double eyelid crease
+    g.strokeStyle = '#110f12';
     g.lineCap = 'round';
-    g.lineWidth = Math.max(2, eh * (isFemale ? 0.22 : 0.19));
+    g.lineWidth = Math.max(1.5, eh * (isFemale ? 0.18 : 0.14));
     g.beginPath();
-    g.moveTo(cx - ew * 0.56, cy + eh * 0.04);
-    g.quadraticCurveTo(cx, cy - eh * 0.96, cx + ew * 0.58 + (isFemale && side > 0 ? ew * 0.12 : 0), cy - eh * (isFemale ? 0.06 : 0.0));
+    g.moveTo(cx - ew * 0.54, cy + eh * 0.08);
+    g.quadraticCurveTo(cx, cy - eh * 0.88, cx + ew * 0.54 + (isFemale && side > 0 ? ew * 0.10 : 0), cy - eh * (isFemale ? 0.04 : 0.0));
     g.stroke();
     if (isFemale) {
-      // Kajal lower accent + wing flare
-      const wingX = cx + side * ew * 0.56;
-      g.lineWidth = Math.max(1.5, eh * 0.14);
-      g.beginPath(); g.moveTo(wingX, cy - eh * 0.02); g.lineTo(wingX + side * ew * 0.18, cy - eh * 0.22); g.stroke();
+      // Subtle smoky kajal wing & lower lash accent
+      const wingX = cx + side * ew * 0.54;
+      g.lineWidth = Math.max(1.2, eh * 0.12);
+      g.beginPath(); g.moveTo(wingX, cy); g.lineTo(wingX + side * ew * 0.14, cy - eh * 0.16); g.stroke();
+      g.strokeStyle = 'rgba(20, 16, 20, 0.55)';
+      g.lineWidth = Math.max(1.0, eh * 0.08);
+      g.beginPath(); g.moveTo(cx - ew * 0.42, cy + eh * 0.34); g.quadraticCurveTo(cx, cy + eh * 0.60, cx + ew * 0.42, cy + eh * 0.34); g.stroke();
+    } else {
+      g.strokeStyle = 'rgba(72, 38, 22, 0.40)';
+      g.lineWidth = Math.max(0.8, eh * 0.06);
+      g.beginPath(); g.moveTo(cx - ew * 0.38, cy + eh * 0.36); g.quadraticCurveTo(cx, cy + eh * 0.58, cx + ew * 0.38, cy + eh * 0.36); g.stroke();
     }
-    g.lineWidth = Math.max(1, eh * 0.06);
-    g.strokeStyle = 'rgba(15,23,42,0.55)';
+    g.strokeStyle = 'rgba(65, 32, 18, 0.48)';
+    g.lineWidth = Math.max(1, eh * 0.07);
     g.beginPath();
-    g.moveTo(cx - ew * 0.38, cy + eh * 0.34);
-    g.quadraticCurveTo(cx, cy + eh * 0.58, cx + ew * 0.38, cy + eh * 0.34);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(cx - ew * 0.40, cy - eh * 0.62);
-    g.quadraticCurveTo(cx, cy - eh * 1.10, cx + ew * 0.40, cy - eh * 0.62);
+    g.moveTo(cx - ew * 0.44, cy - eh * 0.56);
+    g.quadraticCurveTo(cx, cy - eh * 1.12, cx + ew * 0.44, cy - eh * 0.56);
     g.stroke();
   }
 
@@ -2722,76 +2862,118 @@
       const isFemale = !!def.female;
       g.fillStyle = def.skin;
       g.fillRect(0, 0, w, h);
-      // Realistic subsurface skin shading: sculpted forehead/temple/jaw contour + cheekbone highlight
-      const jGrad = g.createLinearGradient(0, 360, 0, h);
-      jGrad.addColorStop(0, 'rgba(90, 40, 20, 0)');
-      jGrad.addColorStop(1, 'rgba(80, 32, 16, 0.28)');
-      g.fillStyle = jGrad; g.fillRect(0, 360, w, h - 360);
-      // Soft cheekbone glow & warm cheek blush (keep top 70px clean pure skin for head back wrap)
-      for (const cxB of [178, 334]) {
-        const blush = g.createRadialGradient(cxB, 304, 8, cxB, 304, 68);
-        blush.addColorStop(0, isFemale ? 'rgba(244,63,94,0.38)' : 'rgba(234,88,12,0.22)');
+
+      // Subtle realistic skin tone variation & fine organic pores
+      for (let i = 0; i < 620; i++) {
+        const px = (i * 193) % w, py = 74 + ((i * 317) % (h - 84));
+        g.fillStyle = (i % 2 === 0) ? 'rgba(95,45,24,0.045)' : 'rgba(255,245,230,0.035)';
+        g.fillRect(px, py, 2.5, 2.5);
+      }
+
+      // Sculpted eye-socket hollows, temple shadows & jawline contour
+      for (const cxS of [184, 328]) {
+        const sock = g.createRadialGradient(cxS, 240, 14, cxS, 240, 72);
+        sock.addColorStop(0, 'rgba(90, 40, 20, 0.24)');
+        sock.addColorStop(1, 'rgba(90, 40, 20, 0)');
+        g.fillStyle = sock; g.fillRect(cxS - 74, 166, 148, 148);
+      }
+      const jGrad = g.createLinearGradient(0, 355, 0, h);
+      jGrad.addColorStop(0, 'rgba(85, 38, 18, 0)');
+      jGrad.addColorStop(1, 'rgba(65, 25, 12, 0.34)');
+      g.fillStyle = jGrad; g.fillRect(0, 355, w, h - 355);
+
+      // Cheekbone warmth & subtle highlight
+      for (const cxB of [172, 340]) {
+        const blush = g.createRadialGradient(cxB, 302, 10, cxB, 302, 66);
+        blush.addColorStop(0, isFemale ? 'rgba(219,39,119,0.28)' : 'rgba(180,68,28,0.16)');
         blush.addColorStop(1, 'rgba(255,255,255,0)');
         g.fillStyle = blush; g.fillRect(cxB - 70, 234, 140, 140);
-        // Subtle anime cheek highlight strokes
-        g.strokeStyle = isFemale ? 'rgba(244,63,94,0.34)' : 'rgba(217,119,6,0.22)';
-        g.lineWidth = 3;
-        g.beginPath(); g.moveTo(cxB - 14, 306); g.lineTo(cxB - 20, 318); g.moveTo(cxB - 2, 306); g.lineTo(cxB - 8, 318); g.stroke();
       }
 
-      // Large expressive Anime eyes & crisp arched eyebrows
-      drawAnimeEye(g, 186, 242, 98, 66, -1, def);
-      drawAnimeEye(g, 326, 242, 98, 66, 1, def);
+      // Natural human proportioned eyes & sculpted realistic eyebrows
+      drawAnimeEye(g, 184, 242, 74, 34, -1, def);
+      drawAnimeEye(g, 328, 242, 74, 34, 1, def);
 
-      g.strokeStyle = def.styleType === 'principal' ? '#475569' : '#0b0d14';
+      g.strokeStyle = def.styleType === 'principal' ? '#475569' : '#161314';
       g.lineCap = 'round';
-      g.lineWidth = isFemale ? 8 : 13;
-      const tilt = isFemale ? 5 : 15;
-      g.beginPath(); g.moveTo(138, 186 - tilt); g.quadraticCurveTo(186, 162, 232, 186 + tilt * 0.5); g.stroke();
-      g.beginPath(); g.moveTo(374, 186 - tilt); g.quadraticCurveTo(326, 162, 280, 186 + tilt * 0.5); g.stroke();
+      g.lineWidth = isFemale ? 6.5 : 10.5;
+      const tilt = isFemale ? 4 : 9;
+      g.beginPath(); g.moveTo(140, 204 - tilt); g.quadraticCurveTo(184, 186, 228, 204 + tilt * 0.5); g.stroke();
+      g.beginPath(); g.moveTo(372, 204 - tilt); g.quadraticCurveTo(328, 186, 284, 204 + tilt * 0.5); g.stroke();
 
-      if (isFemale) {
+      // Furrowed glabella determination crease for fighters
+      if (!isFemale) {
+        g.strokeStyle = 'rgba(95,45,22,0.34)'; g.lineWidth = 3;
+        g.beginPath(); g.moveTo(246, 202); g.lineTo(246, 218); g.moveTo(266, 202); g.lineTo(266, 218); g.stroke();
+      } else {
+        // Puja Mam traditional red Bindi with fine gold rim
         g.fillStyle = '#e11d48';
-        g.beginPath(); g.arc(256, 192, 12, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = '#ffd54a'; g.lineWidth = 2.5; g.stroke();
+        g.beginPath(); g.arc(256, 202, 10, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#ffd54a'; g.lineWidth = 2; g.stroke();
       }
 
-      // Classic Anime clean diagonal nose shadow + dot highlight
-      g.fillStyle = 'rgba(130, 68, 38, 0.42)';
-      g.beginPath();
-      g.moveTo(256, 272); g.lineTo(266, 316); g.lineTo(246, 318); g.closePath();
-      g.fill();
-      g.fillStyle = 'rgba(255, 250, 242, 0.72)';
-      g.beginPath(); g.arc(253, 302, 6, 0, Math.PI * 2); g.fill();
+      // Sculpted nose bridge highlight + subtle side planes + nostril wings
+      const nBridge = g.createLinearGradient(244, 250, 268, 250);
+      nBridge.addColorStop(0, 'rgba(100,48,24,0.22)');
+      nBridge.addColorStop(0.5, 'rgba(255,244,230,0.42)');
+      nBridge.addColorStop(1, 'rgba(100,48,24,0.22)');
+      g.fillStyle = nBridge;
+      g.fillRect(244, 248, 24, 62);
+      g.fillStyle = 'rgba(70, 28, 14, 0.36)';
+      g.beginPath(); g.ellipse(244, 314, 7, 4, 0.2, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(268, 314, 7, 4, -0.2, 0, Math.PI * 2); g.fill();
+
+      // Nasolabial contour curves
+      g.strokeStyle = 'rgba(95, 42, 20, 0.22)'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(234, 314); g.quadraticCurveTo(222, 342, 218, 368); g.stroke();
+      g.beginPath(); g.moveTo(278, 314); g.quadraticCurveTo(290, 342, 294, 368); g.stroke();
 
       if (def.styleType === 'principal') {
-        // Neat veteran silver mustache
+        // Neat veteran salt-and-pepper silver mustache + clean stubble shading
+        for (let s = 0; s < 120; s++) {
+          g.fillStyle = 'rgba(71, 85, 105, 0.22)';
+          g.fillRect(154 + (s * 47) % 204, 386 + (s * 19) % 72, 2.5, 2.5);
+        }
         g.fillStyle = '#cbd5e1';
         g.beginPath();
-        g.moveTo(256, 332);
-        g.quadraticCurveTo(212, 322, 186, 348);
-        g.quadraticCurveTo(222, 356, 256, 344);
-        g.quadraticCurveTo(290, 356, 326, 348);
-        g.quadraticCurveTo(300, 322, 256, 332);
+        g.moveTo(256, 330);
+        g.quadraticCurveTo(212, 322, 188, 348);
+        g.quadraticCurveTo(222, 355, 256, 342);
+        g.quadraticCurveTo(290, 355, 324, 348);
+        g.quadraticCurveTo(300, 322, 256, 330);
         g.fill();
-        g.strokeStyle = '#475569'; g.lineWidth = 3; g.stroke();
+        g.strokeStyle = '#64748b'; g.lineWidth = 2.5; g.stroke();
+      } else if (def.styleType === 'brawler' || def.styleType === 'ncc') {
+        // Rugged athletic 5-o'clock jaw shadow/stubble
+        const stb = g.createLinearGradient(0, 350, 0, 470);
+        stb.addColorStop(0, 'rgba(20, 16, 16, 0)');
+        stb.addColorStop(1, 'rgba(20, 16, 16, 0.20)');
+        g.fillStyle = stb; g.fillRect(140, 350, 232, 125);
       }
 
-      // Expressive Anime Mouth & Chin Dimple
+      // Realistic sculpted lips & chin contour
       if (isFemale) {
-        g.fillStyle = '#be123c';
+        g.fillStyle = '#9f1239';
         g.beginPath();
-        g.moveTo(226, 374); g.quadraticCurveTo(256, 366, 286, 374); g.quadraticCurveTo(256, 392, 226, 374);
+        g.moveTo(226, 370);
+        g.quadraticCurveTo(244, 360, 256, 365);
+        g.quadraticCurveTo(268, 360, 286, 370);
+        g.quadraticCurveTo(256, 389, 226, 370);
         g.fill();
-        g.fillStyle = 'rgba(255,220,230,0.72)';
-        g.beginPath(); g.arc(256, 381, 6, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(76, 5, 25, 0.65)'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(228, 370); g.lineTo(284, 370); g.stroke();
+        g.fillStyle = 'rgba(255, 228, 235, 0.55)';
+        g.beginPath(); g.ellipse(256, 378, 12, 3.5, 0, 0, Math.PI * 2); g.fill();
       } else {
-        g.strokeStyle = '#3f1d14'; g.lineWidth = 6;
+        g.fillStyle = '#9b5244';
         g.beginPath();
-        g.moveTo(224, 376); g.quadraticCurveTo(256, 386, 290, 370);
-        g.stroke();
-        g.fillStyle = 'rgba(130, 68, 38, 0.32)';
-        g.fillRect(246, 392, 20, 6);
+        g.moveTo(224, 370); g.quadraticCurveTo(256, 363, 288, 370);
+        g.quadraticCurveTo(256, 386, 224, 370);
+        g.fill();
+        g.strokeStyle = '#431a12'; g.lineWidth = 3.5;
+        g.beginPath(); g.moveTo(223, 370); g.quadraticCurveTo(256, 375, 289, 369); g.stroke();
+        g.fillStyle = 'rgba(75, 32, 16, 0.34)';
+        g.beginPath(); g.ellipse(256, 392, 14, 4, 0, 0, Math.PI * 2); g.fill();
       }
     });
   }
@@ -2800,6 +2982,19 @@
     const key = 'cloth_' + def.id + '_' + part;
     const baseHex = (part === 'pants') ? def.pants : ((def.styleType === 'saree' && part === 'blouse') ? def.blouse : def.cloth);
     return createCanvasTex(key, 256, 256, (g, w, h) => {
+      if (def.styleType === 'saree' && part !== 'blouse' && realTextures.saree_silk && realTextures.saree_silk.naturalWidth) {
+        g.drawImage(realTextures.saree_silk, 0, 0, w, h);
+        // Subtle silk fold shadows over real Banarasi brocade
+        for (let x = 0; x < w; x += 32) {
+          const gr = g.createLinearGradient(x, 0, x + 32, 0);
+          gr.addColorStop(0, 'rgba(20,0,10,0.24)');
+          gr.addColorStop(0.45, 'rgba(255,220,235,0.08)');
+          gr.addColorStop(1, 'rgba(20,0,10,0.22)');
+          g.fillStyle = gr; g.fillRect(x, 0, 32, h);
+        }
+        return;
+      }
+
       g.fillStyle = baseHex || '#334155';
       g.fillRect(0, 0, w, h);
       // Fabric micro-weave fibers
@@ -2809,7 +3004,6 @@
       for (let j = 0; j < h; j += 8) g.fillRect(0, j, w, 2);
 
       if (def.styleType === 'saree' && part !== 'blouse') {
-        // Banarasi silk pleated shadows + shimmering golden Zari diamond brocade motifs
         for (let x = 0; x < w; x += 32) {
           const gr = g.createLinearGradient(x, 0, x + 32, 0);
           gr.addColorStop(0, 'rgba(30,0,15,0.30)');
@@ -2846,6 +3040,10 @@
 
   function getWallTexture(key, baseHex, altHex, kind) {
     return createCanvasTex('wall_' + key, 256, 256, (g, w, h) => {
+      if (kind === 'marble' && realTextures.marble_hall && realTextures.marble_hall.naturalWidth) {
+        g.drawImage(realTextures.marble_hall, 0, 0, w, h);
+        return;
+      }
       g.fillStyle = baseHex; g.fillRect(0, 0, w, h);
       if (kind === 'tile') {
         for (let y = 0; y < h; y += 24) {
@@ -2877,6 +3075,34 @@
   function getPortraitDataURL(def) {
     if (!def) return '';
     if (portraitCache[def.id]) return portraitCache[def.id];
+    const realImg = realAvatars[def.id];
+    if (realImg && realImg.naturalWidth) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      if (g) {
+        const w = 256, h = 256;
+        const iw = realImg.naturalWidth, ih = realImg.naturalHeight;
+        const side = Math.min(iw, ih);
+        const sx = (iw - side) * 0.5;
+        const sy = Math.max(0, (ih - side) * 0.14);
+        g.drawImage(realImg, sx, sy, side, side, 0, 0, w, h);
+        const vig = g.createLinearGradient(0, h * 0.65, 0, h);
+        vig.addColorStop(0, 'rgba(8,10,18,0)');
+        vig.addColorStop(1, 'rgba(8,10,18,0.52)');
+        g.fillStyle = vig; g.fillRect(0, 0, w, h);
+        drawSchoolLogoOnCtx(g, 224, 224, 20, '#ffffff', '#ffd54a', 0.95);
+        g.strokeStyle = 'rgba(255,213,74,0.68)'; g.lineWidth = 4;
+        g.strokeRect(2, 2, w - 4, h - 4);
+      }
+      try {
+        portraitCache[def.id] = c.toDataURL ? c.toDataURL('image/jpeg', 0.90) : (realImg.src || '');
+      } catch (_) {
+        portraitCache[def.id] = realImg.src || '';
+      }
+      return portraitCache[def.id];
+    }
+
     const c = document.createElement('canvas');
     c.width = 128; c.height = 128;
     const g = c.getContext('2d');
@@ -2887,12 +3113,6 @@
       bg.addColorStop(0, '#0f172a');
       bg.addColorStop(1, def.cloth || '#1e293b');
       g.fillStyle = bg; g.fillRect(0, 0, w, h);
-      // Anime speed lines
-      g.strokeStyle = 'rgba(255,255,255,0.14)'; g.lineWidth = 2;
-      for (let i = -2; i < 8; i++) {
-        g.beginPath(); g.moveTo(i * 22, 0); g.lineTo(i * 22 - 44, h); g.stroke();
-      }
-      // Bust shoulders & collar
       g.fillStyle = isFem ? def.blouse : def.cloth;
       g.beginPath(); g.moveTo(14, h); g.quadraticCurveTo(26, 94, 64, 92); g.quadraticCurveTo(102, 94, 114, h); g.closePath(); g.fill();
       if (isFem) {
@@ -2910,18 +3130,15 @@
       } else {
         g.fillStyle = '#f8fafc'; g.beginPath(); g.moveTo(48, 94); g.lineTo(64, 126); g.lineTo(80, 94); g.closePath(); g.fill();
       }
-      // Neck + Jawline
       g.fillStyle = def.skin;
       g.fillRect(52, 74, 24, 26);
       g.fillStyle = 'rgba(90,40,20,0.28)';
       g.beginPath(); g.moveTo(52, 74); g.lineTo(76, 74); g.lineTo(64, 92); g.closePath(); g.fill();
       if (isFem) {
-        // Gold Jhumka earrings
         g.fillStyle = def.accent;
         g.beginPath(); g.arc(34, 72, 5, 0, Math.PI * 2); g.fill();
         g.beginPath(); g.arc(94, 72, 5, 0, Math.PI * 2); g.fill();
       }
-      // Sculpted anime face contour
       g.fillStyle = def.skin;
       g.beginPath();
       g.moveTo(36, 46);
@@ -2930,60 +3147,54 @@
       g.quadraticCurveTo(90, 76, 64, 88);
       g.quadraticCurveTo(38, 76, 36, 46);
       g.fill();
-      g.strokeStyle = '#11131d'; g.lineWidth = 2.2; g.stroke();
 
-      drawAnimeEye(g, 50, 54, 18, 12, -1, def);
-      drawAnimeEye(g, 78, 54, 18, 12, 1, def);
-      g.strokeStyle = def.styleType === 'principal' ? '#475569' : '#11131d';
-      g.lineWidth = isFem ? 2 : 3;
-      g.beginPath(); g.moveTo(40, 42); g.lineTo(57, 45); g.stroke();
-      g.beginPath(); g.moveTo(88, 42); g.lineTo(71, 45); g.stroke();
+      drawAnimeEye(g, 50, 54, 15, 8, -1, def);
+      drawAnimeEye(g, 78, 54, 15, 8, 1, def);
+      g.strokeStyle = def.styleType === 'principal' ? '#475569' : '#161314';
+      g.lineWidth = isFem ? 2 : 2.6;
+      g.beginPath(); g.moveTo(41, 45); g.lineTo(57, 47); g.stroke();
+      g.beginPath(); g.moveTo(87, 45); g.lineTo(71, 47); g.stroke();
       if (isFem) {
-        g.fillStyle = '#e11d48'; g.beginPath(); g.arc(64, 44, 3, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#e11d48'; g.beginPath(); g.arc(64, 46, 2.8, 0, Math.PI * 2); g.fill();
       }
-      // Nose & smirk
-      g.fillStyle = 'rgba(130,68,38,0.45)';
-      g.beginPath(); g.moveTo(64, 59); g.lineTo(66, 68); g.lineTo(61, 69); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(130,68,38,0.40)';
+      g.beginPath(); g.moveTo(64, 57); g.lineTo(66, 68); g.lineTo(61, 69); g.closePath(); g.fill();
       if (def.styleType === 'principal') {
         g.fillStyle = '#cbd5e1';
         g.beginPath(); g.moveTo(64, 72); g.lineTo(48, 78); g.lineTo(64, 76); g.lineTo(80, 78); g.closePath(); g.fill();
       }
-      g.strokeStyle = isFem ? '#be123c' : '#3f1d14'; g.lineWidth = 2.2;
+      g.strokeStyle = isFem ? '#be123c' : '#4a2117'; g.lineWidth = 2.2;
       g.beginPath(); g.moveTo(56, 78); g.quadraticCurveTo(64, 82, 73, 77); g.stroke();
 
-      // Anime Hair / Beret / Glasses overlay
       g.fillStyle = def.hair;
-      g.strokeStyle = '#090d16'; g.lineWidth = 2;
       if (isFem) {
         g.beginPath();
         g.moveTo(32, 66); g.quadraticCurveTo(32, 14, 64, 14); g.quadraticCurveTo(96, 14, 96, 66);
         g.quadraticCurveTo(86, 40, 64, 34); g.quadraticCurveTo(42, 40, 32, 66);
-        g.fill(); g.stroke();
+        g.fill();
       } else if (def.styleType === 'ncc') {
         g.beginPath(); g.arc(64, 34, 29, Math.PI, 0); g.fill();
         g.fillStyle = '#8b1e24';
         g.beginPath(); g.ellipse ? g.ellipse(66, 22, 34, 14, -0.15, 0, Math.PI * 2) : g.arc(66, 22, 22, 0, Math.PI * 2);
-        g.fill(); g.stroke();
+        g.fill();
         g.fillStyle = '#ffd54a'; g.beginPath(); g.arc(54, 24, 4, 0, Math.PI * 2); g.fill();
       } else if (def.styleType === 'principal') {
         g.beginPath();
         g.moveTo(32, 48); g.lineTo(40, 22); g.lineTo(64, 28); g.lineTo(88, 22); g.lineTo(96, 48);
         g.quadraticCurveTo(82, 32, 64, 34); g.quadraticCurveTo(46, 32, 32, 48);
-        g.fill(); g.stroke();
-        g.strokeStyle = '#e2e8f0'; g.lineWidth = 2.2;
-        g.strokeRect(41, 47, 18, 13); g.strokeRect(69, 47, 18, 13);
+        g.fill();
+        g.strokeStyle = '#fbbf24'; g.lineWidth = 2;
+        g.strokeRect(41, 47, 18, 12); g.strokeRect(69, 47, 18, 12);
         g.beginPath(); g.moveTo(59, 53); g.lineTo(69, 53); g.stroke();
       } else {
-        // Hero spiky locks + headband
         g.beginPath();
-        g.moveTo(32, 54); g.lineTo(36, 22); g.lineTo(48, 32); g.lineTo(56, 8); g.lineTo(68, 28);
-        g.lineTo(80, 10); g.lineTo(86, 32); g.lineTo(96, 22); g.lineTo(96, 54);
+        g.moveTo(32, 54); g.lineTo(36, 22); g.lineTo(48, 30); g.lineTo(58, 12); g.lineTo(68, 28);
+        g.lineTo(78, 14); g.lineTo(86, 30); g.lineTo(96, 22); g.lineTo(96, 54);
         g.quadraticCurveTo(80, 36, 64, 40); g.quadraticCurveTo(48, 36, 32, 54);
-        g.fill(); g.stroke();
-        g.fillStyle = def.accent; g.fillRect(36, 34, 56, 7);
+        g.fill();
+        g.fillStyle = def.accent; g.fillRect(36, 34, 56, 6);
       }
-      // Glossy rim + School Uniform Corner Emblem
-      drawSchoolLogoOnCtx(g, 108, 20, 14, '#ffffff', '#ffd54a', 1);
+      drawSchoolLogoOnCtx(g, 108, 108, 12, '#ffffff', '#ffd54a', 1);
       g.strokeStyle = 'rgba(255,213,74,0.45)'; g.lineWidth = 3;
       g.strokeRect(1.5, 1.5, w - 3, h - 3);
     }
@@ -3006,7 +3217,6 @@
       gl.uniformMatrix4fv(loc.uModel, false, model);
       gl.uniformMatrix4fv(loc.uMVP, false, mvp);
 
-      // Anime inverted-hull ink silhouette pass
       const minDim = Math.min(w, h, d);
       if (inkOutlineW > 0 && !noOutline && minDim >= 0.03) {
         const effW = Math.min(inkOutlineW, minDim * 0.24);
@@ -3030,7 +3240,7 @@
         gl.bindTexture(gl.TEXTURE_2D, texObj);
         gl.uniform1i(loc.uTex, 0);
       }
-      if (loc.uFlags) gl.uniform4f(loc.uFlags, texObj ? 1.0 : 0.0, unlit ? 1.0 : 0.0, toonMode ? 1.0 : 0.0, 0.0);
+      if (loc.uFlags) gl.uniform4f(loc.uFlags, texObj ? 1.0 : 0.0, unlit ? 1.0 : 0.0, skinMode ? 1.0 : 0.0, 0.0);
       gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
     } else if (ctx2d) {
       const corners = [
@@ -3061,7 +3271,12 @@
   const drawTaper  = (w, h, d, col, em, spec, noOut, tex) => drawPrim('taper',     w, h, d, col, em, spec || 0.16, tex || null, false, null, noOut);
   const drawCone   = (w, h, d, col, em, spec, noOut, tex) => drawPrim('cone',      w, h, d, col, em, spec || 0.18, tex || null, false, null, noOut);
   const drawSkirt  = (w, h, d, col, em, spec, noOut, tex) => drawPrim('skirt',     w, h, d, col, em, spec || 0.35, tex || null, false, null, noOut);
-  const drawHead   = (w, h, d, def, noOut)           => drawPrim('animeHead', w, h, d, def.skin, null, 0.24, getAnimeFaceTexture(def), false, null, noOut);
+  const drawHead   = (w, h, d, def, noOut)           => {
+    const prevSkin = skinMode;
+    setSkinMat(true);
+    drawPrim('animeHead', w, h, d, def.skin, null, 0.26, getAnimeFaceTexture(def), false, null, noOut);
+    setSkinMat(prevSkin);
+  };
 
   function drawSignBox(w, h, d, key, line1, line2, bgHex, borderHex) {
     const tex = getSignTexture(key, line1, line2, bgHex, borderHex);
@@ -3069,12 +3284,12 @@
   }
 
   /* ============================================================
-     4. STAGE & PRO-LEVEL ANATOMICAL 3D FIGHTER RENDERING
+     4. STAGE & PRO-LEVEL REALISTIC PBR 3D FIGHTER RENDERING
      ============================================================ */
   const STAGE_ENV = {
-    basketball: { sky: '#5cb4f5', ground: '#8c6b4a', fog: '#cde8ff', fogDens: 0.010, light: [-0.45, 0.9, 0.65], ptPos: [0, 6, 0], ptCol: [0.35, 0.30, 0.22] },
-    playground: { sky: '#63b9f7', ground: '#6d8a55', fog: '#d4f0ff', fogDens: 0.010, light: [-0.50, 0.9, 0.60], ptPos: [0, 6, 0], ptCol: [0.30, 0.28, 0.22] },
-    prayerhall: { sky: '#ffe0a8', ground: '#8f603a', fog: '#3b2114', fogDens: 0.016, light: [ 0.0,  0.9, 0.65], ptPos: [0, 2.8, -6.5], ptCol: [1.1, 0.72, 0.32] }
+    basketball: { sky: '#68baf7', ground: '#94724e', fog: '#cde8ff', fogDens: 0.010, light: [-0.45, 0.9, 0.65], ptPos: [0, 6, 0], ptCol: [0.46, 0.39, 0.28] },
+    playground: { sky: '#6ec2fa', ground: '#738f5a', fog: '#d4f0ff', fogDens: 0.010, light: [-0.50, 0.9, 0.60], ptPos: [0, 6, 0], ptCol: [0.38, 0.34, 0.26] },
+    prayerhall: { sky: '#ffe0a8', ground: '#94633d', fog: '#3b2114', fogDens: 0.016, light: [ 0.0,  0.9, 0.65], ptPos: [0, 2.8, -6.5], ptCol: [1.18, 0.78, 0.36] }
   };
 
   function renderTree3D(tx, tz) {
@@ -3740,20 +3955,28 @@
     const isSaree = def.styleType === 'saree';
     const chestCol = isSaree ? def.blouse : def.cloth;
     const upperArmCol = (def.styleType === 'brawler') ? def.skin : (isSaree ? def.blouse : def.cloth);
-    const clothSpec = isSaree ? 0.65 : (def.styleType === 'principal' ? 0.28 : 0.22);
+    const clothSpec = isSaree ? 0.68 : (def.styleType === 'principal' ? 0.30 : 0.24);
     const texCloth = getClothTexture(def, isSaree ? 'blouse' : 'cloth');
     const texPants = getClothTexture(def, 'pants');
     const texSaree = isSaree ? getClothTexture(def, 'cloth') : null;
     const motionWave = Math.sin(time * 5.2 + (f.side || 1)) * (0.06 + Math.abs(f.vx || 0) * 0.9);
 
-    // Smooth ground shadow + foot contact shadows + pulsing Anime Rage Aura Blades (un-outlined)
+    // Soft realistic contact shadows + Aura Rings (NO cartoon black outlines)
     setToonStyle(false, 0);
+    setSkinMat(false);
     const shScale = Math.max(0.45, 1.0 - f.y * 0.22);
-    pushMat(M4.translate(topMat(), f.x, 0.025, f.z));
-    drawCyl(1.05 * shScale, 0.012, 0.92 * shScale, '#090b12', null, 0.02, true);
+    pushMat(M4.translate(topMat(), f.x, 0.022, f.z));
+    if (gfxUltra) {
+      drawCyl(1.18 * shScale, 0.008, 1.02 * shScale, '#161b28', null, 0.02, true);
+      pushMat(M4.translate(topMat(), 0, 0.004, 0));
+      drawCyl(0.84 * shScale, 0.008, 0.72 * shScale, '#06080e', null, 0.02, true);
+      popMat();
+    } else {
+      drawCyl(1.02 * shScale, 0.012, 0.90 * shScale, '#090b12', null, 0.02, true);
+    }
     if (f.y < 0.3) {
-      pushMat(M4.translate(topMat(), 0, 0.004, -0.22)); drawCyl(0.42 * shScale, 0.012, 0.48 * shScale, '#06080d', null, 0.02, true); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.004,  0.22)); drawCyl(0.42 * shScale, 0.012, 0.48 * shScale, '#06080d', null, 0.02, true); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.006, -0.22)); drawCyl(0.40 * shScale, 0.010, 0.46 * shScale, '#05060a', null, 0.02, true); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.006,  0.22)); drawCyl(0.40 * shScale, 0.010, 0.46 * shScale, '#05060a', null, 0.02, true); popMat();
     }
     if (f.ganjaCharge >= 100 && !f.ganjaUsed && !f.ko) {
       const gp = 1.15 + Math.sin(time * 8) * 0.12;
@@ -3773,8 +3996,8 @@
     }
     popMat();
 
-    // Bold Anime Cel Shading + Crisp Manga Ink Silhouette Outlines
-    setToonStyle(true, 0.013);
+    // Full Realistic Tekken PBR Shading (zero black outlines)
+    setToonStyle(false, 0);
 
     // Fighter root (includes dynamic hop & 360-degree spin kicks / Rage tornado)
     let m = M4.translate(topMat(), f.x, f.y + animMeta.hopY, f.z);
@@ -3791,46 +4014,56 @@
     pushMat(mh);
     drawSphere(isSaree ? 0.50 : 0.46, 0.24, isSaree ? 0.36 : 0.33, isSaree ? def.cloth : def.pants, null, clothSpec, false, isSaree ? texSaree : texPants);
     pushMat(M4.translate(topMat(), 0, 0.10, 0));
-    drawCyl(isSaree ? 0.44 : 0.46, 0.075, isSaree ? 0.33 : 0.33, def.accent, null, 0.82);
+    drawCyl(isSaree ? 0.44 : 0.46, 0.075, isSaree ? 0.33 : 0.33, def.accent, null, 0.85);
     if (def.styleType === 'ncc' || def.styleType === 'brawler') {
-      pushMat(M4.translate(topMat(), 0, 0, 0.165)); drawBox(0.10, 0.08, 0.04, '#fde047', null, 0.92); popMat();
+      pushMat(M4.translate(topMat(), 0, 0, 0.165)); drawBox(0.10, 0.08, 0.04, '#fde047', null, 0.94); popMat();
     }
     popMat();
 
-    // Sculpted Articulated Legs + Contoured Footwear / Saree Skirt Drape
+    // Sculpted Articulated Legs + Calf Muscle + Contoured Footwear / Saree Skirt Drape
     function drawLeg(side, hx, kx) {
       let ml = M4.translate(topMat(), side * (isSaree ? 0.13 : 0.16), -0.04, 0);
       ml = M4.rotX(ml, hx);
       pushMat(ml);
-      drawSphere(0.18, 0.18, 0.18, isSaree ? def.cloth : def.pants, null, clothSpec, false, isSaree ? texSaree : texPants);
+      drawSphere(0.185, 0.185, 0.185, isSaree ? def.cloth : def.pants, null, clothSpec, false, isSaree ? texSaree : texPants);
       pushMat(M4.translate(topMat(), 0, -0.23, 0));
-      drawTaper(isSaree ? 0.24 : 0.22, 0.46, isSaree ? 0.25 : 0.23, isSaree ? def.cloth : def.pants, null, clothSpec, false, isSaree ? texSaree : texPants);
+      drawTaper(isSaree ? 0.24 : 0.225, 0.46, isSaree ? 0.25 : 0.235, isSaree ? def.cloth : def.pants, null, clothSpec, false, isSaree ? texSaree : texPants);
       popMat();
 
       let mk = M4.translate(topMat(), 0, -0.45, 0);
       mk = M4.rotX(mk, kx);
       pushMat(mk);
-      drawSphere(isSaree ? 0.16 : 0.15, 0.14, isSaree ? 0.17 : 0.15, isSaree ? def.cloth : def.pants, null, clothSpec, false, isSaree ? texSaree : texPants);
+      drawSphere(isSaree ? 0.16 : 0.155, 0.145, isSaree ? 0.17 : 0.155, isSaree ? def.cloth : def.pants, null, clothSpec, false, isSaree ? texSaree : texPants);
       if (isSaree) {
-        pushMat(M4.translate(topMat(), 0, -0.21, 0)); drawTaper(0.20, 0.43, 0.21, def.cloth, null, 0.65, false, texSaree); popMat();
+        pushMat(M4.translate(topMat(), 0, -0.21, 0)); drawTaper(0.20, 0.43, 0.21, def.cloth, null, 0.68, false, texSaree); popMat();
         pushMat(M4.translate(topMat(), 0, -0.40, 0)); drawCyl(0.21, 0.05, 0.22, def.accent, null, 0.90); popMat();
+        setSkinMat(true);
         pushMat(M4.translate(topMat(), 0, -0.45, 0.04)); drawSphere(0.13, 0.07, 0.22, def.skin, null, 0.28); popMat();
-        pushMat(M4.translate(topMat(), 0, -0.47, 0.07)); drawBox(0.14, 0.04, 0.25, def.accent, null, 0.85); popMat();
+        setSkinMat(false);
+        pushMat(M4.translate(topMat(), 0, -0.47, 0.07)); drawBox(0.14, 0.04, 0.25, def.accent, null, 0.88); popMat();
       } else {
+        const shinCol = def.styleType === 'ncc' ? '#272018' : def.pants;
+        const shinTex = def.styleType === 'ncc' ? null : texPants;
         pushMat(M4.translate(topMat(), 0, -0.22, 0));
-        drawTaper(0.175, 0.44, 0.185, def.styleType === 'ncc' ? '#272018' : def.pants, null, clothSpec, false, def.styleType === 'ncc' ? null : texPants);
+        drawTaper(0.178, 0.44, 0.188, shinCol, null, clothSpec, false, shinTex);
         popMat();
-        if (def.styleType === 'akhilesh' || def.styleType === 'brawler') {
-          pushMat(M4.translate(topMat(), 0, -0.04, 0.02));
-          drawCyl(0.165, 0.085, 0.175, def.accent, null, 0.45);
+        // Sculpted gastrocnemius calf belly
+        if (gfxUltra) {
+          pushMat(M4.translate(topMat(), 0, -0.17, -0.036));
+          drawSphere(0.155, 0.22, 0.14, shinCol, null, clothSpec, false, shinTex);
           popMat();
         }
-        const shoeCol = def.styleType === 'akhilesh' ? '#f8fafc' : (def.styleType === 'ncc' ? '#272018' : '#14161e');
+        if (def.styleType === 'akhilesh' || def.styleType === 'brawler') {
+          pushMat(M4.translate(topMat(), 0, -0.04, 0.02));
+          drawCyl(0.165, 0.085, 0.175, def.accent, null, 0.48);
+          popMat();
+        }
+        const shoeCol = def.styleType === 'akhilesh' ? '#f8fafc' : (def.styleType === 'ncc' ? '#241c14' : '#161922');
         const soleCol = def.styleType === 'akhilesh' ? '#1d4ed8' : (def.styleType === 'brawler' ? '#dc2626' : '#0b0d12');
-        pushMat(M4.translate(topMat(), 0, -0.43, 0.02)); drawSphere(0.16, 0.12, 0.21, shoeCol, null, 0.55); popMat();
-        pushMat(M4.translate(topMat(), 0, -0.45, 0.11)); drawSphere(0.15, 0.095, 0.21, shoeCol, null, 0.60); popMat();
-        pushMat(M4.translate(topMat(), 0, -0.49, 0.06)); drawBox(0.155, 0.036, 0.34, soleCol, null, 0.35); popMat();
-        if (def.styleType === 'ncc') {
+        pushMat(M4.translate(topMat(), 0, -0.43, 0.02)); drawSphere(0.16, 0.125, 0.21, shoeCol, null, 0.58); popMat();
+        pushMat(M4.translate(topMat(), 0, -0.45, 0.115)); drawSphere(0.152, 0.095, 0.215, shoeCol, null, 0.64); popMat();
+        pushMat(M4.translate(topMat(), 0, -0.49, 0.065)); drawBox(0.155, 0.036, 0.34, soleCol, null, 0.38); popMat();
+        if (def.styleType === 'ncc' && gfxUltra) {
           for (let l = 0; l < 3; l++) {
             pushMat(M4.translate(topMat(), 0, -0.32 - l * 0.04, 0.08)); drawBox(0.08, 0.015, 0.04, '#111111', null, 0.3, true); popMat();
           }
@@ -3845,20 +4078,20 @@
     if (isSaree) {
       const stride = Math.max(-0.35, Math.min(0.45, (j.hipLx + j.hipRx) * 0.4 + motionWave * 0.4));
       pushMat(M4.rotX(M4.translate(topMat(), 0, -0.40, 0), stride * 0.35));
-      drawSkirt(0.47, 0.78, 0.39, def.cloth, null, 0.68, false, texSaree);
+      drawSkirt(0.47, 0.78, 0.39, def.cloth, null, 0.70, false, texSaree);
       pushMat(M4.translate(topMat(), 0, -0.37, 0)); drawCyl(0.54, 0.075, 0.43, def.accent, null, 0.92); popMat();
       popMat();
       pushMat(M4.rotX(M4.translate(topMat(), 0, -0.40, 0.15), Math.min(j.hipLx, j.hipRx) * 0.35));
       for (const pxOff of [-0.08, 0, 0.08]) {
         pushMat(M4.translate(topMat(), pxOff, 0, pxOff === 0 ? 0.015 : 0));
-        drawTaper(0.11, 0.78, 0.08, def.cloth, null, 0.68, false, texSaree);
+        drawTaper(0.11, 0.78, 0.08, def.cloth, null, 0.70, false, texSaree);
         popMat();
       }
       pushMat(M4.translate(topMat(), 0, -0.38, 0.01)); drawBox(0.30, 0.07, 0.10, def.accent, null, 0.92); popMat();
       popMat();
     }
 
-    // Heroic Sculpted Torso (V-Taper Waist -> Broad Textured Chest + Pectorals + Collars + Neck)
+    // Heroic Sculpted Torso (V-Taper Waist -> Broad Textured Chest + Anatomical Pectorals + Collars + Neck)
     let mt = M4.translate(topMat(), 0, 0.12, 0);
     mt = M4.rotY(mt, j.torsoRy);
     mt = M4.rotX(mt, j.torsoRx);
@@ -3867,177 +4100,237 @@
     const chestD = isSaree ? 0.28 : 0.34;
     pushMat(M4.translate(topMat(), 0, 0.16, 0)); drawCyl(chestW * 0.74, 0.26, chestD * 0.80, chestCol, null, clothSpec, false, texCloth); popMat();
     pushMat(M4.translate(topMat(), 0, 0.42, 0)); drawTaper(chestW, 0.38, chestD, chestCol, null, clothSpec, false, texCloth); popMat();
-    pushMat(M4.translate(topMat(), -chestW * 0.20, 0.46, chestD * 0.36)); drawSphere(0.22, 0.18, 0.15, (def.styleType === 'brawler') ? def.skin : chestCol, null, clothSpec, false, (def.styleType === 'brawler') ? null : texCloth); popMat();
-    pushMat(M4.translate(topMat(),  chestW * 0.20, 0.46, chestD * 0.36)); drawSphere(0.22, 0.18, 0.15, (def.styleType === 'brawler') ? def.skin : chestCol, null, clothSpec, false, (def.styleType === 'brawler') ? null : texCloth); popMat();
+    const pecBare = def.styleType === 'brawler';
+    setSkinMat(pecBare);
+    pushMat(M4.translate(topMat(), -chestW * 0.20, 0.46, chestD * 0.36)); drawSphere(0.22, 0.18, 0.15, pecBare ? def.skin : chestCol, null, pecBare ? 0.30 : clothSpec, false, pecBare ? null : texCloth); popMat();
+    pushMat(M4.translate(topMat(),  chestW * 0.20, 0.46, chestD * 0.36)); drawSphere(0.22, 0.18, 0.15, pecBare ? def.skin : chestCol, null, pecBare ? 0.30 : clothSpec, false, pecBare ? null : texCloth); popMat();
+    setSkinMat(false);
     pushMat(M4.translate(topMat(), 0, 0.59, 0)); drawTaper(0.24, 0.12, 0.20, chestCol, null, clothSpec, false, texCloth); popMat();
-    pushMat(M4.translate(topMat(), 0, 0.68, 0)); drawCyl(0.145, 0.18, 0.145, def.skin, null, 0.26); popMat();
+    setSkinMat(true);
+    pushMat(M4.translate(topMat(), 0, 0.68, 0)); drawCyl(0.145, 0.18, 0.145, def.skin, null, 0.28); popMat();
+    setSkinMat(false);
 
     if (def.styleType === 'principal') {
-      pushMat(M4.translate(topMat(), 0, 0.49, 0.165)); drawTaper(0.23, 0.28, 0.06, '#f8fafc', null, 0.16); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.62, 0)); drawCyl(0.17, 0.06, 0.17, '#f8fafc', null, 0.2); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.37, 0.185)); drawTaper(0.075, 0.40, 0.04, def.accent, null, 0.70); popMat();
-      pushMat(M4.rotZ(M4.translate(topMat(), -0.13, 0.45, 0.175), -0.18)); drawBox(0.06, 0.44, 0.05, '#1e222b', null, 0.3, false, texCloth); popMat();
-      pushMat(M4.rotZ(M4.translate(topMat(),  0.13, 0.45, 0.175),  0.18)); drawBox(0.06, 0.44, 0.05, '#1e222b', null, 0.3, false, texCloth); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.49, 0.165)); drawTaper(0.23, 0.28, 0.06, '#f8fafc', null, 0.18); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.62, 0)); drawCyl(0.17, 0.06, 0.17, '#f8fafc', null, 0.22); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.37, 0.185)); drawTaper(0.075, 0.40, 0.04, def.accent, null, 0.72); popMat();
+      pushMat(M4.rotZ(M4.translate(topMat(), -0.13, 0.45, 0.175), -0.18)); drawBox(0.06, 0.44, 0.05, '#1e222b', null, 0.32, false, texCloth); popMat();
+      pushMat(M4.rotZ(M4.translate(topMat(),  0.13, 0.45, 0.175),  0.18)); drawBox(0.06, 0.44, 0.05, '#1e222b', null, 0.32, false, texCloth); popMat();
       pushMat(M4.translate(topMat(), 0.18, 0.48, 0.21)); drawSchoolMedallion(0.14, 0.025, '#ffd54a', true); popMat();
       pushMat(M4.rotX(M4.translate(topMat(), 0, -0.05, -0.16), 0.16 + motionWave * 0.45));
       drawTaper(0.46, 0.38, 0.06, def.cloth, null, clothSpec, false, texCloth);
       popMat();
       pushMat(M4.rotX(M4.translate(topMat(), -0.35, 0.12, 0.09), 0.34));
-      drawCyl(0.042, 0.96, 0.042, '#7c4a1d', null, 0.45);
-      pushMat(M4.translate(topMat(), 0, 0.48, 0.02)); drawSphere(0.11, 0.07, 0.13, '#ffd54a', null, 0.92); popMat();
+      drawCyl(0.042, 0.96, 0.042, '#7c4a1d', null, 0.48);
+      pushMat(M4.translate(topMat(), 0, 0.48, 0.02)); drawSphere(0.11, 0.07, 0.13, '#ffd54a', null, 0.94); popMat();
       popMat();
     } else if (def.styleType === 'brawler') {
-      pushMat(M4.translate(topMat(), 0, 0.39, 0.145)); drawTaper(0.24, 0.40, 0.09, def.skin, null, 0.28); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.24, 0.165)); drawSphere(0.16, 0.13, 0.06, def.skin, null, 0.28); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.15, 0.160)); drawSphere(0.15, 0.11, 0.05, def.skin, null, 0.26); popMat();
+      setSkinMat(true);
+      pushMat(M4.translate(topMat(), 0, 0.39, 0.145)); drawTaper(0.24, 0.40, 0.09, def.skin, null, 0.30); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.26, 0.168)); drawSphere(0.15, 0.12, 0.06, def.skin, null, 0.30); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.16, 0.162)); drawSphere(0.14, 0.11, 0.055, def.skin, null, 0.28); popMat();
+      setSkinMat(false);
       pushMat(M4.translate(topMat(), -0.145, 0.41, 0.18)); drawBox(0.055, 0.56, 0.04, def.accent, null, 0.72); popMat();
       pushMat(M4.translate(topMat(),  0.145, 0.41, 0.18)); drawBox(0.055, 0.56, 0.04, def.accent, null, 0.72); popMat();
       pushMat(M4.translate(topMat(),  0.19,  0.48, 0.21)); drawSchoolMedallion(0.13, 0.025, '#ffd54a', true); popMat();
     } else if (def.styleType === 'ncc') {
-      pushMat(M4.translate(topMat(), -0.26, 0.59, 0)); drawBox(0.16, 0.04, 0.12, '#8b1e24', null, 0.3); popMat();
-      pushMat(M4.translate(topMat(),  0.26, 0.59, 0)); drawBox(0.16, 0.04, 0.12, '#8b1e24', null, 0.3); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.62, 0)); drawCyl(0.18, 0.06, 0.18, def.cloth, null, 0.2, false, texCloth); popMat();
-      pushMat(M4.translate(topMat(), -0.19, 0.50, 0.175)); drawCyl(0.05, 0.32, 0.05, '#b91c1c', null, 0.25); popMat();
-      pushMat(M4.translate(topMat(),  0.16, 0.46, 0.18)); drawBox(0.14, 0.08, 0.04, '#8b7346', null, 0.2); popMat();
+      pushMat(M4.translate(topMat(), -0.26, 0.59, 0)); drawBox(0.16, 0.04, 0.12, '#8b1e24', null, 0.32); popMat();
+      pushMat(M4.translate(topMat(),  0.26, 0.59, 0)); drawBox(0.16, 0.04, 0.12, '#8b1e24', null, 0.32); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.62, 0)); drawCyl(0.18, 0.06, 0.18, def.cloth, null, 0.22, false, texCloth); popMat();
+      pushMat(M4.translate(topMat(), -0.19, 0.50, 0.175)); drawCyl(0.05, 0.32, 0.05, '#b91c1c', null, 0.28); popMat();
+      pushMat(M4.translate(topMat(),  0.16, 0.46, 0.18)); drawBox(0.14, 0.08, 0.04, '#8b7346', null, 0.22); popMat();
       pushMat(M4.translate(topMat(),  0.16, 0.47, 0.205)); drawSchoolMedallion(0.13, 0.022, '#ffd54a', true); popMat();
-      pushMat(M4.translate(topMat(),  0.16, 0.52, 0.19)); drawBox(0.15, 0.032, 0.045, '#dc2626', null, 0.6); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.36, 0.18)); drawBox(0.055, 0.54, 0.04, '#7c653b', null, 0.18); popMat();
+      pushMat(M4.translate(topMat(),  0.16, 0.52, 0.19)); drawBox(0.15, 0.032, 0.045, '#dc2626', null, 0.62); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.36, 0.18)); drawBox(0.055, 0.54, 0.04, '#7c653b', null, 0.2); popMat();
       for (let b = 0; b < 3; b++) {
-        pushMat(M4.translate(topMat(), 0, 0.48 - b * 0.13, 0.198)); drawSphere(0.036, 0.036, 0.025, '#ffd54a', null, 0.95); popMat();
+        pushMat(M4.translate(topMat(), 0, 0.48 - b * 0.13, 0.198)); drawSphere(0.036, 0.036, 0.025, '#ffd54a', null, 0.96); popMat();
       }
     } else if (def.styleType === 'saree') {
-      // Gold bridal necklace + textured Banarasi diagonal pallu + flowing wind-tossed back pallu tail + School Clasp Crest
-      pushMat(M4.translate(topMat(), 0, 0.57, 0.12)); drawCyl(0.22, 0.04, 0.16, def.accent, null, 0.95); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.52, 0.17)); drawSphere(0.06, 0.06, 0.03, '#e11d48', null, 0.9, true); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.57, 0.12)); drawCyl(0.22, 0.04, 0.16, def.accent, null, 0.96); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.52, 0.17)); drawSphere(0.06, 0.06, 0.03, '#e11d48', null, 0.92, true); popMat();
       pushMat(M4.rotZ(M4.translate(topMat(), 0.02, 0.39, 0.155), 0.56));
-      drawBox(0.22, 0.78, 0.045, def.cloth, null, 0.68, false, texSaree);
+      drawBox(0.22, 0.78, 0.045, def.cloth, null, 0.70, false, texSaree);
       pushMat(M4.translate(topMat(), 0.09, 0, 0.01)); drawBox(0.048, 0.78, 0.05, def.accent, null, 0.92); popMat();
       popMat();
       pushMat(M4.translate(topMat(), 0.13, 0.49, 0.195)); drawSchoolMedallion(0.12, 0.022, '#ffd54a', true); popMat();
       pushMat(M4.rotX(M4.translate(topMat(), -0.17, 0.26, -0.17), 0.24 + motionWave * 0.55));
-      drawTaper(0.23, 0.76, 0.045, def.cloth, null, 0.68, false, texSaree);
+      drawTaper(0.23, 0.76, 0.045, def.cloth, null, 0.70, false, texSaree);
       pushMat(M4.translate(topMat(), 0, -0.35, -0.01)); drawBox(0.24, 0.075, 0.055, def.accent, null, 0.92); popMat();
       popMat();
     } else {
-      pushMat(M4.translate(topMat(), 0, 0.42, 0.16)); drawTaper(0.22, 0.44, 0.08, '#f8fafc', null, 0.18); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.61, -0.04)); drawCyl(0.22, 0.09, 0.21, def.cloth, null, 0.25, false, texCloth); popMat();
-      pushMat(M4.translate(topMat(), -0.135, 0.42, 0.18)); drawBox(0.052, 0.56, 0.04, def.accent, null, 0.72); popMat();
-      pushMat(M4.translate(topMat(),  0.135, 0.42, 0.18)); drawBox(0.052, 0.56, 0.04, def.accent, null, 0.72); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.42, 0.16)); drawTaper(0.22, 0.44, 0.08, '#f8fafc', null, 0.2); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.61, -0.04)); drawCyl(0.22, 0.09, 0.21, def.cloth, null, 0.26, false, texCloth); popMat();
+      pushMat(M4.translate(topMat(), -0.135, 0.42, 0.18)); drawBox(0.052, 0.56, 0.04, def.accent, null, 0.74); popMat();
+      pushMat(M4.translate(topMat(),  0.135, 0.42, 0.18)); drawBox(0.052, 0.56, 0.04, def.accent, null, 0.74); popMat();
       pushMat(M4.translate(topMat(),  0.17,  0.48, 0.21)); drawSchoolMedallion(0.14, 0.025, '#ffd54a', true); popMat();
     }
 
-    // Sculpted Anime Head (Bigger Expressive Proportions, Swept Bangs, Side Locks & Iconic Anime Hair)
+    // Realistic Sculpted Human Head + 3D Facial Relief (Nasal Bridge, Nose Tip, Brow Arch) + Organic Hair
     pushMat(M4.translate(topMat(), 0, 0.74, 0));
     pushMat(M4.translate(topMat(), 0, 0.25, 0.01));
     drawHead(0.45, 0.50, 0.43, def);
     popMat();
-    pushMat(M4.translate(topMat(), -0.21, 0.24, -0.01)); drawSphere(0.06, 0.12, 0.08, def.skin, null, 0.22); popMat();
-    pushMat(M4.translate(topMat(),  0.21, 0.24, -0.01)); drawSphere(0.06, 0.12, 0.08, def.skin, null, 0.22); popMat();
+    setSkinMat(true);
+    // Anatomical Ears
+    pushMat(M4.translate(topMat(), -0.215, 0.24, -0.01)); drawSphere(0.055, 0.11, 0.075, def.skin, null, 0.24); popMat();
+    pushMat(M4.translate(topMat(),  0.215, 0.24, -0.01)); drawSphere(0.055, 0.11, 0.075, def.skin, null, 0.24); popMat();
+    // 3D Sculpted Nasal Bridge + Tip + Brow Shelf
+    pushMat(M4.rotX(M4.translate(topMat(), 0, 0.232, 0.216), -0.28));
+    drawTaper(0.032, 0.082, 0.040, def.skin, null, 0.24, true);
+    popMat();
+    pushMat(M4.translate(topMat(), 0, 0.194, 0.232));
+    drawSphere(0.048, 0.036, 0.046, def.skin, null, 0.26, true);
+    popMat();
+    if (gfxUltra) {
+      pushMat(M4.translate(topMat(), -0.080, 0.296, 0.198)); drawSphere(0.095, 0.028, 0.04, def.skin, null, 0.24, true); popMat();
+      pushMat(M4.translate(topMat(),  0.080, 0.296, 0.198)); drawSphere(0.095, 0.028, 0.04, def.skin, null, 0.24, true); popMat();
+    }
+    setSkinMat(false);
 
     if (def.styleType === 'principal') {
-      // Iconic Anime Sensei/Veteran Hair Wings + Gleaming Anime Glasses Reflection
-      pushMat(M4.translate(topMat(), 0, 0.39, -0.03)); drawSphere(0.47, 0.25, 0.45, def.hair, null, 0.38); popMat();
-      pushMat(M4.rotZ(M4.translate(topMat(), -0.21, 0.38, 0.05), 0.58)); drawCone(0.13, 0.28, 0.14, def.hair, null, 0.38); popMat();
-      pushMat(M4.rotZ(M4.translate(topMat(),  0.21, 0.38, 0.05), -0.58)); drawCone(0.13, 0.28, 0.14, def.hair, null, 0.38); popMat();
-      pushMat(M4.rotX(M4.translate(topMat(), -0.10, 0.44, 0.17), 2.35)); drawCone(0.08, 0.18, 0.07, def.hair, null, 0.38); popMat();
-      pushMat(M4.rotX(M4.translate(topMat(),  0.10, 0.44, 0.17), 2.35)); drawCone(0.08, 0.18, 0.07, def.hair, null, 0.38); popMat();
-      // Gleaming Anime Spectacles
-      pushMat(M4.translate(topMat(), -0.088, 0.27, 0.22)); drawBox(0.13, 0.082, 0.022, '#f8fafc', '#7dd3fc', 0.95, true); popMat();
-      pushMat(M4.translate(topMat(),  0.088, 0.27, 0.22)); drawBox(0.13, 0.082, 0.022, '#f8fafc', '#7dd3fc', 0.95, true); popMat();
-      pushMat(M4.translate(topMat(),  0,     0.275, 0.225)); drawBox(0.06, 0.022, 0.02, '#ffd54a', null, 0.9, true); popMat();
-      pushMat(M4.translate(topMat(), -0.165, 0.275, 0.10)); drawBox(0.018, 0.02, 0.24, '#ffd54a', null, 0.9, true); popMat();
-      pushMat(M4.translate(topMat(),  0.165, 0.275, 0.10)); drawBox(0.018, 0.02, 0.24, '#ffd54a', null, 0.9, true); popMat();
+      // Neat combed realistic silver-slate executive hair + sideburns + 3D mustache cushion
+      pushMat(M4.translate(topMat(), 0, 0.39, -0.02)); drawSphere(0.46, 0.23, 0.44, def.hair, null, 0.38); popMat();
+      pushMat(M4.translate(topMat(), -0.20, 0.31, 0.02)); drawBox(0.05, 0.14, 0.11, def.hair, null, 0.35); popMat();
+      pushMat(M4.translate(topMat(),  0.20, 0.31, 0.02)); drawBox(0.05, 0.14, 0.11, def.hair, null, 0.35); popMat();
+      pushMat(M4.rotX(M4.translate(topMat(), -0.09, 0.44, 0.13), 0.22)); drawSphere(0.18, 0.08, 0.16, def.hair, null, 0.40); popMat();
+      pushMat(M4.rotX(M4.translate(topMat(),  0.09, 0.43, 0.13), 0.24)); drawSphere(0.16, 0.075, 0.15, def.hair, null, 0.40); popMat();
+      // 3D Salt-and-pepper Mustache cushion
+      pushMat(M4.translate(topMat(), 0, 0.166, 0.214)); drawSphere(0.13, 0.036, 0.042, '#cbd5e1', null, 0.24, true); popMat();
+      // Open Gold-Rimmed Executive Spectacles (keeps hyper-realistic eyes visible with glass glint accent)
+      for (const sx of [-0.088, 0.088]) {
+        pushMat(M4.translate(topMat(), sx, 0.268, 0.236));
+        pushMat(M4.translate(topMat(), 0,  0.038, 0.002)); drawBox(0.132, 0.015, 0.018, '#fbbf24', null, 0.94, true); popMat();
+        pushMat(M4.translate(topMat(), 0, -0.038, 0.002)); drawBox(0.132, 0.012, 0.018, '#fbbf24', null, 0.94, true); popMat();
+        pushMat(M4.translate(topMat(), -0.062, 0, 0.002)); drawBox(0.013, 0.076, 0.018, '#fbbf24', null, 0.94, true); popMat();
+        pushMat(M4.translate(topMat(),  0.062, 0, 0.002)); drawBox(0.013, 0.076, 0.018, '#fbbf24', null, 0.94, true); popMat();
+        pushMat(M4.rotZ(M4.translate(topMat(), (sx < 0 ? -0.036 : 0.036), 0.022, 0.004), -0.45));
+        drawBox(0.026, 0.007, 0.010, '#e2e8f0', '#ffffff', 0.96, true);
+        popMat();
+        popMat();
+      }
+      pushMat(M4.translate(topMat(),  0,     0.275, 0.238)); drawBox(0.056, 0.014, 0.018, '#fbbf24', null, 0.94, true); popMat();
+      pushMat(M4.translate(topMat(), -0.162, 0.275, 0.11)); drawBox(0.014, 0.014, 0.25, '#fbbf24', null, 0.92, true); popMat();
+      pushMat(M4.translate(topMat(),  0.162, 0.275, 0.11)); drawBox(0.014, 0.014, 0.25, '#fbbf24', null, 0.92, true); popMat();
     } else if (def.styleType === 'ncc') {
-      // Swept Anime Cadet Fringe peeking under Maroon Beret
-      pushMat(M4.translate(topMat(), 0, 0.38, -0.02)); drawSphere(0.46, 0.25, 0.45, def.hair, null, 0.3); popMat();
-      for (const bx of [-0.11, -0.03, 0.05, 0.12]) {
-        pushMat(M4.rotZ(M4.rotX(M4.translate(topMat(), bx, 0.39, 0.20), 2.45), bx * -1.1));
-        drawCone(0.08, 0.18, 0.07, def.hair, null, 0.35);
-        popMat();
-      }
-      pushMat(M4.rotZ(M4.translate(topMat(), 0.04, 0.45, 0), -0.18));
-      drawSphere(0.51, 0.20, 0.50, '#8b1e24', null, 0.28);
+      // Disciplined trim military haircut + tilted Maroon Wool NCC Beret with black leather band & KSVM Crest
+      pushMat(M4.translate(topMat(), 0, 0.37, -0.02)); drawSphere(0.455, 0.22, 0.44, def.hair, null, 0.32); popMat();
+      pushMat(M4.translate(topMat(), -0.19, 0.29, 0.01)); drawBox(0.045, 0.12, 0.10, def.hair, null, 0.32); popMat();
+      pushMat(M4.translate(topMat(),  0.19, 0.29, 0.01)); drawBox(0.045, 0.12, 0.10, def.hair, null, 0.32); popMat();
+      pushMat(M4.rotZ(M4.translate(topMat(), 0.03, 0.43, 0), -0.18));
+      drawCyl(0.46, 0.05, 0.45, '#18181b', null, 0.45);
+      pushMat(M4.translate(topMat(), 0.02, 0.04, 0)); drawSphere(0.51, 0.19, 0.50, '#8b1e24', null, 0.26); popMat();
       popMat();
-      pushMat(M4.translate(topMat(), -0.10, 0.45, 0.24)); drawSchoolMedallion(0.09, 0.015, '#ffd54a', true); popMat();
+      pushMat(M4.translate(topMat(), -0.10, 0.45, 0.238)); drawSchoolMedallion(0.092, 0.016, '#ffd54a', true); popMat();
     } else if (def.styleType === 'saree') {
-      // Puja Mam: Lush Anime Heroine Parted Hair, Cheek-Framing Hime Side-Locks, Brow Bangs, Juda + Gajra + Jhumkas
-      pushMat(M4.translate(topMat(), 0, 0.39, -0.02)); drawSphere(0.47, 0.29, 0.47, def.hair, null, 0.58); popMat();
-      // Swept center-parted front anime bangs framing forehead
-      pushMat(M4.rotZ(M4.rotX(M4.translate(topMat(), -0.11, 0.38, 0.19), 2.30),  0.42)); drawCone(0.10, 0.22, 0.09, def.hair, null, 0.55); popMat();
-      pushMat(M4.rotZ(M4.rotX(M4.translate(topMat(),  0.11, 0.38, 0.19), 2.30), -0.42)); drawCone(0.10, 0.22, 0.09, def.hair, null, 0.55); popMat();
-      // Long curved Anime Hime Cheek Locks
-      pushMat(M4.rotZ(M4.translate(topMat(), -0.185, 0.16, 0.13),  0.16)); drawCone(0.095, 0.36, 0.095, def.hair, null, 0.52); popMat();
-      pushMat(M4.rotZ(M4.translate(topMat(),  0.185, 0.16, 0.13), -0.16)); drawCone(0.095, 0.36, 0.095, def.hair, null, 0.52); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.41, 0.185)); drawBox(0.035, 0.045, 0.10, '#ef4444', null, 0.5, true); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.25, -0.25)); drawSphere(0.28, 0.27, 0.22, def.hair, null, 0.48); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.25, -0.31)); drawCyl(0.29, 0.08, 0.16, '#fef08a', null, 0.4); popMat();
-      pushMat(M4.translate(topMat(), -0.21, 0.12, 0)); drawSphere(0.06, 0.09, 0.06, def.accent, null, 0.95, true); popMat();
-      pushMat(M4.translate(topMat(),  0.21, 0.12, 0)); drawSphere(0.06, 0.09, 0.06, def.accent, null, 0.95, true); popMat();
+      // Puja Mam: Lush realistic parted dark hair waves, temple locks, vermilion sindoor, chignon bun + multi-petal Mogra Gajra + Gold Bell Jhumkas
+      pushMat(M4.translate(topMat(), 0, 0.39, -0.02)); drawSphere(0.47, 0.28, 0.47, def.hair, null, 0.56); popMat();
+      pushMat(M4.rotZ(M4.translate(topMat(), -0.12, 0.38, 0.13), 0.36)); drawSphere(0.19, 0.12, 0.18, def.hair, null, 0.55); popMat();
+      pushMat(M4.rotZ(M4.translate(topMat(),  0.12, 0.38, 0.13), -0.36)); drawSphere(0.19, 0.12, 0.18, def.hair, null, 0.55); popMat();
+      pushMat(M4.rotZ(M4.translate(topMat(), -0.19, 0.20, 0.10),  0.14)); drawTaper(0.08, 0.28, 0.10, def.hair, null, 0.52); popMat();
+      pushMat(M4.rotZ(M4.translate(topMat(),  0.19, 0.20, 0.10), -0.14)); drawTaper(0.08, 0.28, 0.10, def.hair, null, 0.52); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.415, 0.185)); drawBox(0.028, 0.036, 0.10, '#ef4444', null, 0.5, true); popMat();
+      // Juda chignon bun + Jasmine Mogra Gajra buds
+      pushMat(M4.translate(topMat(), 0, 0.24, -0.25)); drawSphere(0.28, 0.26, 0.21, def.hair, null, 0.48); popMat();
+      if (gfxUltra) {
+        for (let gp = 0; gp < 7; gp++) {
+          const ga = (gp / 7) * Math.PI * 2;
+          pushMat(M4.translate(topMat(), Math.cos(ga) * 0.115, 0.24 + Math.sin(ga) * 0.11, -0.29));
+          drawSphere(0.056, 0.056, 0.056, '#fefce8', '#fef08a', 0.35, true);
+          popMat();
+        }
+      } else {
+        pushMat(M4.translate(topMat(), 0, 0.24, -0.30)); drawCyl(0.27, 0.075, 0.16, '#fef9c3', null, 0.35); popMat();
+      }
+      // Sculpted Gold Bell Jhumka Earrings
+      for (const ex of [-0.215, 0.215]) {
+        pushMat(M4.translate(topMat(), ex, 0.16, 0)); drawSphere(0.036, 0.036, 0.036, def.accent, null, 0.95, true); popMat();
+        pushMat(M4.translate(topMat(), ex, 0.115, 0)); drawCone(0.068, 0.078, 0.068, def.accent, null, 0.95, true); popMat();
+      }
     } else {
-      // Shonen Anime Hero Hair: Dramatic Tall Jagged Crown Spikes + Forehead Bangs + Cheek Locks + Headband Tails
-      pushMat(M4.translate(topMat(), 0, 0.40, -0.02)); drawSphere(0.47, 0.27, 0.47, def.hair, null, 0.52); popMat();
-      const spikes = [
-        [-0.17, 0.50,  0.09,  0.40,  0.52, 0.30],
-        [-0.07, 0.54,  0.11,  0.48,  0.18, 0.35],
-        [ 0.07, 0.54,  0.11,  0.48, -0.20, 0.36],
-        [ 0.18, 0.49,  0.08,  0.38, -0.54, 0.31],
-        [-0.18, 0.48, -0.11, -0.52,  0.48, 0.32],
-        [ 0.0,  0.56, -0.07, -0.40,  0.0,  0.37],
-        [ 0.18, 0.48, -0.11, -0.52, -0.48, 0.32],
-        [-0.22, 0.36, -0.04, -0.10,  0.85, 0.26],
-        [ 0.22, 0.36, -0.04, -0.10, -0.85, 0.26],
-        // Sharp front Anime bangs curving down toward eyes + side cheek locks
-        [-0.10, 0.39,  0.20,  2.35,  0.30, 0.20],
-        [ 0.00, 0.40,  0.22,  2.42,  0.00, 0.22],
-        [ 0.10, 0.39,  0.20,  2.35, -0.30, 0.20],
-        [-0.20, 0.23,  0.12,  0.18,  0.24, 0.24],
-        [ 0.20, 0.23,  0.12,  0.18, -0.24, 0.24]
+      // Ranjan Gop / Akhilesh: Realistic sculpted athletic layered hair crown + side fade + textured headband & ribbons
+      pushMat(M4.translate(topMat(), 0, 0.39, -0.02)); drawSphere(0.465, 0.25, 0.46, def.hair, null, 0.50); popMat();
+      const tufts = [
+        [-0.14, 0.46,  0.08,  0.30,  0.38, 0.20],
+        [-0.04, 0.49,  0.10,  0.38,  0.12, 0.23],
+        [ 0.05, 0.49,  0.10,  0.36, -0.14, 0.23],
+        [ 0.15, 0.45,  0.08,  0.28, -0.40, 0.20],
+        [-0.12, 0.44, -0.11, -0.36,  0.32, 0.21],
+        [ 0.00, 0.48, -0.09, -0.32,  0.00, 0.22],
+        [ 0.12, 0.44, -0.11, -0.36, -0.32, 0.21],
+        // Natural front swept locks & athletic sideburns
+        [-0.10, 0.39,  0.18,  1.85,  0.26, 0.14],
+        [ 0.02, 0.40,  0.20,  1.92, -0.08, 0.15],
+        [ 0.12, 0.39,  0.18,  1.85, -0.26, 0.14],
+        [-0.195, 0.28,  0.04,  0.08,  0.18, 0.15],
+        [ 0.195, 0.28,  0.04,  0.08, -0.18, 0.15]
       ];
-      for (const [sx, sy, sz, rx, rz, hLen] of spikes) {
+      for (const [sx, sy, sz, rx, rz, hLen] of tufts) {
         pushMat(M4.rotZ(M4.rotX(M4.translate(topMat(), sx, sy, sz), rx), rz));
-        drawCone(0.13, hLen, 0.13, def.hair, null, 0.52);
+        drawTaper(0.12, hLen, 0.11, def.hair, null, 0.48);
         popMat();
       }
-      pushMat(M4.translate(topMat(), 0, 0.35, 0)); drawCyl(0.47, 0.075, 0.46, def.accent, null, 0.4); popMat();
-      pushMat(M4.rotX(M4.translate(topMat(), -0.06, 0.28, -0.26), 0.72 + motionWave));
-      drawBox(0.06, 0.40, 0.025, def.accent, null, 0.35);
+      pushMat(M4.translate(topMat(), 0, 0.345, 0)); drawCyl(0.465, 0.072, 0.455, def.accent, null, 0.38); popMat();
+      pushMat(M4.rotX(M4.translate(topMat(), -0.06, 0.28, -0.255), 0.72 + motionWave));
+      drawBox(0.056, 0.38, 0.022, def.accent, null, 0.35);
       popMat();
-      pushMat(M4.rotX(M4.translate(topMat(), 0.07, 0.27, -0.26), 0.92 - motionWave));
-      drawBox(0.06, 0.38, 0.025, def.accent, null, 0.35);
+      pushMat(M4.rotX(M4.translate(topMat(), 0.07, 0.27, -0.255), 0.92 - motionWave));
+      drawBox(0.056, 0.36, 0.022, def.accent, null, 0.35);
       popMat();
     }
     popMat(); // head
 
-    // Articulated Arms (Deltoid -> Textured Bicep -> Elbow -> Forearm -> Watch/Kada/Bangles -> Fist)
+    // Articulated Muscular Arms (Deltoid -> Sculpted Bicep -> Elbow -> Forearm -> Wrist Gear -> 4-Part Fist)
     function drawArm(side, sx, sz, ex) {
       const armOffset = isSaree ? 0.26 : 0.33;
       const armW = isSaree ? 0.12 : 0.155;
-      const sleeveTex = (def.styleType === 'brawler') ? null : texCloth;
+      const isBareUpper = def.styleType === 'brawler';
+      const sleeveTex = isBareUpper ? null : texCloth;
       let ma = M4.translate(topMat(), side * armOffset, 0.56, 0);
       ma = M4.rotZ(ma, sz);
       ma = M4.rotX(ma, sx);
       pushMat(ma);
-      drawSphere(armW * 1.15, armW * 1.15, armW * 1.15, upperArmCol, null, clothSpec, false, sleeveTex);
+      setSkinMat(isBareUpper);
+      drawSphere(armW * 1.16, armW * 1.16, armW * 1.16, upperArmCol, null, isBareUpper ? 0.30 : clothSpec, false, sleeveTex);
+      setSkinMat(false);
       pushMat(M4.rotY(M4.translate(topMat(), side * (armW * 0.55), -0.10, 0), side * Math.PI * 0.5));
       drawSchoolMedallion(0.105, 0.016, '#ffd54a', true);
       popMat();
+      setSkinMat(isBareUpper);
       pushMat(M4.translate(topMat(), 0, -0.17, 0));
-      drawTaper(armW, isSaree ? 0.26 : 0.34, armW, upperArmCol, null, clothSpec, false, sleeveTex);
+      drawTaper(armW, isSaree ? 0.26 : 0.34, armW, upperArmCol, null, isBareUpper ? 0.30 : clothSpec, false, sleeveTex);
       popMat();
+      if (gfxUltra && !isSaree) {
+        // Sculpted bicep belly
+        pushMat(M4.translate(topMat(), 0, -0.16, armW * 0.22));
+        drawSphere(armW * 0.88, 0.18, armW * 0.82, upperArmCol, null, isBareUpper ? 0.30 : clothSpec, false, sleeveTex);
+        popMat();
+      }
+      setSkinMat(false);
+
       let me = M4.translate(topMat(), 0, -0.34, 0);
       me = M4.rotX(me, ex);
       pushMat(me);
-      drawSphere(armW * 0.86, armW * 0.86, armW * 0.86, def.skin, null, 0.26);
+      setSkinMat(true);
+      drawSphere(armW * 0.86, armW * 0.86, armW * 0.86, def.skin, null, 0.28);
       pushMat(M4.translate(topMat(), 0, -0.15, 0));
-      drawTaper(armW * 0.86, 0.30, armW * 0.86, def.skin, null, 0.26);
+      drawTaper(armW * 0.86, 0.30, armW * 0.86, def.skin, null, 0.28);
       popMat();
+      setSkinMat(false);
+
       if (isSaree) {
         for (let bg = 0; bg < 3; bg++) {
           pushMat(M4.translate(topMat(), 0, -0.22 - bg * 0.032, 0));
           drawCyl(armW * 0.98, 0.026, armW * 0.98, bg === 1 ? def.cloth : def.accent, null, 0.94);
           popMat();
         }
-        pushMat(M4.translate(topMat(), 0, -0.34, 0.01)); drawSphere(armW * 0.82, 0.14, armW * 0.92, def.skin, null, 0.26); popMat();
+        // Sculpted graceful martial palm hand
+        setSkinMat(true);
+        pushMat(M4.translate(topMat(), 0, -0.325, 0.01));
+        drawBox(armW * 0.72, 0.11, armW * 0.86, def.skin, null, 0.26);
+        pushMat(M4.translate(topMat(), 0, -0.075, 0.01)); drawTaper(armW * 0.68, 0.09, armW * 0.56, def.skin, null, 0.26, true); popMat();
+        pushMat(M4.translate(topMat(), -side * armW * 0.38, -0.02, 0.035)); drawSphere(armW * 0.34, 0.075, armW * 0.40, def.skin, null, 0.26, true); popMat();
+        popMat();
+        setSkinMat(false);
       } else {
         if (def.styleType === 'principal' && side === -1) {
           pushMat(M4.translate(topMat(), 0, -0.25, 0)); drawCyl(armW * 0.94, 0.05, armW * 0.94, '#ffd54a', null, 0.95); popMat();
@@ -4046,11 +4339,26 @@
         } else {
           pushMat(M4.translate(topMat(), 0, -0.25, 0)); drawCyl(armW * 0.92, 0.075, armW * 0.92, '#f8fafc', null, 0.25); popMat();
         }
-        pushMat(M4.translate(topMat(), 0, -0.34, 0.01));
-        drawSphere(armW * 1.05, 0.15, armW * 1.18, def.accent, null, 0.58);
-        pushMat(M4.translate(topMat(), -side * armW * 0.48, 0.01, 0.03));
-        drawSphere(armW * 0.45, 0.09, armW * 0.52, def.skin, null, 0.26, true);
+        // 4-Part Articulated Clenched Combat Fist (Palm/Wrap + Knuckle Ridge + Fingers + Thumb)
+        const gloveCol = (def.styleType === 'principal' || def.styleType === 'ncc') ? def.skin : def.accent;
+        const isBareFist = gloveCol === def.skin;
+        pushMat(M4.translate(topMat(), 0, -0.33, 0.01));
+        setSkinMat(isBareFist);
+        drawBox(armW * 0.92, 0.11, armW * 1.05, gloveCol, null, isBareFist ? 0.28 : 0.45);
+        pushMat(M4.translate(topMat(), 0, -0.032, 0.052));
+        drawSphere(armW * 0.98, 0.068, armW * 0.56, gloveCol, null, isBareFist ? 0.30 : 0.52, true);
         popMat();
+        if (gfxUltra) {
+          setSkinMat(true);
+          pushMat(M4.translate(topMat(), 0, -0.068, 0.01));
+          drawBox(armW * 0.88, 0.062, armW * 0.72, def.skin, null, 0.26, true);
+          popMat();
+        }
+        setSkinMat(true);
+        pushMat(M4.translate(topMat(), -side * armW * 0.46, 0.005, 0.036));
+        drawSphere(armW * 0.44, 0.085, armW * 0.50, def.skin, null, 0.28, true);
+        popMat();
+        setSkinMat(false);
         popMat();
       }
       popMat(); popMat();
@@ -4062,6 +4370,7 @@
     popMat(); // hips
     renderAttackTrail(f);
     popMat(); // root
+    setSkinMat(false);
     setToonStyle(false, 0);
   }
 
@@ -6404,6 +6713,10 @@
     if (net.connected) { try { netSend({ type: 'bye' }); } catch (_) {} }
   });
   document.getElementById('btn-pad').onclick = () => touchPad.classList.toggle('visible');
+  const gfxHudBtn = document.getElementById('btn-gfx');
+  const gfxMenuBtn = document.getElementById('btn-gfx-menu');
+  if (gfxHudBtn) gfxHudBtn.onclick = toggleGfxMode;
+  if (gfxMenuBtn) gfxMenuBtn.onclick = toggleGfxMode;
   document.getElementById('btn-orient').onclick = toggleLandscape;
   document.getElementById('btn-orient-menu').onclick = toggleLandscape;
   document.getElementById('btn-fs').onclick = tryLandscapeFullscreen;
@@ -6421,20 +6734,9 @@
   };
 
   function flushLogoTextures() {
-    for (const k of Object.keys(texCache)) {
-      if (k.startsWith('floor_') || k.startsWith('sign_') || k.startsWith('school_logo_') || k === 'backboard_bb') {
-        if (gl && texCache[k]) { try { gl.deleteTexture(texCache[k]); } catch (_) {} }
-        delete texCache[k];
-      }
-    }
+    flushTexByPrefixes(['floor_', 'sign_', 'school_logo_', 'backboard_bb']);
     for (const k of Object.keys(portraitCache)) delete portraitCache[k];
-    if (typeof renderMenu === 'function') renderMenu();
-    if (state.playing) {
-      const av1 = document.getElementById('p1-avatar');
-      const av2 = document.getElementById('p2-avatar');
-      if (av1) av1.src = getPortraitDataURL(state.p1Char);
-      if (av2) av2.src = getPortraitDataURL(state.p2Char);
-    }
+    refreshPortraitUI();
   }
   schoolLogoImg.onload = () => {
     schoolLogoReady = true;
@@ -6444,8 +6746,10 @@
 
   try {
     applyHtmlSchoolLogos();
+    syncGfxUI();
     initGraphics();
     resizeCanvas();
+    preloadRealAssets();
     if (window.ResizeObserver) new ResizeObserver(resizeCanvas).observe(document.getElementById('app'));
     renderMenu();
     requestAnimationFrame(frame);
