@@ -192,14 +192,15 @@
 
   .hud-actions {
     position: absolute; top: 76px; left: 50%; transform: translateX(-50%); pointer-events: auto;
-    display: none; gap: 4px; z-index: 15; max-width: 96%; flex-wrap: wrap; justify-content: center;
+    display: none; gap: 6px; z-index: 15; max-width: 96%; flex-wrap: wrap; justify-content: center;
   }
   .mini-btn {
-    background: rgba(15, 20, 35, 0.88); color: #eee;
-    border: 1px solid rgba(255,255,255,0.3); border-radius: 6px;
-    padding: 3px 7px; font-size: 10px; font-weight: 700; cursor: pointer;
+    background: rgba(14, 17, 23, 0.86); color: #e2e8f0;
+    border: 1px solid rgba(255,255,255,0.22); border-radius: 4px;
+    padding: 4px 10px; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+    cursor: pointer; transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
   }
-  .mini-btn:hover { border-color: var(--gold); color: var(--gold); }
+  .mini-btn:hover { border-color: var(--gold); color: var(--gold); background: rgba(24, 28, 38, 0.94); }
 
   /* ---------- CALLOUTS & COMBOS ---------- */
   #center-banner {
@@ -417,32 +418,28 @@
   .row-controls {
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
   }
-  .pill-group { display: flex; gap: 5px; flex-wrap: wrap; }
+  .pill-group { display: flex; gap: 6px; flex-wrap: wrap; }
   .pill {
-    padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.22);
-    background: rgba(255,255,255,0.06); color: #e2e8f0; font-size: 11px; font-weight: 800; cursor: pointer;
-    transition: all 0.14s ease;
+    padding: 5px 12px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(18, 22, 30, 0.85); color: #cbd5e1; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.3px; cursor: pointer; transition: all 0.14s ease;
   }
+  .pill:hover { border-color: rgba(255,255,255,0.42); color: #f8fafc; }
   .pill.active {
-    background: linear-gradient(180deg, #fef08a, #eab308); color: #111; border-color: #fff;
-    box-shadow: 0 0 12px rgba(255,213,74,0.4);
+    background: #d97706; color: #fff; border-color: #fbbf24;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.28);
   }
 
   .start-btn {
     position: relative; overflow: hidden;
-    padding: 10px 26px; border: 1.5px solid #fef08a; border-radius: 8px; cursor: pointer;
-    font-size: 15px; font-weight: 900; letter-spacing: 1.6px; text-transform: uppercase;
-    color: #111; background: linear-gradient(180deg, #fef08a 0%, #ffd54a 45%, #ea580c 100%);
-    box-shadow: 0 4px 20px rgba(255, 136, 0, 0.55), inset 0 1px 0 rgba(255,255,255,0.7);
-    transform: skewX(-8deg);
+    padding: 10px 28px; border: 1.5px solid #fbbf24; border-radius: 6px; cursor: pointer;
+    font-size: 14px; font-weight: 900; letter-spacing: 1.8px; text-transform: uppercase;
+    color: #111827; background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+    box-shadow: 0 3px 10px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.55);
+    transition: transform 0.1s ease, filter 0.15s ease;
   }
-  .start-btn::after {
-    content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%;
-    background: linear-gradient(110deg, transparent 20%, rgba(255,255,255,0.65) 50%, transparent 80%);
-    animation: ctaShine 2.4s ease-in-out infinite;
-  }
-  @keyframes ctaShine { 0% { left: -60%; } 45%, 100% { left: 135%; } }
-  .start-btn:active { transform: skewX(-8deg) scale(0.96); }
+  .start-btn:hover { filter: brightness(1.06); }
+  .start-btn:active { transform: scale(0.97); }
 
   /* ---------- MODAL (MOVELIST & POST-MATCH) ---------- */
   .modal {
@@ -483,52 +480,78 @@
     font-family: monospace; font-size: 10px; color: #fff;
   }
 
-  /* ---------- TOUCH PAD ---------- */
+  /* ---------- TOUCH PAD (Classic Arcade Layout) ---------- */
   #touch-pad {
-    position: absolute; bottom: 28px; left: 12px; right: 12px;
+    position: absolute; bottom: 26px; left: 14px; right: 14px;
     display: none; justify-content: space-between; align-items: flex-end;
     pointer-events: none; z-index: 20; touch-action: none;
   }
   #touch-pad.visible { display: flex; }
-  .pad-cluster { display: grid; gap: 5px; pointer-events: auto; }
-  .dpad-grid { grid-template-columns: repeat(3, 45px); grid-template-rows: repeat(3, 40px); }
-  .atk-grid { grid-template-columns: repeat(4, 48px); grid-template-rows: repeat(2, 44px); }
+  .pad-cluster { display: grid; gap: 6px; pointer-events: auto; align-items: center; justify-items: center; }
+  .dpad-grid { grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 42px); }
+  .atk-grid { grid-template-columns: repeat(4, 48px); grid-template-rows: repeat(2, 48px); gap: 7px; }
   .tbtn {
-    border: 1.5px solid rgba(255,255,255,0.38); border-radius: 10px;
-    background: rgba(15, 22, 38, 0.82); color: #fff;
+    width: 100%; height: 100%;
+    border: 1.5px solid rgba(255,255,255,0.28); border-radius: 6px;
+    background: rgba(15, 19, 26, 0.78); color: #f1f5f9;
     font-weight: 800; font-size: 9px; letter-spacing: 0.4px; cursor: pointer;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-    line-height: 1; padding: 2px; box-shadow: 0 3px 10px rgba(0,0,0,0.45);
-    touch-action: none;
+    line-height: 1.05; padding: 2px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.12);
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    transition: transform 0.08s ease, background 0.1s ease, border-color 0.1s ease;
   }
-  .tbtn svg, .tbtn span { pointer-events: none; display: block; }
-  .tbtn svg { width: 17px; height: 17px; }
-  .tbtn span { font-size: 8px; opacity: 0.94; }
-  .tbtn:active, .tbtn.down { background: rgba(255,213,74,0.45); border-color: var(--gold); transform: scale(0.95); }
-  .tbtn.lp { background: rgba(37, 99, 235, 0.72); border-color: rgba(147,197,253,0.6); }
-  .tbtn.rp { background: rgba(217, 119, 6, 0.74); border-color: rgba(253,224,71,0.6); }
-  .tbtn.lk { background: rgba(5, 150, 105, 0.72); border-color: rgba(110,231,183,0.6); }
-  .tbtn.rk { background: rgba(220, 38, 38, 0.72); border-color: rgba(252,165,165,0.6); }
-  .tbtn.blk { background: rgba(71, 85, 105, 0.80); border-color: rgba(203,213,225,0.55); }
-  .tbtn.thw { background: rgba(124, 58, 237, 0.72); border-color: rgba(196,181,253,0.6); }
+  .tbtn .t-main, .tbtn span { pointer-events: none; display: block; }
+  .tbtn .t-main { font-size: 13px; font-weight: 900; line-height: 1; letter-spacing: 0.5px; }
+  .tbtn .t-main.dir { font-size: 16px; }
+  .tbtn span { font-size: 8px; opacity: 0.78; letter-spacing: 0.4px; }
+  .tbtn:active, .tbtn.down {
+    background: rgba(234, 179, 8, 0.34); border-color: #fde047; color: #fff;
+    transform: scale(0.93);
+  }
+  .tbtn.lp, .tbtn.rp, .tbtn.lk, .tbtn.rk {
+    width: 46px; height: 46px; border-radius: 50%; border-width: 2px;
+    background: radial-gradient(circle at 35% 30%, rgba(45, 55, 72, 0.9), rgba(15, 18, 25, 0.92));
+  }
+  .tbtn.lp .t-main, .tbtn.rp .t-main, .tbtn.lk .t-main, .tbtn.rk .t-main { font-size: 13px; }
+  .tbtn.lp { border-color: rgba(96, 165, 250, 0.78); color: #bfdbfe; }
+  .tbtn.rp { border-color: rgba(251, 191, 36, 0.82); color: #fde68a; }
+  .tbtn.lk { border-color: rgba(52, 211, 153, 0.78); color: #a7f3d0; }
+  .tbtn.rk { border-color: rgba(248, 113, 113, 0.82); color: #fecaca; }
+  .tbtn.blk { background: rgba(30, 36, 46, 0.84); border-color: rgba(148, 163, 184, 0.55); color: #e2e8f0; }
+  .tbtn.blk .t-main { font-size: 10px; }
+  .tbtn.thw { background: rgba(28, 25, 46, 0.84); border-color: rgba(167, 139, 250, 0.55); color: #ddd6fe; }
+  .tbtn.thw .t-main { font-size: 9px; }
   .tbtn.ganja {
-    background: linear-gradient(135deg, #065f46, #0d9488);
-    border-color: rgba(56, 189, 248, 0.55); font-size: 8px; opacity: 0.52;
+    background: rgba(14, 34, 30, 0.82); border-color: rgba(45, 212, 191, 0.45);
+    color: #99f6e4; opacity: 0.58;
   }
+  .tbtn.ganja .t-main { font-size: 9px; }
   .tbtn.ganja.ready {
-    opacity: 1; background: linear-gradient(135deg, #10b981, #eab308);
-    border-color: #fef08a; box-shadow: 0 0 14px #10b981, 0 0 22px rgba(250,204,21,0.65);
-    animation: ragePulse 0.68s infinite alternate;
+    opacity: 1; background: rgba(6, 95, 70, 0.92);
+    border-color: #34d399; color: #fef08a;
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.55), inset 0 1px 0 rgba(255,255,255,0.22);
   }
   .tbtn.ganja.used {
-    background: rgba(30, 41, 59, 0.72); border-color: rgba(100,116,139,0.45); opacity: 0.35;
+    background: rgba(24, 28, 36, 0.7); border-color: rgba(100,116,139,0.35); color: #64748b; opacity: 0.42;
   }
   .tbtn.rage {
     grid-column: span 2;
-    background: linear-gradient(135deg, #ef4444, #f97316);
-    border-color: #fde047; font-size: 9px; opacity: 0.45;
+    background: rgba(56, 20, 20, 0.84); border-color: rgba(248, 113, 113, 0.45);
+    color: #fecaca; opacity: 0.48;
   }
-  .tbtn.rage.ready { opacity: 1; box-shadow: 0 0 12px #ef4444; }
+  .tbtn.rage .t-main { font-size: 10px; letter-spacing: 0.9px; }
+  .tbtn.rage.ready {
+    opacity: 1; background: rgba(153, 27, 27, 0.94);
+    border-color: #fbbf24; color: #fef08a;
+    box-shadow: 0 0 10px rgba(239, 68, 68, 0.55), inset 0 1px 0 rgba(255,255,255,0.22);
+  }
+  @media (max-width: 440px) {
+    #touch-pad { left: 8px; right: 8px; bottom: 20px; }
+    .dpad-grid { grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 38px); gap: 4px; }
+    .atk-grid { grid-template-columns: repeat(4, 42px); grid-template-rows: repeat(2, 42px); gap: 5px; }
+    .tbtn.lp, .tbtn.rp, .tbtn.lk, .tbtn.rk { width: 40px; height: 40px; }
+  }
   #xray-fx {
     position: absolute; inset: 0; pointer-events: none; z-index: 8; display: none;
     background: radial-gradient(circle at center, rgba(56, 189, 248, 0.08) 25%, rgba(2, 6, 18, 0.72) 100%),
@@ -706,61 +729,50 @@
     <div class="pad-cluster dpad-grid">
       <div></div>
       <button class="tbtn" data-k="w" title="Sidestep Up">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14l5-5 5 5"/><path d="M5 18h14" opacity="0.5"/></svg>
-        <span>STEP</span>
+        <b class="t-main dir">▲</b><span>STEP</span>
       </button>
       <button class="tbtn" data-k=" " title="Jump">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/><path d="M6 21h12" opacity="0.55"/></svg>
-        <span>JUMP</span>
+        <b class="t-main dir">↑</b><span>JUMP</span>
       </button>
       <button class="tbtn" data-k="a" title="Move Left">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 5l-8 7 8 7V5z"/></svg>
+        <b class="t-main dir">◀</b>
       </button>
       <button class="tbtn" data-k="shift" title="Duck / Crouch">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v12"/><path d="M6 12l6 6 6-6"/><path d="M5 20h14" opacity="0.6"/></svg>
-        <span>DUCK</span>
+        <b class="t-main dir">▼</b><span>DUCK</span>
       </button>
       <button class="tbtn" data-k="d" title="Move Right">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 5l8 7-8 7V5z"/></svg>
+        <b class="t-main dir">▶</b>
       </button>
       <div></div>
       <button class="tbtn" data-k="s" title="Sidestep Down">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/><path d="M5 6h14" opacity="0.5"/></svg>
-        <span>STEP</span>
+        <b class="t-main dir">▼</b><span>STEP</span>
       </button>
       <button class="tbtn blk" data-k="l" title="Block">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6l7-3z" fill="currentColor" fill-opacity="0.22"/></svg>
-        <span>BLOCK</span>
+        <b class="t-main">BLOCK</b>
       </button>
     </div>
     <div class="pad-cluster atk-grid">
       <button class="tbtn lp" data-k="u" title="Left Punch">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="11" height="8" rx="3" fill="currentColor" fill-opacity="0.25"/><path d="M15 10h5M15 14h4M8 8V6M11 8V6"/></svg>
-        <span>LP</span>
+        <b class="t-main">LP</b>
       </button>
       <button class="tbtn rp" data-k="i" title="Right Heavy Punch">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="7" width="12" height="9" rx="3" fill="currentColor" fill-opacity="0.3"/><path d="M3 10h3M3 14h2M18 6l3-2M19 12h3M18 17l3 2"/></svg>
-        <span>RP</span>
+        <b class="t-main">RP</b>
       </button>
       <button class="tbtn thw" data-k="t" title="Throw / Grab">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8a5 5 0 0 1 10 0"/><path d="M17 4v4h-4"/><path d="M17 16a5 5 0 0 1-10 0"/><path d="M7 20v-4h4"/></svg>
-        <span>THROW</span>
+        <b class="t-main">THROW</b>
       </button>
       <button class="tbtn ganja" id="btn-ganja-touch" data-k="g" title="Ganja Booster X-Ray (1/Round)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="6" fill="currentColor" fill-opacity="0.22"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/><circle cx="14" cy="10" r="1.2" fill="currentColor"/><path d="M9 16v3M12 16v4M15 16v3M3 8l2 1M19 9l2-1"/></svg>
+        <b class="t-main">BOOST</b>
         <span id="ganja-lbl">G:0%</span>
       </button>
       <button class="tbtn lk" data-k="j" title="Low Kick">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v8l11 4"/><path d="M17 19l3-2-2-3"/><path d="M14 20h6" opacity="0.55"/></svg>
-        <span>LK</span>
+        <b class="t-main">LK</b>
       </button>
       <button class="tbtn rk" data-k="k" title="High Kick">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18l5-6 8-6"/><path d="M17 4l4 1-1 4"/><path d="M13 17a7 7 0 0 0 6-5" opacity="0.55"/></svg>
-        <span>RK</span>
+        <b class="t-main">RK</b>
       </button>
       <button class="tbtn rage" id="btn-rage-touch" data-k="o" title="Rage Art">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h6l-1 8 10-12h-6l0-8z"/></svg>
-        <span>RAGE ART</span>
+        <b class="t-main">RAGE ART</b>
       </button>
     </div>
   </div>
