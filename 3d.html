@@ -1396,11 +1396,141 @@
     }
   }
 
+  // Gemini AI Studio Pre-Generated Hinglish Voice Clips (voices/*.wav)
+  const GEMINI_VOICE_IDS = new Set([
+    'ann_round1', 'ann_round2', 'ann_round3',
+    'ann_fight', 'ann_fight_final',
+    'ann_ko', 'ann_perfect', 'ann_timeover', 'ann_vs'
+  ]);
+  const voiceRawCache = {};
+  const voiceRawPromises = {};
+  const voiceBufCache = {};
+  let activeVoiceSrc = null;
+  let activeVoiceToken = 0;
+  let activeAnnClipEndAt = 0;
+
+  function loadVoiceRaw(id) {
+    if (!GEMINI_VOICE_IDS.has(id) || typeof fetch !== 'function') return Promise.resolve(null);
+    if (voiceRawCache[id]) return Promise.resolve(voiceRawCache[id]);
+    if (voiceRawPromises[id]) return voiceRawPromises[id];
+    voiceRawPromises[id] = fetch('voices/' + id + '.wav')
+      .then(r => (r.ok ? r.arrayBuffer() : null))
+      .then(buf => {
+        if (buf && buf.byteLength > 44) voiceRawCache[id] = buf;
+        return voiceRawCache[id] || null;
+      })
+      .catch(() => null);
+    return voiceRawPromises[id];
+  }
+
+  function preloadGeminiVoices() {
+    for (const id of GEMINI_VOICE_IDS) loadVoiceRaw(id);
+  }
+  setTimeout(preloadGeminiVoices, 120);
+
+  function stopActiveVoiceClip() {
+    activeVoiceToken++;
+    activeAnnClipEndAt = 0;
+    if (activeVoiceSrc) {
+      try { activeVoiceSrc.onended = null; activeVoiceSrc.stop(); } catch (_) {}
+      activeVoiceSrc = null;
+    }
+  }
+
+  function playVoiceClip(id, opts) {
+    const cfg = opts || {};
+    if (!sfxEnabled || !announcerEnabled || !GEMINI_VOICE_IDS.has(id)) {
+      if (cfg.fallback) cfg.fallback();
+      else if (cfg.onEnd) cfg.onEnd();
+      return;
+    }
+    const ac = getAC();
+    if (!ac) {
+      if (cfg.fallback) cfg.fallback();
+      else if (cfg.onEnd) cfg.onEnd();
+      return;
+    }
+    const interrupt = cfg.interrupt !== false;
+    if (interrupt) {
+      stopActiveVoiceClip();
+      clearTimeout(_announcerTimer);
+      if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (_) {} }
+    }
+    const token = ++activeVoiceToken;
+    const rate = cfg.rate || 1.03;
+    bgmDuckUntil = Math.max(bgmDuckUntil, Date.now() + 2600);
+    announcerDuckUntil = Math.max(announcerDuckUntil, Date.now() + 2600);
+    announcerBusyUntil = Math.max(announcerBusyUntil, Date.now() + 2200);
+
+    const playDecoded = (buf) => {
+      if (!sfxEnabled || !announcerEnabled || token !== activeVoiceToken || !buf) {
+        if (token === activeVoiceToken && cfg.fallback) cfg.fallback();
+        else if (token === activeVoiceToken && cfg.onEnd) cfg.onEnd();
+        return;
+      }
+      try {
+        if (ac.state === 'suspended') ac.resume().catch(() => {});
+        const src = ac.createBufferSource();
+        const gain = ac.createGain();
+        src.buffer = buf;
+        src.playbackRate.setValueAtTime(rate, ac.currentTime);
+        gain.gain.setValueAtTime(cfg.gain || 1.32, ac.currentTime);
+        src.connect(gain);
+        gain.connect(masterBus || ac.destination);
+        const durMs = Math.ceil((buf.duration / rate) * 1000);
+        const endAt = Date.now() + durMs;
+        bgmDuckUntil = Math.max(bgmDuckUntil, endAt + 250);
+        announcerDuckUntil = Math.max(announcerDuckUntil, endAt + 250);
+        announcerBusyUntil = Math.max(announcerBusyUntil, endAt);
+        activeAnnClipEndAt = endAt;
+        activeVoiceSrc = src;
+        src.onended = () => {
+          if (activeVoiceSrc === src) activeVoiceSrc = null;
+          if (token === activeVoiceToken && cfg.onEnd) cfg.onEnd();
+        };
+        src.start();
+      } catch (_) {
+        if (token === activeVoiceToken && cfg.fallback) cfg.fallback();
+        else if (token === activeVoiceToken && cfg.onEnd) cfg.onEnd();
+      }
+    };
+
+    if (voiceBufCache[id]) {
+      playDecoded(voiceBufCache[id]);
+      return;
+    }
+    loadVoiceRaw(id).then((raw) => {
+      if (!raw || token !== activeVoiceToken) {
+        if (token === activeVoiceToken) {
+          if (cfg.fallback) cfg.fallback();
+          else if (cfg.onEnd) cfg.onEnd();
+        }
+        return;
+      }
+      if (voiceBufCache[id]) {
+        playDecoded(voiceBufCache[id]);
+        return;
+      }
+      ac.decodeAudioData(raw.slice(0))
+        .then((decoded) => {
+          voiceBufCache[id] = decoded;
+          playDecoded(decoded);
+        })
+        .catch(() => {
+          if (token === activeVoiceToken) {
+            if (cfg.fallback) cfg.fallback();
+            else if (cfg.onEnd) cfg.onEnd();
+          }
+        });
+    });
+  }
+
   let charVoiceEnabled = true;
   let announcerEnabled = true;
   let announcerBusyUntil = 0;
   let _announcerTimer = null;
   let _dialogTimer = null;
+  let _fightAudioTimer = null;
   let lastVoiceAt = 0;
   let cachedVoices = [];
   let voiceMode = 'auto'; // auto | hi | en-in
@@ -4028,7 +4158,7 @@
     state.timer = 99;
     state.timerAccum = 0;
     state.roundPhase = 'intro';
-    state.phaseTimer = state.mode === 'practice' ? 42 : (roundNum === 1 ? 130 : 94);
+    state.phaseTimer = state.mode === 'practice' ? 42 : (roundNum === 1 ? 148 : (roundNum === 2 ? 120 : 132));
     state.timeScale = 1.0;
     state.rageCutscene = 0;
     state.rageAttacker = null;
@@ -4057,6 +4187,7 @@
     startBGM();
     showBanner(roundTitle, roundSub, 1150);
     clearTimeout(_dialogTimer);
+    clearTimeout(_fightAudioTimer);
 
     const p1Ann = state.p1Char.announcerName || state.p1Char.name;
     const p2Ann = state.p2Char.announcerName || state.p2Char.name;
@@ -4069,23 +4200,32 @@
         ph: 'Practice mode! ' + p1Ann + ' or ' + p2Ann + ', shuroo karo!'
       }, { force: true, duckMs: 2500, blockMs: 2300 });
     } else if (roundNum === 1) {
-      speakAnnouncer({
-        enIn: 'First Round! ' + p1Ann + ' aur ' + p2Ann + ', taiyaar ho jao!',
-        hi: 'First Round! ' + p1Hi + ' और ' + p2Hi + ', तैयार हो जाओ!',
-        ph: 'First Round! ' + p1Ann + ' or ' + p2Ann + ', tayyaar ho jaao!'
-      }, { force: true, duckMs: 3400, blockMs: 3200 });
+      playVoiceClip('ann_round1', {
+        rate: 1.03,
+        fallback: () => speakAnnouncer({
+          enIn: 'First Round! ' + p1Ann + ' aur ' + p2Ann + ', taiyaar ho jao!',
+          hi: 'First Round! ' + p1Hi + ' और ' + p2Hi + ', तैयार हो जाओ!',
+          ph: 'First Round! ' + p1Ann + ' or ' + p2Ann + ', tayyaar ho jaao!'
+        }, { force: true, duckMs: 3400, blockMs: 3200 })
+      });
     } else if (roundNum === 2) {
-      speakAnnouncer({
-        enIn: 'Second Round! Agli takkar ke liye taiyaar!',
-        hi: 'Second Round! अगली टक्कर के लिए तैयार!',
-        ph: 'Second Round! Aglee takkar kay liyay tayyaar!'
-      }, { force: true, duckMs: 2300, blockMs: 2000 });
+      playVoiceClip('ann_round2', {
+        rate: 1.04,
+        fallback: () => speakAnnouncer({
+          enIn: 'Second Round! Agli takkar ke liye taiyaar!',
+          hi: 'Second Round! अगली टक्कर के लिए तैयार!',
+          ph: 'Second Round! Aglee takkar kay liyay tayyaar!'
+        }, { force: true, duckMs: 2300, blockMs: 2000 })
+      });
     } else {
-      speakAnnouncer({
-        enIn: 'Final Round! Aar ya paar, aakhri mukabla!',
-        hi: 'Final Round! आर या पार, आख़री मुक़ाबला!',
-        ph: 'Final Round! Aar yaa paar, aakhree mookaablaa!'
-      }, { force: true, duckMs: 2400, blockMs: 2100 });
+      playVoiceClip('ann_round3', {
+        rate: 1.06,
+        fallback: () => speakAnnouncer({
+          enIn: 'Final Round! Aar ya paar, aakhri mukabla!',
+          hi: 'Final Round! आर या पार, आख़री मुक़ाबला!',
+          ph: 'Final Round! Aar yaa paar, aakhree mookaablaa!'
+        }, { force: true, duckMs: 2400, blockMs: 2100 })
+      });
     }
 
     if (roundNum === 1) {
@@ -4094,7 +4234,7 @@
         if (state.playing && state.round === roundNum && state.roundPhase === 'fight') {
           speakLine(state.p2Char, 'intro', true, 2);
         }
-      }, 3400);
+      }, 4600);
     }
   }
 
@@ -4477,9 +4617,11 @@
     const p1Dead = f1.hp <= 0, p2Dead = f2.hp <= 0, timeUp = state.timer <= 0;
     if (!p1Dead && !p2Dead && !timeUp) return;
 
-    state.roundPhase = 'ko'; state.phaseTimer = 210; state.timeScale = 0.24;
+    const isPerfect = (p1Dead && !p2Dead && f2.hp >= 99.5) || (p2Dead && !p1Dead && f1.hp >= 99.5);
+    state.roundPhase = 'ko'; state.phaseTimer = isPerfect ? 260 : 215; state.timeScale = 0.24;
     stopBGM();
     clearTimeout(_dialogTimer);
+    clearTimeout(_fightAudioTimer);
     let p1WonRound = false;
     const announceRoundResult = (kind, winDef, winSide) => {
       const wName = winDef.announcerName || winDef.name;
@@ -4492,12 +4634,27 @@
         : kind === 'time'
           ? { enIn: 'Time over', hi: 'Time over', ph: 'Time over' }
           : { enIn: 'K O', hi: 'K O', ph: 'Kay Oh' };
-      speakAnnouncer({
-        enIn: prefix.enIn + '! ' + wName + ' ' + verb.enIn,
-        hi: prefix.hi + '! ' + wHi + ' ' + verb.hi,
-        ph: prefix.ph + '! ' + wName + ' ' + verb.ph
-      }, { force: true, duckMs: 3200, blockMs: 2500 });
-      speakLine(winDef, 'win', true, winSide, { queueAfterAnnouncer: true });
+      const koClip = kind === 'perfect' ? 'ann_perfect' : (kind === 'time' ? 'ann_timeover' : 'ann_ko');
+      playVoiceClip(koClip, {
+        rate: 1.04,
+        onEnd: () => {
+          if (!state.playing) return;
+          speakAnnouncer({
+            enIn: wName + ' ' + verb.enIn,
+            hi: wHi + ' ' + verb.hi,
+            ph: wName + ' ' + verb.ph
+          }, { force: false, duckMs: 2200, blockMs: 1800 });
+          speakLine(winDef, 'win', true, winSide, { queueAfterAnnouncer: true });
+        },
+        fallback: () => {
+          speakAnnouncer({
+            enIn: prefix.enIn + '! ' + wName + ' ' + verb.enIn,
+            hi: prefix.hi + '! ' + wHi + ' ' + verb.hi,
+            ph: prefix.ph + '! ' + wName + ' ' + verb.ph
+          }, { force: true, duckMs: 3200, blockMs: 2500 });
+          speakLine(winDef, 'win', true, winSide, { queueAfterAnnouncer: true });
+        }
+      });
     };
     if (p1Dead && !p2Dead) {
       f1.ko = true; f2.victory = true; state.p2Wins++; SFX.ko();
@@ -4562,12 +4719,22 @@
           state.fightAnnounced = true;
           SFX.fightCall();
           showBanner('FIGHT!', 'SHURU KARO!', 650);
+          const fightClip = state.round >= 3 ? 'ann_fight_final' : 'ann_fight';
           const fightCallObj = state.round >= 3
             ? { enIn: 'Fight! Shuru karo!', hi: 'Fight! शुरू करो!', ph: 'Fight! Shuroo karo!' }
             : (state.round === 2
               ? { enIn: 'Fight! Bajao!', hi: 'Fight! बजाओ!', ph: 'Fight! Bajaao!' }
               : { enIn: 'Fight! Ladai shuru!', hi: 'Fight! लड़ाई शुरू!', ph: 'Fight! Ladaaee shuroo!' });
-          speakAnnouncer(fightCallObj, { force: false, duckMs: 1300, blockMs: 950, pitch: 1.40, rate: 1.10 });
+          const curRound = state.round;
+          const waitMs = Math.max(0, activeAnnClipEndAt - Date.now() + 70);
+          clearTimeout(_fightAudioTimer);
+          _fightAudioTimer = setTimeout(() => {
+            if (!state.playing || state.round !== curRound || state.roundPhase === 'ko') return;
+            playVoiceClip(fightClip, {
+              rate: 1.05,
+              fallback: () => speakAnnouncer(fightCallObj, { force: false, duckMs: 1300, blockMs: 950, pitch: 1.40, rate: 1.10 })
+            });
+          }, waitMs);
         }
         if (state.phaseTimer <= 0) state.roundPhase = 'fight';
       } else if (state.roundPhase === 'fight') {
@@ -4826,7 +4993,9 @@
   function stopAllSpeech() {
     clearTimeout(_announcerTimer);
     clearTimeout(_dialogTimer);
+    clearTimeout(_fightAudioTimer);
     announcerBusyUntil = 0;
+    stopActiveVoiceClip();
     if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (_) {} }
   }
 
@@ -4900,9 +5069,9 @@
     if (info) {
       const hiCount = voices.filter(isHindiLang).length;
       const maleCount = voices.filter(isMaleVoice).length;
-      info.textContent = voices.length
-        ? 'Male Detected: ' + maleCount + ' · Hindi: ' + hiCount + ' · Total: ' + voices.length
-        : 'Browser speechSynthesis voices loading or unavailable on this device.';
+      const geminiLoaded = Object.keys(voiceRawCache).length;
+      info.textContent = 'Gemini Hinglish Clips: ' + geminiLoaded + '/' + GEMINI_VOICE_IDS.size +
+        (voices.length ? ' · Male TTS: ' + maleCount + ' · Hindi TTS: ' + hiCount : ' · Device TTS unavailable');
     }
   }
 
@@ -4965,11 +5134,20 @@
   };
   const testAnnBtn = document.getElementById('btn-test-announcer');
   if (testAnnBtn) {
-    testAnnBtn.onclick = () => speakAnnouncer({
-      enIn: 'First Round! Ranjan Gop aur Akhilesh, taiyaar ho jao! Fight! K O! Ranjan Gop jeet gaye!',
-      hi: 'First Round! रंजन गोप और अखिलेश, तैयार हो जाओ! Fight! K O! रंजन गोप जीत गए!',
-      ph: 'First Round! Ranjan Gop or Akhilesh, tayyaar ho jaao! Fight! Kay Oh! Ranjan Gop jeet gayay!'
-    }, { force: true, duckMs: 3600, blockMs: 3400 });
+    testAnnBtn.onclick = () => {
+      playVoiceClip('ann_round1', {
+        rate: 1.03,
+        onEnd: () => playVoiceClip('ann_fight', {
+          interrupt: false, rate: 1.05,
+          onEnd: () => playVoiceClip('ann_ko', { interrupt: false, rate: 1.04 })
+        }),
+        fallback: () => speakAnnouncer({
+          enIn: 'First Round! Ranjan Gop aur Akhilesh, taiyaar ho jao! Fight! K O! Ranjan Gop jeet gaye!',
+          hi: 'First Round! रंजन गोप और अखिलेश, तैयार हो जाओ! Fight! K O! रंजन गोप जीत गए!',
+          ph: 'First Round! Ranjan Gop or Akhilesh, tayyaar ho jaao! Fight! Kay Oh! Ranjan Gop jeet gayay!'
+        }, { force: true, duckMs: 3600, blockMs: 3400 })
+      });
+    };
   }
   document.getElementById('btn-test-male').onclick = () => speakLine(FIGHTERS[1], 'intro', true, 1);
   document.getElementById('btn-test-female').onclick = () => speakLine(FIGHTERS[4], 'intro', true, 2);
