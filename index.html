@@ -1022,6 +1022,7 @@
   let masterBus = null;
   let sfxEnabled = true;
 
+  let audioOut = null;
   function getAC() {
     if (!sfxEnabled) return null;
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -1030,22 +1031,45 @@
       audioCtx = new AC();
       if (audioCtx.createDynamicsCompressor) {
         masterBus = audioCtx.createDynamicsCompressor();
-        masterBus.threshold.setValueAtTime(-14, audioCtx.currentTime);
-        masterBus.knee.setValueAtTime(12, audioCtx.currentTime);
-        masterBus.ratio.setValueAtTime(6, audioCtx.currentTime);
+        masterBus.threshold.setValueAtTime(-12, audioCtx.currentTime);
+        masterBus.knee.setValueAtTime(14, audioCtx.currentTime);
+        masterBus.ratio.setValueAtTime(8, audioCtx.currentTime);
         masterBus.attack.setValueAtTime(0.002, audioCtx.currentTime);
         masterBus.release.setValueAtTime(0.14, audioCtx.currentTime);
         masterBus.connect(audioCtx.destination);
+        if (audioCtx.createBiquadFilter) {
+          const bassEQ = audioCtx.createBiquadFilter();
+          bassEQ.type = 'lowshelf';
+          bassEQ.frequency.setValueAtTime(105, audioCtx.currentTime);
+          bassEQ.gain.setValueAtTime(4.5, audioCtx.currentTime);
+          bassEQ.connect(masterBus);
+          audioOut = bassEQ;
+        } else {
+          audioOut = masterBus;
+        }
       } else {
         masterBus = audioCtx.destination;
+        audioOut = masterBus;
       }
     }
     if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     return audioCtx;
   }
+  const panOf = (x) => Math.max(-0.75, Math.min(0.75, (x || 0) / 5.5));
+  function connectAudioNode(ac, node, pan) {
+    const dest = audioOut || masterBus || ac.destination;
+    if (pan && Math.abs(pan) > 0.04 && ac.createStereoPanner) {
+      const sp = ac.createStereoPanner();
+      sp.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), ac.currentTime);
+      node.connect(sp);
+      sp.connect(dest);
+    } else {
+      node.connect(dest);
+    }
+  }
   window.addEventListener('pointerdown', () => { if (sfxEnabled) getAC(); }, { passive: true });
   window.addEventListener('touchstart', () => { if (sfxEnabled) getAC(); }, { passive: true });
-  function playTone(freq, dur, type, vol, endFreq, delay) {
+  function playTone(freq, dur, type, vol, endFreq, delay, pan) {
     const ac = getAC(); if (!ac) return;
     const t = ac.currentTime + (delay || 0);
     const o = ac.createOscillator(), g = ac.createGain();
@@ -1053,18 +1077,18 @@
     o.frequency.setValueAtTime(freq, t);
     if (endFreq) o.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(vol || 0.14, t + Math.min(0.006, dur * 0.2));
+    g.gain.linearRampToValueAtTime(vol || 0.14, t + Math.min(0.005, dur * 0.2));
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g); g.connect(masterBus || ac.destination);
-    o.start(t); o.stop(t + dur + 0.01);
+    o.connect(g); connectAudioNode(ac, g, pan);
+    o.start(t); o.stop(t + dur + 0.015);
   }
-  function playNoise(dur, vol, filterFreq, delay, filterType, endFreq) {
+  function playNoise(dur, vol, filterFreq, delay, filterType, endFreq, pan) {
     const ac = getAC(); if (!ac) return;
     const t = ac.currentTime + (delay || 0);
     const len = Math.max(1, Math.floor(ac.sampleRate * dur));
     const buf = ac.createBuffer(1, len, ac.sampleRate);
     const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.45);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.35);
     const src = ac.createBufferSource();
     const g = ac.createGain();
     g.gain.setValueAtTime(vol || 0.25, t);
@@ -1080,88 +1104,114 @@
     } else {
       src.buffer = buf; src.connect(g);
     }
-    g.connect(masterBus || ac.destination);
+    connectAudioNode(ac, g, pan);
     src.start(t);
   }
   const SFX = {
-    uiClick: () => { playTone(760, 0.045, 'triangle', 0.09, 1080); },
-    whoosh: (heavy) => {
-      playNoise(heavy ? 0.14 : 0.09, heavy ? 0.22 : 0.16, heavy ? 1900 : 2800, 0, 'bandpass', heavy ? 360 : 720);
-      if (heavy) playTone(165, 0.11, 'sine', 0.10, 58);
+    uiClick: () => { playTone(820, 0.04, 'triangle', 0.10, 1220); playTone(440, 0.03, 'sine', 0.06, 620); },
+    whoosh: (heavy, pan) => {
+      playNoise(heavy ? 0.16 : 0.09, heavy ? 0.25 : 0.17, heavy ? 2200 : 3100, 0, 'bandpass', heavy ? 340 : 780, pan);
+      playNoise(heavy ? 0.14 : 0.08, heavy ? 0.18 : 0.10, heavy ? 900 : 1200, 0.01, 'lowpass', 240, pan);
+      if (heavy) playTone(185, 0.12, 'sine', 0.13, 52, 0, pan);
     },
-    jump: () => {
-      playNoise(0.11, 0.12, 600, 0, 'bandpass', 2200);
-      playTone(210, 0.12, 'triangle', 0.08, 490);
+    jump: (pan) => {
+      playNoise(0.12, 0.14, 580, 0, 'bandpass', 2400, pan);
+      playTone(220, 0.12, 'triangle', 0.09, 520, 0, pan);
     },
-    land: () => {
-      playNoise(0.07, 0.16, 420);
-      playTone(95, 0.08, 'sine', 0.14, 38);
+    land: (pan) => {
+      playNoise(0.08, 0.19, 380, 0, 'lowpass', 120, pan);
+      playTone(102, 0.09, 'sine', 0.16, 36, 0, pan);
     },
-    hitLight: () => {
-      playTone(155, 0.10, 'sine', 0.30, 42);
-      playNoise(0.08, 0.40, 2100, 0, 'bandpass', 620);
-      playTone(320, 0.04, 'triangle', 0.16, 110);
+    hitLight: (pan) => {
+      playTone(170, 0.10, 'sine', 0.34, 40, 0, pan);
+      playNoise(0.055, 0.44, 3400, 0, 'highpass', 1200, pan);
+      playNoise(0.085, 0.36, 1800, 0.005, 'bandpass', 520, pan);
+      playTone(360, 0.045, 'triangle', 0.18, 105, 0, pan);
     },
-    hitHeavy: () => {
-      playTone(115, 0.22, 'sine', 0.42, 26);
-      playTone(170, 0.16, 'sawtooth', 0.22, 42);
-      playNoise(0.16, 0.50, 2400, 0, 'bandpass', 480);
-      playNoise(0.22, 0.26, 750, 0.02, 'lowpass', 180);
+    hitHeavy: (pan) => {
+      playTone(130, 0.24, 'sine', 0.48, 22, 0, pan);
+      playTone(190, 0.17, 'sawtooth', 0.24, 38, 0, pan);
+      playNoise(0.08, 0.52, 3600, 0, 'bandpass', 950, pan);
+      playNoise(0.24, 0.36, 820, 0.015, 'lowpass', 140, pan);
+      playTone(72, 0.26, 'sine', 0.26, 20, 0.02, pan);
     },
-    counter: () => {
-      playTone(1380, 0.09, 'triangle', 0.16, 860);
-      playTone(1840, 0.14, 'sine', 0.12, 1120, 0.02);
+    throwSlam: (pan) => {
+      playTone(540, 0.05, 'square', 0.14, 240, 0, pan);
+      playTone(98, 0.30, 'sine', 0.50, 22, 0.04, pan);
+      playNoise(0.26, 0.50, 1150, 0.04, 'lowpass', 180, pan);
     },
-    electric: () => {
-      playTone(580, 0.18, 'sawtooth', 0.22, 135);
-      playTone(615, 0.19, 'square', 0.12, 150, 0.01);
-      playNoise(0.18, 0.44, 3800, 0, 'bandpass', 1100);
-      playTone(125, 0.18, 'sine', 0.32, 34);
+    counter: (pan) => {
+      playTone(1480, 0.10, 'triangle', 0.18, 920, 0, pan);
+      playTone(1980, 0.16, 'sine', 0.14, 1180, 0.02, pan);
+      playNoise(0.09, 0.28, 4200, 0, 'highpass', 1600, pan);
     },
-    block: () => {
-      playTone(1120, 0.07, 'square', 0.14, 520);
-      playTone(790, 0.09, 'triangle', 0.18, 340, 0.01);
-      playNoise(0.06, 0.24, 2400, 0, 'bandpass', 800);
-      playTone(120, 0.07, 'sine', 0.16, 48);
+    electric: (pan) => {
+      playTone(620, 0.20, 'sawtooth', 0.24, 130, 0, pan);
+      playTone(655, 0.21, 'square', 0.14, 145, 0.01, pan);
+      playTone(1240, 0.12, 'triangle', 0.12, 340, 0.02, pan);
+      playNoise(0.20, 0.48, 4600, 0, 'bandpass', 950, pan);
+      playTone(130, 0.22, 'sine', 0.36, 30, 0, pan);
     },
-    wallSplat: () => {
-      playTone(95, 0.28, 'sine', 0.44, 24);
-      playNoise(0.22, 0.48, 980, 0, 'lowpass', 220);
-      playTone(220, 0.12, 'sawtooth', 0.18, 52);
+    block: (pan) => {
+      playTone(1220, 0.075, 'square', 0.15, 520, 0, pan);
+      playTone(840, 0.10, 'triangle', 0.20, 360, 0.01, pan);
+      playNoise(0.07, 0.28, 2800, 0, 'bandpass', 880, pan);
+      playTone(140, 0.08, 'sine', 0.20, 44, 0, pan);
+    },
+    wallSplat: (pan) => {
+      playTone(98, 0.30, 'sine', 0.48, 22, 0, pan);
+      playNoise(0.24, 0.52, 1100, 0, 'lowpass', 190, pan);
+      playNoise(0.14, 0.32, 3400, 0.03, 'highpass', 1400, pan);
+      playTone(230, 0.14, 'sawtooth', 0.20, 48, 0, pan);
     },
     gong: () => {
-      playTone(92, 0.45, 'sine', 0.34, 34);
-      [146.83, 220.0, 293.66, 440.0].forEach((f, i) => {
-        playTone(f, 1.3 - i * 0.15, i % 2 ? 'sine' : 'triangle', 0.14 / (i + 1), f * 0.96, i * 0.01);
+      playTone(92, 0.48, 'sine', 0.36, 32);
+      [146.83, 220.0, 293.66, 440.0, 587.33].forEach((f, i) => {
+        playTone(f, 1.4 - i * 0.15, i % 2 ? 'sine' : 'triangle', 0.15 / (i + 1), f * 0.96, i * 0.01);
       });
-      playNoise(0.18, 0.24, 1600, 0, 'bandpass', 600);
+      playNoise(0.20, 0.26, 1800, 0, 'bandpass', 580);
+    },
+    fightCall: () => {
+      playTone(146.83, 0.24, 'sawtooth', 0.18, 293.66);
+      playTone(293.66, 0.32, 'triangle', 0.20, 440, 0.03);
+      playTone(95, 0.26, 'sine', 0.34, 34);
+      playNoise(0.18, 0.28, 2200, 0, 'bandpass', 720);
+    },
+    crowdRoar: () => {
+      playNoise(0.95, 0.20, 1400, 0.04, 'bandpass', 780);
+      playNoise(0.75, 0.16, 2400, 0.12, 'bandpass', 1100);
     },
     ko: () => {
-      playTone(108, 0.85, 'sine', 0.48, 22);
-      playTone(145, 0.65, 'sawtooth', 0.24, 28);
-      playNoise(0.55, 0.55, 920, 0, 'lowpass', 140);
-      playNoise(0.25, 0.28, 700, 0.16, 'lowpass', 200);
+      playTone(108, 0.90, 'sine', 0.52, 20);
+      playTone(150, 0.70, 'sawtooth', 0.26, 26);
+      playNoise(0.60, 0.58, 980, 0, 'lowpass', 130);
+      playNoise(0.28, 0.32, 760, 0.16, 'lowpass', 180);
+      SFX.crowdRoar();
     },
-    rage: () => {
-      playTone(110, 0.42, 'sine', 0.32, 55);
-      playTone(220, 0.42, 'sawtooth', 0.18, 660);
-      playTone(330, 0.42, 'triangle', 0.16, 880, 0.05);
-      playNoise(0.30, 0.28, 2600, 0, 'bandpass', 4200);
+    rage: (pan) => {
+      playTone(110, 0.44, 'sine', 0.36, 48, 0, pan);
+      playTone(220, 0.44, 'sawtooth', 0.20, 660, 0, pan);
+      playTone(330, 0.44, 'triangle', 0.18, 880, 0.05, pan);
+      playNoise(0.32, 0.32, 2600, 0, 'bandpass', 4600, pan);
+      SFX.crowdRoar();
     },
-    ganjaBooster: () => {
-      playTone(90, 0.35, 'sine', 0.34, 42);
-      [196, 293.66, 440, 659.25].forEach((f, i) => playTone(f, 0.16, 'sawtooth', 0.13, f * 1.45, i * 0.055));
-      playNoise(0.24, 0.28, 1200, 0, 'bandpass', 3600);
+    ganjaBooster: (pan) => {
+      playTone(90, 0.38, 'sine', 0.38, 38, 0, pan);
+      [196, 293.66, 440, 659.25, 880].forEach((f, i) => playTone(f, 0.18, 'sawtooth', 0.14, f * 1.48, i * 0.05, pan));
+      playNoise(0.26, 0.32, 1200, 0, 'bandpass', 4000, pan);
     },
-    xrayCrack: () => {
-      playNoise(0.11, 0.56, 2400, 0.00, 'bandpass', 620);
-      playNoise(0.10, 0.52, 2900, 0.05, 'bandpass', 740);
-      playNoise(0.14, 0.50, 2100, 0.11, 'bandpass', 480);
-      playTone(1680, 0.11, 'square', 0.18, 380);
-      playTone(90, 0.55, 'sine', 0.48, 22, 0.02);
-      playTone(130, 0.42, 'sawtooth', 0.24, 30, 0.03);
+    xrayCrack: (pan) => {
+      playNoise(0.11, 0.58, 2700, 0.00, 'bandpass', 620, pan);
+      playNoise(0.10, 0.54, 3200, 0.05, 'bandpass', 740, pan);
+      playNoise(0.15, 0.52, 2200, 0.11, 'bandpass', 440, pan);
+      playTone(1760, 0.12, 'square', 0.20, 340, 0, pan);
+      playTone(86, 0.58, 'sine', 0.52, 20, 0.02, pan);
+      playTone(135, 0.44, 'sawtooth', 0.26, 28, 0.03, pan);
     },
-    sidestep: () => playNoise(0.09, 0.14, 3200, 0, 'bandpass', 1200),
+    sidestep: (pan) => {
+      playNoise(0.10, 0.17, 3400, 0, 'bandpass', 1200, pan);
+      playTone(260, 0.07, 'sine', 0.07, 420, 0, pan);
+    },
     winFanfare: () => {
       // Celebratory brass/synth round win fanfare (D major arpeggio + chord)
       const notes = [[293.66,0],[369.99,0.12],[440,0.24],[587.33,0.38],[739.99,0.54],[880,0.70]];
@@ -1718,21 +1768,24 @@
           vec3 col;
           if (uFlags.z > 0.5) {
             float ndl = dot(n, l);
-            float celLit = smoothstep(-0.04, 0.09, ndl);
-            float celMid = smoothstep(-0.55, -0.32, ndl);
-            vec3 animeShad = mix(vec3(0.45, 0.41, 0.62), vec3(0.70, 0.65, 0.80), celMid);
-            vec3 lightMix = mix(animeShad * (0.72 + uSkyColor * 0.28), vec3(1.14), celLit);
-            float specCel = smoothstep(0.32, 0.48, pow(ndh, 24.0)) * uSpec * 1.35;
-            float rimLight = smoothstep(0.54, 0.78, rimBase) * 0.42;
-            col = baseCol * (lightMix + uPointCol * pDiff) + vec3(specCel) + mix(uSkyColor, vec3(1.0), 0.55) * rimLight + uEmissive;
+            float celLit = smoothstep(-0.03, 0.10, ndl);
+            float celMid = smoothstep(-0.52, -0.28, ndl);
+            vec3 animeShad = mix(vec3(0.42, 0.38, 0.60), vec3(0.72, 0.67, 0.84), celMid);
+            vec3 lightMix = mix(animeShad * (0.72 + uSkyColor * 0.26) + uGroundColor * 0.14, vec3(1.16), celLit);
+            float specCel = smoothstep(0.28, 0.44, pow(ndh, 26.0)) * uSpec * 1.48;
+            float rimLight = smoothstep(0.50, 0.76, rimBase) * 0.48;
+            col = baseCol * (lightMix + uPointCol * pDiff) + vec3(specCel) + mix(uSkyColor, vec3(1.0), 0.58) * rimLight + uEmissive;
           } else {
             float wrap = clamp((dot(n, l) + 0.35) / 1.35, 0.0, 1.0);
             float hemiMix = n.y * 0.5 + 0.5;
-            vec3 amb = mix(uGroundColor, uSkyColor, hemiMix) * 0.68;
-            float specAmt = pow(ndh, 32.0) * uSpec;
-            float rim = pow(rimBase, 3.0) * 0.24;
-            col = baseCol * (amb + wrap * 0.85 + uPointCol * pDiff) + vec3(specAmt) + uSkyColor * rim + uEmissive;
+            vec3 amb = mix(uGroundColor, uSkyColor, hemiMix) * 0.64;
+            float specAmt = pow(ndh, 36.0) * uSpec * 1.35;
+            float rim = pow(rimBase, 2.8) * 0.28;
+            col = baseCol * (amb + wrap * 0.90 + uPointCol * pDiff) + vec3(specAmt) + uSkyColor * rim + uEmissive;
           }
+          // Filmic ACES-style highlight compression for rich vibrant contrast
+          col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+          col = clamp(col, 0.0, 1.0);
           float d = length(vWorld - uCamPos);
           float fog = clamp(1.0 - exp(-max(0.0, d - 6.0) * uFogDensity), 0.0, 0.78);
           gl_FragColor = vec4(mix(col, uFogColor, fog), 1.0);
@@ -1956,31 +2009,39 @@
         g.strokeStyle = '#ffffff'; g.lineWidth = 6;
         g.beginPath(); g.arc(70, h / 2, 175, -1.25, 1.25); g.stroke();
         g.beginPath(); g.arc(w - 70, h / 2, 175, Math.PI - 1.25, Math.PI + 1.25); g.stroke();
+        // Stadium Floodlight Glossy Varnish Reflection Highlight
+        const sheen = g.createRadialGradient(w / 2, h / 2, 30, w / 2, h / 2, w * 0.45);
+        sheen.addColorStop(0, 'rgba(255,248,215,0.22)');
+        sheen.addColorStop(0.55, 'rgba(255,235,180,0.08)');
+        sheen.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = sheen; g.fillRect(0, 0, w, h);
       });
     }
     if (stageId === 'playground') {
       return createCanvasTex('floor_pg', 512, 512, (g, w, h) => {
-        g.fillStyle = '#3b8b42'; g.fillRect(0, 0, w, h);
-        for (let i = 0; i < 900; i++) {
-          g.fillStyle = i % 2 ? 'rgba(30,90,34,0.28)' : 'rgba(130,215,100,0.18)';
+        g.fillStyle = '#36823d'; g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 1100; i++) {
+          g.fillStyle = i % 3 === 0 ? 'rgba(24,80,28,0.34)' : (i % 2 ? 'rgba(130,220,96,0.22)' : 'rgba(255,240,140,0.08)');
           g.fillRect((i * 73) % w, (i * 137) % h, 6, 4);
         }
         // Sandy central fighting ground + chalk ring + painted school ground emblem
-        const grad = g.createRadialGradient(w / 2, h / 2, 50, w / 2, h / 2, 210);
-        grad.addColorStop(0, '#d8b47c');
+        const grad = g.createRadialGradient(w / 2, h / 2, 48, w / 2, h / 2, 215);
+        grad.addColorStop(0, '#e3bf88');
         grad.addColorStop(0.85, '#c89d5e');
-        grad.addColorStop(1, 'rgba(60,140,66,0)');
+        grad.addColorStop(1, 'rgba(56,134,62,0)');
         g.fillStyle = grad;
-        g.beginPath(); g.arc(w / 2, h / 2, 210, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = 'rgba(255,255,255,0.88)'; g.lineWidth = 6;
+        g.beginPath(); g.arc(w / 2, h / 2, 215, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,0.92)'; g.lineWidth = 6;
         g.beginPath(); g.arc(w / 2, h / 2, 165, 0, Math.PI * 2); g.stroke();
-        drawSchoolLogoOnCtx(g, w / 2, h / 2, 78, '#ffffff', '#ffd54a', 0.85);
+        g.strokeStyle = 'rgba(255,213,74,0.45)'; g.lineWidth = 3;
+        g.beginPath(); g.arc(w / 2, h / 2, 174, 0, Math.PI * 2); g.stroke();
+        drawSchoolLogoOnCtx(g, w / 2, h / 2, 78, '#ffffff', '#ffd54a', 0.88);
       });
     }
     return createCanvasTex('floor_ph', 512, 512, (g, w, h) => {
       // Polished marble floor + ceremonial red & gold carpet + Prayer Hall emblem
       g.fillStyle = '#e7dcc8'; g.fillRect(0, 0, w, h);
-      g.strokeStyle = 'rgba(165,140,105,0.35)'; g.lineWidth = 3;
+      g.strokeStyle = 'rgba(165,140,105,0.38)'; g.lineWidth = 3;
       for (let i = 0; i <= 512; i += 64) {
         g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.stroke();
         g.beginPath(); g.moveTo(0, i); g.lineTo(512, i); g.stroke();
@@ -1989,6 +2050,15 @@
       g.fillStyle = '#ffd54a';
       g.fillRect(w * 0.34, 0, 8, h);
       g.fillRect(w * 0.66 - 8, 0, 8, h);
+      g.fillStyle = 'rgba(255,213,74,0.28)';
+      for (let y = 32; y < h; y += 64) {
+        g.beginPath(); g.moveTo(w * 0.37, y - 6); g.lineTo(w * 0.39, y); g.lineTo(w * 0.37, y + 6); g.lineTo(w * 0.35, y); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(w * 0.63, y - 6); g.lineTo(w * 0.65, y); g.lineTo(w * 0.63, y + 6); g.lineTo(w * 0.61, y); g.closePath(); g.fill();
+      }
+      const shine = g.createRadialGradient(w / 2, h * 0.56, 20, w / 2, h * 0.56, 230);
+      shine.addColorStop(0, 'rgba(255,245,210,0.26)');
+      shine.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = shine; g.fillRect(0, 0, w, h);
       drawSchoolLogoOnCtx(g, w / 2, h * 0.56, 68, '#ffffff', '#ffd54a', 0.96);
     });
   }
@@ -1997,24 +2067,25 @@
     return createCanvasTex(isIndoor ? 'sky_hall' : 'sky_day', 512, 256, (g, w, h) => {
       const grad = g.createLinearGradient(0, 0, 0, h);
       if (isIndoor) {
-        grad.addColorStop(0, '#2a160c');
-        grad.addColorStop(0.55, '#59331d');
-        grad.addColorStop(1, '#8c5a32');
+        grad.addColorStop(0, '#1f1008');
+        grad.addColorStop(0.55, '#59321b');
+        grad.addColorStop(1, '#a66936');
       } else {
-        grad.addColorStop(0, '#1e64b8');
-        grad.addColorStop(0.58, '#66b3f2');
-        grad.addColorStop(1, '#dff2ff');
+        grad.addColorStop(0, '#0f4694');
+        grad.addColorStop(0.45, '#3b95e8');
+        grad.addColorStop(0.82, '#b3e3ff');
+        grad.addColorStop(1, '#fef0c7');
       }
       g.fillStyle = grad; g.fillRect(0, 0, w, h);
       if (!isIndoor) {
-        // Warm sun halo + soft clouds
-        const sun = g.createRadialGradient(110, 70, 8, 110, 70, 95);
-        sun.addColorStop(0, 'rgba(255,252,220,0.95)');
-        sun.addColorStop(0.4, 'rgba(255,235,160,0.35)');
+        // Warm sun halo + god-rays + sunlit volumetric clouds
+        const sun = g.createRadialGradient(110, 68, 8, 110, 68, 125);
+        sun.addColorStop(0, 'rgba(255,254,230,0.98)');
+        sun.addColorStop(0.35, 'rgba(255,230,150,0.45)');
         sun.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = sun; g.fillRect(0, 0, 240, 180);
-        g.fillStyle = 'rgba(255,255,255,0.68)';
-        for (const [cx, cy, r] of [[240,70,26],[268,64,32],[298,72,22],[400,90,22],[426,84,28],[450,92,20]]) {
+        g.fillStyle = sun; g.fillRect(0, 0, 260, 210);
+        g.fillStyle = 'rgba(255,255,255,0.78)';
+        for (const [cx, cy, r] of [[240,68,26],[268,62,34],[300,70,22],[400,88,22],[426,82,30],[452,90,20],[165,110,18],[186,105,22]]) {
           g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
         }
       }
@@ -2491,7 +2562,7 @@
     popMat();
   }
 
-  function renderSchoolBackdrop(placeLabel, signKey, bgHex) {
+  function renderSchoolBackdrop(placeLabel, signKey, bgHex, t) {
     const texStucco = getWallTexture('stucco', '#f3e5c8', 'rgba(138,110,72,0.22)', 'stucco');
     const texTile = getWallTexture('roof', '#b54428', '#98351c', 'tile');
     const texMarble = getWallTexture('marble', '#eee3cc', 'rgba(148,130,102,0.35)', 'marble');
@@ -2508,6 +2579,25 @@
     pushMat(M4.translate(topMat(), 0, 2.8, -10.8)); drawBox(24, 5.6, 3.0, '#f5e8cc', null, 0.06, false, texStucco); popMat();
     pushMat(M4.translate(topMat(), 0, 5.55, -10.6)); drawBox(24.6, 0.22, 3.3, '#dfd0b0', null, 0.12); popMat();
     pushMat(M4.translate(topMat(), 0, 5.90, -10.8)); drawBox(25.0, 0.65, 3.6, '#b54428', null, 0.14, false, texTile); popMat();
+    // Fluttering School Celebration Pennants along cornice
+    for (let p = -10; p <= 10; p++) {
+      const swayP = Math.sin((t || 0) * 4.5 + p * 0.7) * 0.18;
+      const pCol = (p % 3 === 0) ? '#dc2626' : ((p % 3 === 1 || p % 3 === -2) ? '#ffd54a' : '#f97316');
+      pushMat(M4.rotX(M4.translate(topMat(), p * 1.12, 5.36, -8.98), swayP));
+      drawCone(0.24, 0.34, 0.04, pCol, null, 0.2);
+      popMat();
+    }
+    // Twin Campus Lantern Posts & Lush Flowering Shrub Planters
+    for (const lx of [-10.5, 10.5]) {
+      pushMat(M4.translate(topMat(), lx, 2.1, -7.8)); drawCyl(0.10, 4.2, 0.10, '#1e293b', null, 0.7); popMat();
+      pushMat(M4.translate(topMat(), lx, 4.3, -7.8)); drawSphere(0.42, 0.48, 0.42, '#fffbeb', '#fbbf24', 0.9); popMat();
+    }
+    for (const sx of [-4.8, 4.8, -9.2, 9.2]) {
+      pushMat(M4.translate(topMat(), sx, 0.28, -8.4)); drawBox(1.5, 0.56, 0.75, '#b45309', null, 0.18, false, texTile); popMat();
+      pushMat(M4.translate(topMat(), sx, 0.72, -8.4)); drawSphere(1.4, 0.65, 0.8, '#2e7d32', null, 0.08); popMat();
+      pushMat(M4.translate(topMat(), sx - 0.3, 0.85, -8.1)); drawSphere(0.18, 0.18, 0.18, '#f43f5e', '#e11d48', 0.2); popMat();
+      pushMat(M4.translate(topMat(), sx + 0.3, 0.88, -8.2)); drawSphere(0.18, 0.18, 0.18, '#ffd54a', '#f59e0b', 0.2); popMat();
+    }
     // Large Official School Logo Medallion above porch + Twin Wing Facade Medallions + Column Crests
     pushMat(M4.translate(topMat(), 0, 5.38, -9.16));
     drawSchoolMedallion(1.66, 0.16, '#ffd54a', true);
@@ -2526,7 +2616,7 @@
     for (let i = -3; i <= 3; i++) {
       if (i === 0) continue;
       pushMat(M4.translate(topMat(), i * 2.9, 2.3, -9.22)); drawBox(1.85, 1.40, 0.12, '#334155', null, 0.2); popMat();
-      pushMat(M4.translate(topMat(), i * 2.9, 2.3, -9.16)); drawBox(1.65, 1.20, 0.08, '#4b7aa8', '#0e2845', 0.75); popMat();
+      pushMat(M4.translate(topMat(), i * 2.9, 2.3, -9.16)); drawBox(1.65, 1.20, 0.08, '#4b7aa8', '#0e2845', 0.85); popMat();
     }
     // High-visibility Signboard with School Name + Place Name + Twin Logos
     pushMat(M4.translate(topMat(), 0, 4.02, -9.12));
@@ -2539,9 +2629,18 @@
       pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawBox(56, 0.5, 48, '#3a7a42', null, 0.02); popMat();
       // Textured glossy maple basketball court with School Logo center emblem
       pushMat(M4.translate(topMat(), 0, -0.01, 0));
-      drawPrim('cube', 18.0, 0.05, 11.2, '#c8783c', null, 0.52, getFloorTexture('basketball'), false);
+      drawPrim('cube', 18.0, 0.05, 11.2, '#c8783c', null, 0.68, getFloorTexture('basketball'), false);
       popMat();
-      // 3D Basketball Hoops (padded red stanchion cushions, steel struts, School-branded backboards, orange rims)
+      // Twin Stadium Floodlight Towers illuminating the court
+      for (const side of [-1, 1]) {
+        const fx = side * 12.6;
+        pushMat(M4.translate(topMat(), fx, 3.6, -7.2)); drawCyl(0.16, 7.2, 0.16, '#334155', null, 0.75); popMat();
+        pushMat(M4.rotY(M4.translate(topMat(), fx, 7.1, -7.1), side * -0.4));
+        drawBox(1.8, 0.75, 0.18, '#1e293b', null, 0.6);
+        pushMat(M4.translate(topMat(), 0, 0, 0.11)); drawBox(1.6, 0.58, 0.05, '#fef9c3', '#fde68a', 0.9); popMat();
+        popMat();
+      }
+      // 3D Basketball Hoops (padded red stanchion cushions, steel struts, School-branded backboards, orange rims + cord net)
       const texBB = getBackboardTexture();
       for (const side of [-1, 1]) {
         const px = side * 8.6;
@@ -2551,10 +2650,15 @@
         pushMat(M4.translate(topMat(), px - side * 0.65, 4.35, 0)); drawBox(1.3, 0.14, 0.14, '#334155', null, 0.5); popMat();
         pushMat(M4.rotZ(M4.translate(topMat(), px - side * 0.55, 3.85, 0), side * -0.58)); drawCyl(0.06, 1.15, 0.06, '#475569', null, 0.6); popMat();
         pushMat(M4.translate(topMat(), px - side * 1.25, 4.25, 0));
-        drawPrim('cube', 0.10, 1.5, 2.2, '#f8fafc', null, 0.55, texBB, true, ['__LOGO__']);
+        drawPrim('cube', 0.10, 1.5, 2.2, '#f8fafc', null, 0.65, texBB, true, ['__LOGO__']);
         popMat();
-        pushMat(M4.translate(topMat(), px - side * 1.65, 3.72, 0)); drawCyl(0.68, 0.08, 0.68, '#ff6b00', null, 0.65); popMat();
-        pushMat(M4.translate(topMat(), px - side * 1.65, 3.42, 0)); drawTaper(0.56, 0.52, 0.56, '#e2e8f0', null, 0.15); popMat();
+        pushMat(M4.translate(topMat(), px - side * 1.65, 3.72, 0)); drawCyl(0.68, 0.08, 0.68, '#ff6b00', null, 0.72); popMat();
+        for (let n = 0; n < 4; n++) {
+          const ang = (n / 4) * Math.PI * 2 + 0.35;
+          pushMat(M4.translate(topMat(), px - side * 1.65 + Math.cos(ang) * 0.22, 3.42, Math.sin(ang) * 0.22));
+          drawCyl(0.03, 0.56, 0.03, '#f1f5f9', null, 0.2);
+          popMat();
+        }
       }
       // Sideline benches & basketballs
       renderBench(-4.2, -5.8, 0);
@@ -2563,29 +2667,29 @@
       pushMat(M4.translate(topMat(),  6.4, 0.22, -4.7)); drawSphere(0.42, 0.42, 0.42, '#ea580c', null, 0.28); popMat();
       renderTree3D(-12.2, -6.5);
       renderTree3D( 12.2, -6.5);
-      renderSchoolBackdrop('BASKETBALL GROUND', 'sign_basketball', '#1b4d8a');
+      renderSchoolBackdrop('BASKETBALL GROUND', 'sign_basketball', '#1b4d8a', t);
     } else if (stageId === 'playground') {
       pushMat(M4.translate(topMat(), 0, -0.02, 0));
-      drawPrim('cube', 22.0, 0.05, 18.0, '#44924a', null, 0.04, getFloorTexture('playground'), false);
+      drawPrim('cube', 22.0, 0.05, 18.0, '#44924a', null, 0.06, getFloorTexture('playground'), false);
       popMat();
       pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawBox(56, 0.5, 48, '#38853f', null, 0.02); popMat();
       // 3D Swing Set with cylindrical poles & animated swinging seat
-      pushMat(M4.translate(topMat(), -8.4, 1.8, -5.0)); drawCyl(0.14, 3.6, 0.14, '#dc2626', null, 0.4); popMat();
-      pushMat(M4.translate(topMat(), -6.2, 1.8, -5.0)); drawCyl(0.14, 3.6, 0.14, '#dc2626', null, 0.4); popMat();
-      pushMat(M4.translate(topMat(), -7.3, 3.55, -5.0)); drawBox(2.6, 0.15, 0.15, '#facc15', null, 0.4); popMat();
+      pushMat(M4.translate(topMat(), -8.4, 1.8, -5.0)); drawCyl(0.14, 3.6, 0.14, '#dc2626', null, 0.45); popMat();
+      pushMat(M4.translate(topMat(), -6.2, 1.8, -5.0)); drawCyl(0.14, 3.6, 0.14, '#dc2626', null, 0.45); popMat();
+      pushMat(M4.translate(topMat(), -7.3, 3.55, -5.0)); drawBox(2.6, 0.15, 0.15, '#facc15', null, 0.45); popMat();
       pushMat(M4.translate(topMat(), -7.3, 3.55, -4.88)); drawSchoolMedallion(0.55, 0.05, '#ffd54a', true); popMat();
       const sw = Math.sin(t * 2.4) * 0.26;
       pushMat(M4.rotX(M4.translate(topMat(), -7.3, 3.45, -5.0), sw));
-      pushMat(M4.translate(topMat(), -0.35, -1.2, 0)); drawCyl(0.04, 2.4, 0.04, '#cbd5e1', null, 0.6); popMat();
-      pushMat(M4.translate(topMat(),  0.35, -1.2, 0)); drawCyl(0.04, 2.4, 0.04, '#cbd5e1', null, 0.6); popMat();
-      pushMat(M4.translate(topMat(),  0,    -2.4, 0)); drawBox(0.9, 0.10, 0.42, '#f59e0b', null, 0.25); popMat();
+      pushMat(M4.translate(topMat(), -0.35, -1.2, 0)); drawCyl(0.04, 2.4, 0.04, '#cbd5e1', null, 0.65); popMat();
+      pushMat(M4.translate(topMat(),  0.35, -1.2, 0)); drawCyl(0.04, 2.4, 0.04, '#cbd5e1', null, 0.65); popMat();
+      pushMat(M4.translate(topMat(),  0,    -2.4, 0)); drawBox(0.9, 0.10, 0.42, '#f59e0b', null, 0.28); popMat();
       popMat();
       // 3D Slide + Waving Indian Tricolor Flagpole + Park Benches + School Emblem Post
       renderBench(-2.8, -6.2, 0);
       renderBench( 3.2, -6.2, 0);
-      pushMat(M4.translate(topMat(), 8.2, 1.2, -5.4)); drawCyl(0.95, 2.4, 0.95, '#2563eb', null, 0.35); popMat();
+      pushMat(M4.translate(topMat(), 8.2, 1.2, -5.4)); drawCyl(0.95, 2.4, 0.95, '#2563eb', null, 0.40); popMat();
       pushMat(M4.translate(topMat(), 8.2, 1.5, -4.85)); drawSchoolMedallion(0.70, 0.06, '#ffd54a', true); popMat();
-      pushMat(M4.rotZ(M4.translate(topMat(), 6.8, 1.1, -5.4), -0.58)); drawBox(2.8, 0.14, 0.9, '#facc15', null, 0.45); popMat();
+      pushMat(M4.rotZ(M4.translate(topMat(), 6.8, 1.1, -5.4), -0.58)); drawBox(2.8, 0.14, 0.9, '#facc15', null, 0.50); popMat();
       pushMat(M4.translate(topMat(), -10.5, 3.0, -6.5)); drawCyl(0.10, 6.0, 0.10, '#cbd5e1', null, 0.75); popMat();
       pushMat(M4.rotY(M4.translate(topMat(), -9.8, 5.5, -6.5), Math.sin(t * 4) * 0.18));
       pushMat(M4.translate(topMat(), 0,  0.26, 0)); drawBox(1.35, 0.26, 0.05, '#ff9933', null, 0.1); popMat();
@@ -2595,15 +2699,15 @@
       popMat();
       renderTree3D(-12.4, -6.2);
       renderTree3D( 11.8, -6.2);
-      renderSchoolBackdrop('PLAY GROUND', 'sign_playground', '#155e3b');
+      renderSchoolBackdrop('PLAY GROUND', 'sign_playground', '#155e3b', t);
     } else {
-      // PRAYER HALL (Marble textured hall, twin golden chandeliers, flower garlands, podium, school crests & glowing diyas)
+      // PRAYER HALL (Marble textured hall, crimson curtains, twin chandeliers, temple bells, garlands, podium & glowing diyas)
       const texMarblePillar = getWallTexture('ph_marble', '#f2e8d4', 'rgba(160,130,90,0.28)', 'marble');
       pushMat(M4.translate(topMat(), 0, 7.5, -20));
       drawPrim('cube', 54, 20, 0.2, '#3a2216', null, 0, getSkyTexture(true), true);
       popMat();
       pushMat(M4.translate(topMat(), 0, -0.01, 0));
-      drawPrim('cube', 22, 0.05, 19, '#e7dcc8', null, 0.65, getFloorTexture('prayerhall'), false);
+      drawPrim('cube', 22, 0.05, 19, '#e7dcc8', null, 0.78, getFloorTexture('prayerhall'), false);
       popMat();
       pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawBox(24, 0.5, 21, '#d8ccb4', null, 0.2); popMat();
 
@@ -2611,9 +2715,9 @@
       pushMat(M4.translate(topMat(), 0, 3.5, -9.6)); drawBox(24, 7.0, 0.5, '#efe2ca', null, 0.15, false, texMarblePillar); popMat();
       pushMat(M4.translate(topMat(), 0, 7.0, -7.8)); drawBox(24, 0.5, 6.0, '#5c2c16', null, 0.25); popMat();
       for (let i = -3; i <= 3; i++) {
-        pushMat(M4.translate(topMat(), i * 3.1, 3.4, -9.05)); drawCyl(0.52, 6.8, 0.52, '#8f1d24', null, 0.42, false, texMarblePillar); popMat();
-        pushMat(M4.translate(topMat(), i * 3.1, 6.3, -9.05)); drawCyl(0.75, 0.35, 0.75, '#ffd54a', null, 0.85); popMat();
-        pushMat(M4.translate(topMat(), i * 3.1, 0.2, -9.05)); drawCyl(0.75, 0.35, 0.75, '#ffd54a', null, 0.85); popMat();
+        pushMat(M4.translate(topMat(), i * 3.1, 3.4, -9.05)); drawCyl(0.52, 6.8, 0.52, '#8f1d24', null, 0.45, false, texMarblePillar); popMat();
+        pushMat(M4.translate(topMat(), i * 3.1, 6.3, -9.05)); drawCyl(0.75, 0.35, 0.75, '#ffd54a', null, 0.90); popMat();
+        pushMat(M4.translate(topMat(), i * 3.1, 0.2, -9.05)); drawCyl(0.75, 0.35, 0.75, '#ffd54a', null, 0.90); popMat();
         if (i !== 0 && i % 2 === 0) {
           pushMat(M4.translate(topMat(), i * 3.1, 3.4, -8.72)); drawSchoolMedallion(0.68, 0.06, '#ffd54a', true); popMat();
         }
@@ -2621,11 +2725,23 @@
           pushMat(M4.translate(topMat(), i * 3.1 + 1.55, 3.8, -9.3)); drawBox(2.1, 3.6, 0.12, '#fff3b0', '#7a4d0e', 0.45); popMat();
         }
       }
+      // Ceremonial Crimson & Gold Stage Curtains + Hanging Brass Bells
+      for (const sx of [-4.4, 4.4]) {
+        pushMat(M4.translate(topMat(), sx, 3.3, -8.4)); drawCyl(0.72, 5.8, 0.45, '#7f1d1d', null, 0.35); popMat();
+        pushMat(M4.translate(topMat(), sx * 0.94, 3.3, -8.35)); drawBox(0.14, 5.8, 0.48, '#ffd54a', '#b45309', 0.85); popMat();
+      }
+      for (const bx of [-2.8, 2.8]) {
+        const bellSway = Math.sin(t * 2.8 + bx) * 0.08;
+        pushMat(M4.rotZ(M4.translate(topMat(), bx, 5.6, -7.0), bellSway));
+        drawCyl(0.04, 1.0, 0.04, '#b45309', null, 0.9);
+        pushMat(M4.translate(topMat(), 0, -0.58, 0)); drawTaper(0.18, 0.38, 0.38, '#ffd54a', '#92400e', 0.95); popMat();
+        popMat();
+      }
       // Twin Hanging Golden Chandeliers
       for (const cx of [-4.2, 4.2]) {
         pushMat(M4.translate(topMat(), cx, 6.1, -4.8)); drawCyl(0.05, 1.4, 0.05, '#d97706', null, 0.9); popMat();
         pushMat(M4.translate(topMat(), cx, 5.4, -4.8)); drawCyl(1.15, 0.10, 1.15, '#ffd54a', '#7c4d0e', 0.92); popMat();
-        pushMat(M4.translate(topMat(), cx, 5.25, -4.8)); drawSphere(0.32, 0.32, 0.32, '#fffbeb', '#fbbf24', 0.5); popMat();
+        pushMat(M4.translate(topMat(), cx, 5.25, -4.8)); drawSphere(0.36, 0.36, 0.36, '#fffbeb', '#fde047', 0.8); popMat();
       }
       // Raised Prayer Stage (Manch) + Rear Giant School Medallion + Marigold Garland + Podium Crest + Glowing Diya Lamps
       pushMat(M4.translate(topMat(), 0, 0.25, -7.7)); drawBox(8.2, 0.5, 2.4, '#7c2d12', null, 0.25); popMat();
@@ -2639,9 +2755,10 @@
       pushMat(M4.translate(topMat(), -2.4, 1.05, -7.2)); drawTaper(0.75, 1.1, 0.6, '#5c2c16', null, 0.3); popMat();
       pushMat(M4.translate(topMat(), -2.4, 1.08, -6.82)); drawSchoolMedallion(0.50, 0.05, '#ffd54a', true); popMat();
       for (const dx of [-3.6, 3.6]) {
+        const pulseD = 1.0 + Math.sin(t * 9 + dx) * 0.14;
         const flicker = Math.sin(t * 6 + dx) > 0 ? '#ff9800' : '#ff5722';
         pushMat(M4.translate(topMat(), dx, 0.85, -7.1)); drawCyl(0.18, 0.65, 0.18, '#d97706', null, 0.85); popMat();
-        pushMat(M4.translate(topMat(), dx, 1.28, -7.1)); drawSphere(0.24, 0.32, 0.24, '#fff59d', flicker, 0.1); popMat();
+        pushMat(M4.translate(topMat(), dx, 1.32, -7.1)); drawSphere(0.25 * pulseD, 0.36 * pulseD, 0.25 * pulseD, '#fffbeb', flicker, 0.9); popMat();
       }
       pushMat(M4.translate(topMat(), 0, 4.08, -8.82));
       drawSignBox(11.2, 1.85, 0.20, 'sign_prayerhall', 'KESHAV SARASWATI VIDYA MANDIR', 'PRAYER HALL', '#6b1220', '#ffd54a');
@@ -3094,6 +3211,10 @@
       pushMat(M4.translate(topMat(), 0, 0.004, -0.22)); drawCyl(0.42 * shScale, 0.012, 0.48 * shScale, '#06080d', null, 0.02, true); popMat();
       pushMat(M4.translate(topMat(), 0, 0.004,  0.22)); drawCyl(0.42 * shScale, 0.012, 0.48 * shScale, '#06080d', null, 0.02, true); popMat();
     }
+    if (f.ganjaCharge >= 100 && !f.ganjaUsed && !f.ko) {
+      const gp = 1.15 + Math.sin(time * 8) * 0.12;
+      drawCyl(gp, 0.025, gp, '#10b981', '#eab308', 0.7, true);
+    }
     if (f.rage && !f.ko) {
       const pulse = 1.24 + Math.sin(time * 10) * 0.14;
       drawCyl(pulse, 0.03, pulse, '#ff1e38', '#b91c1c', 0.4, true);
@@ -3404,7 +3525,12 @@
   const sparks = [];
   const shockwaves = [];
   function spawnShockwave(x, y, z, color, maxR) {
-    shockwaves.push({ x, y, z, color: color || '#ffd54a', life: 14, maxLife: 14, maxR: maxR || 1.55 });
+    const col = color || '#ffd54a';
+    const r = maxR || 1.55;
+    shockwaves.push({ x, y, z, color: col, life: 15, maxLife: 15, maxR: r });
+    shockwaves.push({ x, y, z, color: '#ffffff', life: 8, maxLife: 8, maxR: r * 0.68 });
+    const rgb = hexToRgb(col);
+    state.impactFlash = { x, y, z, r: rgb[0] * 1.9, g: rgb[1] * 1.9, b: rgb[2] * 1.9, life: 9, maxLife: 9 };
   }
   function updateAndDrawShockwaves(dtScale) {
     setToonStyle(false, 0);
@@ -3499,6 +3625,7 @@
     xrayTimer: 0, xrayTarget: null,
     matchDialogCount: 0,
     rageCutscene: 0, rageAttacker: null,
+    impactFlash: null, fightAnnounced: false,
     camPos: [0, 2.5, 7.2],
     camTarget: [0, 1.15, 0]
   };
@@ -3651,6 +3778,8 @@
     state.timeScale = 1.0;
     state.rageCutscene = 0;
     state.rageAttacker = null;
+    state.impactFlash = null;
+    state.fightAnnounced = false;
     state.camTarget = [0, 1.15, 0];
     state.camPos = [0, 2.35, 6.4];
 
@@ -3723,7 +3852,7 @@
       f.move = MOVES.ganja; f.moveTimer = 0; f.hitDone = false; f.queuedMove = null;
       f.ganjaBeat = 0; f.ganjaLocked = false;
       spawnSparks(f.x, 1.2, f.z, '#10b981', 20, 0.24);
-      SFX.ganjaBooster();
+      SFX.ganjaBooster(panOf(f.x));
       pushCallout(f.def.name + ' GANJA BOOSTER!', 'rage');
       showBanner('GANJA BOOSTER!', 'X-RAY OVERDRIVE · 25% HP', 1100);
       speakLine(f.def, null, true, f.side);
@@ -3735,7 +3864,7 @@
       f.move = MOVES.rageart; f.moveTimer = 0; f.hitDone = false; f.queuedMove = null;
       state.rageCutscene = 28; state.rageAttacker = f;
       spawnSparks(f.x, 1.2, f.z, '#ff1e38', 22, 0.24);
-      SFX.rage();
+      SFX.rage(panOf(f.x));
       pushCallout(f.def.name + ' RAGE ART!', 'rage');
       showBanner('RAGE ART!', f.def.name, 850);
       return;
@@ -3748,14 +3877,14 @@
     const moveDef = MOVES[keyName];
     if (!moveDef) return;
     f.move = moveDef; f.moveTimer = 0; f.hitDone = false; f.queuedMove = null;
-    SFX.whoosh(moveDef.dmg >= 12 || moveDef.pose === 'highkick');
+    SFX.whoosh(moveDef.dmg >= 12 || moveDef.pose === 'highkick', panOf(f.x));
   }
 
   function startSidestep(f, dir) {
     if (f.ko || f.move || f.hitstun > 0 || f.blockstun > 0 || f.sidestepTimer > 0 || f.y > 0.1) return;
     f.sidestepTimer = 15; f.sidestepDir = dir;
     spawnSparks(f.x, 0.08, f.z, '#e2e8f0', 6, 0.10);
-    SFX.sidestep();
+    SFX.sidestep(panOf(f.x));
   }
 
   function readHumanInput(f, other, isP1) {
@@ -3783,7 +3912,7 @@
       }
       if (justPressed[map.up]) startSidestep(f, -1);
       if (justPressed[map.down]) startSidestep(f, 1);
-      if (justPressed[map.jump] && f.y <= 0.05) { f.vy = 0.29; SFX.jump(); }
+      if (justPressed[map.jump] && f.y <= 0.05) { f.vy = 0.29; SFX.jump(panOf(f.x)); }
     }
 
     if (justPressed[map.rage]) triggerMove(f, 'rageart');
@@ -3876,14 +4005,14 @@
       if (!att.ganjaUsed) att.ganjaCharge = Math.min(100, att.ganjaCharge + 8);
       spawnSparks(hx, hy, hz, '#38bdf8', 10, 0.14);
       spawnShockwave(hx, hy, hz, '#38bdf8', 0.95);
-      SFX.block(); return;
+      SFX.block(panOf(hx)); return;
     }
 
     if (def.move && def.move.armor && m.level !== 'throw' && !m.isRageArt && def.moveTimer < def.move.startup + def.move.active) {
       def.hp = Math.max(1, def.hp - m.dmg * 0.5);
       spawnSparks(hx, hy, hz, '#ffffff', 10, 0.16);
       spawnShockwave(hx, hy, hz, '#ffffff', 1.15);
-      SFX.block(); pushCallout('ARMOR ABSORB!', 'wall'); return;
+      SFX.block(panOf(hx)); pushCallout('ARMOR ABSORB!', 'wall'); return;
     }
 
     const isCounter = !!(def.move && def.moveTimer < def.move.startup);
@@ -3909,10 +4038,12 @@
       state.hitStop = Math.max(state.hitStop, m.isRageArt ? 6 : 3);
     }
     state.shake = m.isRageArt ? 0.42 : m.dmg >= 14 ? 0.22 : 0.11;
-    if (m.electric) SFX.electric();
-    else if (m.dmg >= 14 || m.isRageArt) SFX.hitHeavy();
-    else SFX.hitLight();
-    if (isCounter) SFX.counter();
+    const hPan = panOf(hx);
+    if (m.electric) SFX.electric(hPan);
+    else if (m.level === 'throw') SFX.throwSlam(hPan);
+    else if (m.dmg >= 14 || m.isRageArt) SFX.hitHeavy(hPan);
+    else SFX.hitLight(hPan);
+    if (isCounter) SFX.counter(hPan);
 
     if (m.dmg >= 14 || m.electric || m.isRageArt || m.level === 'throw') {
       speakLine(att.def, null, !!m.isRageArt, att.side);
@@ -3931,7 +4062,7 @@
     const hx = (att.x + def.x) * 0.5, hy = def.y + 1.35, hz = (att.z + def.z) * 0.5;
     spawnSparks(hx, hy, hz, sparkCol, isFinisher ? 34 : 14, isFinisher ? 0.30 : 0.19);
     spawnShockwave(hx, hy, hz, sparkCol, isFinisher ? 2.6 : 1.1);
-    if (sndFn) sndFn();
+    if (sndFn) sndFn(panOf(hx));
     if (isFinisher) {
       def.vx = fx * 0.34; def.vz = fz * 0.34;
       state.xrayTimer = 26;
@@ -4008,7 +4139,7 @@
       const total = m.startup + m.active + m.recovery;
       if (f.queuedMove && f.moveTimer >= m.startup + m.active) {
         f.move = MOVES[f.queuedMove]; f.moveTimer = 0; f.hitDone = false; f.queuedMove = null;
-        SFX.whoosh();
+        SFX.whoosh(f.move.dmg >= 12, panOf(f.x));
       } else if (f.moveTimer >= total) {
         f.move = null; f.queuedMove = null; f.ganjaLocked = false;
       }
@@ -4019,7 +4150,7 @@
 
     if (f.y > 0 || f.vy !== 0) {
       f.y += f.vy * dtScale; f.vy -= 0.017 * dtScale;
-      if (f.y <= 0) { f.y = 0; f.vy = 0; SFX.land(); spawnSparks(f.x, 0.06, f.z, '#cbd5e1', 5, 0.08); if (f.hitstun > 0) f.hitstun = Math.min(f.hitstun, 10); }
+      if (f.y <= 0) { f.y = 0; f.vy = 0; SFX.land(panOf(f.x)); spawnSparks(f.x, 0.06, f.z, '#cbd5e1', 5, 0.08); if (f.hitstun > 0) f.hitstun = Math.min(f.hitstun, 10); }
     }
 
     const r = Math.hypot(f.x, f.z);
@@ -4031,7 +4162,8 @@
         f.vx = -nx * 0.16; f.vz = -nz * 0.16;
         f.hp = Math.max(0, f.hp - 5);
         spawnSparks(f.x, 1.3, f.z, '#f97316', 16, 0.22);
-        pushCallout('WALL SPLAT! +5', 'wall'); SFX.wallSplat(); state.shake = 0.26;
+        spawnShockwave(f.x, 1.3, f.z, '#f97316', 1.4);
+        pushCallout('WALL SPLAT! +5', 'wall'); SFX.wallSplat(panOf(f.x)); state.shake = 0.26;
       }
     }
 
@@ -4113,7 +4245,11 @@
 
       if (state.roundPhase === 'intro') {
         state.phaseTimer -= rawDt * 60;
-        if (state.phaseTimer <= 18 && state.phaseTimer > 14) showBanner('FIGHT!', '', 600);
+        if (state.phaseTimer <= 18 && !state.fightAnnounced) {
+          state.fightAnnounced = true;
+          SFX.fightCall();
+          showBanner('FIGHT!', '', 600);
+        }
         if (state.phaseTimer <= 0) state.roundPhase = 'fight';
       } else if (state.roundPhase === 'fight') {
         if (state.mode !== 'practice') {
@@ -4230,7 +4366,14 @@
 
       let ptPos = env.ptPos || [0, 5, 3];
       let ptCol = env.ptCol || [0.3, 0.3, 0.3];
-      if (xrayOn) {
+      if (state.impactFlash && state.impactFlash.life > 0) {
+        const fl = state.impactFlash;
+        const att = fl.life / fl.maxLife;
+        ptPos = [fl.x, fl.y, fl.z];
+        ptCol = [fl.r * att, fl.g * att, fl.b * att];
+        fl.life -= dtScale;
+        if (fl.life <= 0) state.impactFlash = null;
+      } else if (xrayOn) {
         ptPos = [state.xrayTarget.x, (state.xrayTarget.y || 0) + 1.3, state.xrayTarget.z + 0.6];
         ptCol = [0.2, 1.4, 1.8];
       } else if (state.playing && f1 && f2) {
