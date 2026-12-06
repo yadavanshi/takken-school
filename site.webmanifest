@@ -1,0 +1,17 @@
+{
+  "name": "KSVM Tekken 7: School Arena 3D",
+  "short_name": "KSVM Arena",
+  "description": "Keshav Saraswati Vidya Mandir 3D Fighting Game",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#07090f",
+  "theme_color": "#07090f",
+  "icons": [
+    {
+      "src": "school-logo.png",
+      "sizes": "224x224",
+      "type": "image/png"
+    }
+  ]
+}
