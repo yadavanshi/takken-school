@@ -2438,7 +2438,8 @@
       height = Math.max(260, app.clientHeight || vh);
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const isTouchCompact = width <= 960 || window.innerWidth <= 960 || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+    const dpr = Math.min(window.devicePixelRatio || 1, isTouchCompact ? 1.5 : 2);
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
     if (gl) gl.viewport(0, 0, canvas.width, canvas.height);
@@ -4134,6 +4135,11 @@
   function handleLocalKeyUp(k) {
     keys[k] = false;
   }
+  function clearLocalInputs() {
+    for (const k in keys) keys[k] = false;
+    for (const k in justPressed) justPressed[k] = false;
+    document.querySelectorAll('#touch-pad .tbtn.down').forEach((b) => b.classList.remove('down'));
+  }
 
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
@@ -4145,16 +4151,24 @@
     if (k === 'escape') document.getElementById('movelist-modal').classList.remove('open');
   });
   window.addEventListener('keyup', (e) => { handleLocalKeyUp(e.key.toLowerCase()); });
+  window.addEventListener('blur', clearLocalInputs);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearLocalInputs(); });
 
+  const touchPadEl = document.getElementById('touch-pad');
+  if (touchPadEl) touchPadEl.addEventListener('contextmenu', (e) => e.preventDefault());
   document.querySelectorAll('#touch-pad .tbtn').forEach((btn) => {
     const k = btn.dataset.k;
+    let activePtr = null;
     const down = (e) => {
       e.preventDefault();
+      activePtr = e.pointerId;
       handleLocalKeyDown(k);
       btn.classList.add('down');
     };
     const up = (e) => {
       e.preventDefault();
+      if (activePtr !== null && e && e.pointerId !== undefined && e.pointerId !== activePtr) return;
+      activePtr = null;
       handleLocalKeyUp(k);
       btn.classList.remove('down');
     };
@@ -4180,6 +4194,7 @@
     activeTransport: '',
     roomCode: '',
     sid: Math.random().toString(36).slice(2, 8),
+    matchId: 0,
     peer: null,
     conn: null,
     fastConn: null,
@@ -4288,60 +4303,107 @@
     setTimeout(() => el.remove(), 1400);
   }
 
+  let _hudEls = null;
+  const _hudLast = {};
+  function getHudEls() {
+    if (_hudEls) return _hudEls;
+    const g = (id) => document.getElementById(id);
+    const c1 = g('combo-p1'), c2 = g('combo-p2');
+    _hudEls = {
+      p1Fill: g('p1-hp-fill'), p1Trail: g('p1-hp-trail'), p1Shell: g('p1-hp-shell'),
+      p2Fill: g('p2-hp-fill'), p2Trail: g('p2-hp-trail'), p2Shell: g('p2-hp-shell'),
+      p1Rage: g('p1-rage'), p2Rage: g('p2-rage'),
+      av1: g('p1-avatar'), av2: g('p2-avatar'),
+      rageBtn: g('btn-rage-touch'), ganjaBtn: g('btn-ganja-touch'), ganjaLbl: g('ganja-lbl'),
+      p1Ganja: g('p1-ganja'), p2Ganja: g('p2-ganja'),
+      p1Dots: [...document.querySelectorAll('#p1-dots .dot')],
+      p2Dots: [...document.querySelectorAll('#p2-dots .dot')],
+      timerBox: document.querySelector('.timer-box'),
+      c1, c1Cnt: c1 && c1.querySelector('.combo-count'), c1Dmg: c1 && c1.querySelector('.combo-dmg'),
+      c2, c2Cnt: c2 && c2.querySelector('.combo-count'), c2Dmg: c2 && c2.querySelector('.combo-dmg')
+    };
+    return _hudEls;
+  }
+
   function updateHUD() {
     if (!f1 || !f2) return;
+    const h = getHudEls();
     const p1Pct = Math.max(0, (f1.hp / f1.maxHp) * 100);
     const p2Pct = Math.max(0, (f2.hp / f2.maxHp) * 100);
-    document.getElementById('p1-hp-fill').style.width = p1Pct + '%';
-    document.getElementById('p1-hp-trail').style.width = p1Pct + '%';
-    document.getElementById('p2-hp-fill').style.width = p2Pct + '%';
-    document.getElementById('p2-hp-trail').style.width = p2Pct + '%';
-    document.getElementById('p1-hp-shell').classList.toggle('low', p1Pct <= 30);
-    document.getElementById('p2-hp-shell').classList.toggle('low', p2Pct <= 30);
-    document.getElementById('p1-rage').classList.toggle('active', f1.rage);
-    document.getElementById('p2-rage').classList.toggle('active', f2.rage);
-    const av1 = document.getElementById('p1-avatar');
-    const av2 = document.getElementById('p2-avatar');
-    if (av1) av1.classList.toggle('rage', f1.rage);
-    if (av2) av2.classList.toggle('rage', f2.rage);
+    const p1Key = p1Pct.toFixed(1), p2Key = p2Pct.toFixed(1);
+    if (_hudLast.p1Key !== p1Key) {
+      _hudLast.p1Key = p1Key;
+      h.p1Fill.style.width = p1Key + '%';
+      h.p1Trail.style.width = p1Key + '%';
+      h.p1Shell.classList.toggle('low', p1Pct <= 30);
+    }
+    if (_hudLast.p2Key !== p2Key) {
+      _hudLast.p2Key = p2Key;
+      h.p2Fill.style.width = p2Key + '%';
+      h.p2Trail.style.width = p2Key + '%';
+      h.p2Shell.classList.toggle('low', p2Pct <= 30);
+    }
+    const r1 = !!f1.rage, r2 = !!f2.rage;
+    if (_hudLast.r1 !== r1) { _hudLast.r1 = r1; h.p1Rage.classList.toggle('active', r1); if (h.av1) h.av1.classList.toggle('rage', r1); }
+    if (_hudLast.r2 !== r2) { _hudLast.r2 = r2; h.p2Rage.classList.toggle('active', r2); if (h.av2) h.av2.classList.toggle('rage', r2); }
 
     const myF = (state.mode === 'online' && net.role === 'guest') ? f2 : f1;
-    const rageBtn = document.getElementById('btn-rage-touch');
-    if (rageBtn) rageBtn.classList.toggle('ready', myF.rage && !myF.rageUsed);
-
-    const setGanjaUI = (f, pillId) => {
-      const p = document.getElementById(pillId);
-      if (!p) return;
-      const pct = Math.min(100, Math.floor(f.ganjaCharge || 0));
-      p.textContent = f.ganjaUsed ? 'USED' : (pct >= 100 ? 'GANJA ON' : 'G:' + pct + '%');
-      p.classList.toggle('ready', !f.ganjaUsed && pct >= 100);
-      p.classList.toggle('used', !!f.ganjaUsed);
-    };
-    setGanjaUI(f1, 'p1-ganja');
-    setGanjaUI(f2, 'p2-ganja');
-    const ganjaBtn = document.getElementById('btn-ganja-touch');
-    const ganjaLbl = document.getElementById('ganja-lbl');
-    if (ganjaBtn) {
-      const gPct = Math.min(100, Math.floor(myF.ganjaCharge || 0));
-      ganjaBtn.classList.toggle('ready', !myF.ganjaUsed && gPct >= 100);
-      ganjaBtn.classList.toggle('used', !!myF.ganjaUsed);
-      if (ganjaLbl) ganjaLbl.textContent = myF.ganjaUsed ? 'USED' : (gPct >= 100 ? 'GANJA' : gPct + '%');
+    const myRageReady = !!(myF.rage && !myF.rageUsed);
+    if (_hudLast.myRage !== myRageReady && h.rageBtn) {
+      _hudLast.myRage = myRageReady;
+      h.rageBtn.classList.toggle('ready', myRageReady);
     }
 
-    renderNetPill();
+    const g1Key = (f1.ganjaUsed ? 'U' : Math.min(100, Math.floor(f1.ganjaCharge || 0)));
+    if (_hudLast.g1 !== g1Key && h.p1Ganja) {
+      _hudLast.g1 = g1Key;
+      h.p1Ganja.textContent = f1.ganjaUsed ? 'USED' : (g1Key >= 100 ? 'GANJA ON' : 'G:' + g1Key + '%');
+      h.p1Ganja.classList.toggle('ready', !f1.ganjaUsed && g1Key >= 100);
+      h.p1Ganja.classList.toggle('used', !!f1.ganjaUsed);
+    }
+    const g2Key = (f2.ganjaUsed ? 'U' : Math.min(100, Math.floor(f2.ganjaCharge || 0)));
+    if (_hudLast.g2 !== g2Key && h.p2Ganja) {
+      _hudLast.g2 = g2Key;
+      h.p2Ganja.textContent = f2.ganjaUsed ? 'USED' : (g2Key >= 100 ? 'GANJA ON' : 'G:' + g2Key + '%');
+      h.p2Ganja.classList.toggle('ready', !f2.ganjaUsed && g2Key >= 100);
+      h.p2Ganja.classList.toggle('used', !!f2.ganjaUsed);
+    }
+    const myGKey = (myF.ganjaUsed ? 'U' : Math.min(100, Math.floor(myF.ganjaCharge || 0)));
+    if (_hudLast.myG !== myGKey && h.ganjaBtn) {
+      _hudLast.myG = myGKey;
+      h.ganjaBtn.classList.toggle('ready', !myF.ganjaUsed && myGKey >= 100);
+      h.ganjaBtn.classList.toggle('used', !!myF.ganjaUsed);
+      if (h.ganjaLbl) h.ganjaLbl.textContent = myF.ganjaUsed ? 'USED' : (myGKey >= 100 ? 'GANJA' : myGKey + '%');
+    }
 
-    document.querySelectorAll('#p1-dots .dot').forEach((d, i) => d.classList.toggle('won', i < state.p1Wins));
-    document.querySelectorAll('#p2-dots .dot').forEach((d, i) => d.classList.toggle('won', i < state.p2Wins));
-    const timerBox = document.querySelector('.timer-box');
-    if (timerBox) timerBox.classList.toggle('low', state.mode !== 'practice' && state.timer <= 15 && state.roundPhase === 'fight');
+    const netKey = state.mode === 'online' ? (net.role + '|' + net.activeTransport + '|' + (net.connected ? 1 : 0) + '|' + net.pingMs) : 'off';
+    if (_hudLast.netKey !== netKey) {
+      _hudLast.netKey = netKey;
+      renderNetPill();
+    }
 
-    const updateComboBox = (el, hits, dmg) => {
+    const winKey = state.p1Wins + ',' + state.p2Wins;
+    if (_hudLast.winKey !== winKey) {
+      _hudLast.winKey = winKey;
+      h.p1Dots.forEach((d, i) => d.classList.toggle('won', i < state.p1Wins));
+      h.p2Dots.forEach((d, i) => d.classList.toggle('won', i < state.p2Wins));
+    }
+    const lowTimer = !!(state.mode !== 'practice' && state.timer <= 15 && state.roundPhase === 'fight');
+    if (_hudLast.lowTimer !== lowTimer && h.timerBox) {
+      _hudLast.lowTimer = lowTimer;
+      h.timerBox.classList.toggle('low', lowTimer);
+    }
+
+    const updateComboBox = (keyName, el, cntEl, dmgEl, hits, dmg) => {
       if (!el) return;
+      const ck = hits + ':' + Math.round(dmg);
+      if (_hudLast[keyName] === ck) return;
+      _hudLast[keyName] = ck;
       if (hits >= 2) {
         const prev = Number((el.dataset && el.dataset.hits) || 0);
         el.classList.add('show');
-        el.querySelector('.combo-count').textContent = hits + ' HITS!';
-        el.querySelector('.combo-dmg').textContent = Math.round(dmg) + ' DMG';
+        if (cntEl) cntEl.textContent = hits + ' HITS!';
+        if (dmgEl) dmgEl.textContent = Math.round(dmg) + ' DMG';
         if (prev !== hits) {
           if (el.dataset) el.dataset.hits = String(hits);
           el.classList.remove('pop');
@@ -4353,13 +4415,13 @@
         el.classList.remove('show', 'pop');
       }
     };
-    updateComboBox(document.getElementById('combo-p1'), f2.comboHits, f2.comboDmg);
-    updateComboBox(document.getElementById('combo-p2'), f1.comboHits, f1.comboDmg);
+    updateComboBox('c1', h.c1, h.c1Cnt, h.c1Dmg, f2.comboHits, f2.comboDmg);
+    updateComboBox('c2', h.c2, h.c2Cnt, h.c2Dmg, f1.comboHits, f1.comboDmg);
   }
 
   function netEmit(msg) {
     if (state.mode === 'online' && net.role === 'host' && net.connected && typeof netSend === 'function') {
-      netSend(msg);
+      netSend({ mid: net.matchId, ...msg });
     }
   }
 
@@ -4368,6 +4430,8 @@
     f2 = createFighterState(state.p2Char, 1.8, 0, 2);
     net.targetF1 = null; net.targetF2 = null;
     net.remoteKeys = {}; net.remoteJust = {};
+    for (const k in _hudLast) delete _hudLast[k];
+    if (typeof clearLocalInputs === 'function') clearLocalInputs();
     sparks.length = 0;
     shockwaves.length = 0;
     state.hitStop = 0;
@@ -4497,8 +4561,9 @@
         if (typeof openOnlineModal === 'function') openOnlineModal();
         return;
       }
+      net.matchId++;
       resetNetMatchCounters();
-      netSend({ type: 'start', p1Id: state.p1Char.id, p2Id: state.p2Char.id, stageId: state.stageId });
+      netSend({ type: 'start', mid: net.matchId, p1Id: state.p1Char.id, p2Id: state.p2Char.id, stageId: state.stageId });
     } else if (state.mode === 'online') {
       resetNetMatchCounters();
     }
@@ -4590,7 +4655,7 @@
     f.sidestepTimer = 15; f.sidestepDir = dir;
     spawnSparks(f.x, 0.08, f.z, '#e2e8f0', 6, 0.10);
     SFX.sidestep(panOf(f.x));
-    netEmit({ type: 'ev', k: 'fx', x: f.x, y: 0.08, z: f.z, col: '#e2e8f0', cnt: 6, spd: 0.10, sfx: 'sidestep', p: panOf(f.x) });
+    netEmit({ type: 'ev', k: 'fx', o: { x: f.x, y: 0.08, z: f.z, col: '#e2e8f0', cnt: 6, spd: 0.10, sfx: 'sidestep', p: panOf(f.x) } });
   }
 
   function applyFighterInput(f, other, ks, jp, map) {
@@ -5070,6 +5135,7 @@
             document.getElementById('timer-val').textContent = state.timer;
           }
         }
+        const p1x0 = f1.x, p1z0 = f1.z, p2x0 = f2.x, p2z0 = f2.z;
         readHumanInput(f1, f2, true);
         if (state.mode === '2p') readHumanInput(f2, f1, false);
         else if (state.mode === 'online') {
@@ -5082,11 +5148,22 @@
         stepFighter(f1, f2, dtScale);
         stepFighter(f2, f1, dtScale);
         separateFighters();
+        const invDt = 1 / Math.max(0.25, dtScale);
+        f1._netVx = (f1.x - p1x0) * invDt;
+        f1._netVz = (f1.z - p1z0) * invDt;
+        f2._netVx = (f2.x - p2x0) * invDt;
+        f2._netVz = (f2.z - p2z0) * invDt;
         checkRoundEnd();
         updateHUD();
       } else if (state.roundPhase === 'ko') {
+        const p1x0 = f1.x, p1z0 = f1.z, p2x0 = f2.x, p2z0 = f2.z;
         stepFighter(f1, f2, dtScale);
         stepFighter(f2, f1, dtScale);
+        const invDt = 1 / Math.max(0.25, dtScale);
+        f1._netVx = (f1.x - p1x0) * invDt;
+        f1._netVz = (f1.z - p1z0) * invDt;
+        f2._netVx = (f2.x - p2x0) * invDt;
+        f2._netVz = (f2.z - p2z0) * invDt;
         state.phaseTimer -= rawDt * 60;
         if (state.phaseTimer <= 0) {
           if (state.p1Wins >= 2 || state.p2Wins >= 2) {
@@ -5304,9 +5381,11 @@
   }
 
   function packFighter(f) {
+    const vx = f._netVx !== undefined ? f._netVx : f.vx;
+    const vz = f._netVz !== undefined ? f._netVz : f.vz;
     return [
       Number(f.x.toFixed(2)), Number(f.y.toFixed(2)), Number(f.z.toFixed(2)),
-      Number(f.vx.toFixed(3)), Number(f.vz.toFixed(3)), Number(f.facingYaw.toFixed(2)),
+      Number(vx.toFixed(3)), Number(vz.toFixed(3)), Number(f.facingYaw.toFixed(2)),
       Number(f.hp.toFixed(1)), f.rage ? 1 : 0, f.rageUsed ? 1 : 0,
       Number(f.ganjaCharge.toFixed(1)), f.ganjaUsed ? 1 : 0,
       f.move ? (f.move._key || '') : '', Number(f.moveTimer.toFixed(1)),
@@ -5319,50 +5398,113 @@
 
   function applyFighterPack(f, a, targetSlot) {
     if (!f || !a) return;
+    const now = performance.now();
     const prevMoveKey = f.move ? f.move._key : '';
     const nextMoveKey = a[11];
-    const jumpReset = !net[targetSlot] || Math.hypot(a[0] - f.x, a[2] - f.z) > 1.8;
-    if (jumpReset) {
+    const distErr = Math.hypot(a[0] - f.x, a[2] - f.z);
+    if (!net[targetSlot] || distErr > 1.8) {
       f.x = a[0]; f.y = a[1]; f.z = a[2]; f.facingYaw = a[5]; f.curYaw = a[5];
     }
     net[targetSlot] = {
-      x: a[0], y: a[1], z: a[2], vx: a[3], vz: a[4], yaw: a[5], ts: performance.now()
+      x: a[0], y: a[1], z: a[2], vx: a[3], vz: a[4], yaw: a[5], ts: now
     };
     f.vx = a[3]; f.vz = a[4];
     f.hp = a[6]; f.rage = !!a[7]; f.rageUsed = !!a[8];
     f.ganjaCharge = a[9]; f.ganjaUsed = !!a[10];
-    if (nextMoveKey !== prevMoveKey) {
-      f.move = nextMoveKey ? (MOVES[nextMoveKey] || null) : null;
-      f.moveTimer = a[12];
-      if (f.move && !f.move.isGanja && !f.move.isRageArt) {
-        SFX.whoosh(f.move.dmg >= 12 || f.move.pose === 'highkick', panOf(f.x));
+
+    const hasStunOrKo = !!(a[13] > 0 || a[14] > 0 || a[15] > 0 || a[21]);
+    const keepPredMove = !!(f._predMoveUntil && now < f._predMoveUntil && !nextMoveKey && !hasStunOrKo);
+    if (!keepPredMove) {
+      if (nextMoveKey) f._predMoveUntil = 0;
+      if (nextMoveKey !== prevMoveKey) {
+        f.move = nextMoveKey ? (MOVES[nextMoveKey] || null) : null;
+        f.moveTimer = a[12];
+        if (f.move && !f.move.isGanja && !f.move.isRageArt && !keepPredMove) {
+          SFX.whoosh(f.move.dmg >= 12 || f.move.pose === 'highkick', panOf(f.x));
+        }
+      } else if (f.move) {
+        f.moveTimer += (a[12] - f.moveTimer) * 0.45;
       }
-    } else if (f.move) {
-      f.moveTimer += (a[12] - f.moveTimer) * 0.45;
     }
+
+    const skipLocalStance = !!(f === f2 && net.role === 'guest' && state.roundPhase === 'fight' && !hasStunOrKo && !f.move && f._predMoveUntil && now < f._predMoveUntil);
     f.hitstun = a[13]; f.blockstun = a[14]; f.wallSplat = a[15];
-    f.sidestepTimer = a[16]; f.sidestepDir = a[17]; f.walking = a[18];
-    f.crouching = !!a[19]; f.guarding = !!a[20]; f.ko = !!a[21]; f.victory = !!a[22];
+    f.sidestepTimer = a[16]; f.sidestepDir = a[17];
+    if (!skipLocalStance) {
+      f.walking = a[18];
+      f.crouching = !!a[19];
+      f.guarding = !!a[20];
+    }
+    f.ko = !!a[21]; f.victory = !!a[22];
     f.comboHits = a[23]; f.comboDmg = a[24];
   }
 
   function stepOnlineGuestInterpolation(dtScale) {
     const now = performance.now();
     const isP2P = net.activeTransport === 'p2p';
-    const baseBlend = isP2P ? 0.54 : 0.44;
-    for (const [f, t] of [[f1, net.targetF1], [f2, net.targetF2]]) {
-      if (!f || !t) continue;
+    const baseBlend = isP2P ? 0.56 : 0.44;
+    const held = (state.roundPhase === 'fight' && net.connected && f2 && !f2.ko) ? readGuestHeld() : null;
+    const isLocalWalk = !!(held && held.h !== 0 && !held.c && !f2.move && f2.hitstun === 0 && f2.blockstun === 0 && f2.wallSplat === 0 && f2.sidestepTimer === 0);
+
+    if (held && f2 && f1) {
+      const { fx, fz } = getAxes(f2, f1);
+      const { sx, sz } = getScreenRight();
+      const mx = held.h * sx, mz = held.h * sz;
+      const holdingBack = (mx * fx + mz * fz) < -0.35;
+      f2.crouching = !!held.c;
+      f2.guarding = !!held.g || (holdingBack && !f2.move && f2.y <= 0.05);
+      f2.walking = isLocalWalk ? held.h : 0;
+      if (isLocalWalk) {
+        const spd = 0.072 * f2.def.speedMul * (holdingBack ? 0.78 : 1.0) * dtScale;
+        f2.x += mx * spd;
+        f2.z += mz * spd;
+      }
+      if (f2.y > 0 || f2.vy !== 0) {
+        f2.y += f2.vy * dtScale;
+        f2.vy -= 0.017 * dtScale;
+        if (f2.y <= 0) { f2.y = 0; f2.vy = 0; }
+      }
+    }
+
+    for (const [f, other, t] of [[f1, f2, net.targetF1], [f2, f1, net.targetF2]]) {
+      if (!f || !other) continue;
+      const dx = other.x - f.x, dz = other.z - f.z;
+      if (dx * dx + dz * dz > 0.0001) f.facingYaw = Math.atan2(dx, dz);
+
+      if (f.hitstun > 0) f.hitstun = Math.max(0, f.hitstun - dtScale);
+      if (f.blockstun > 0) f.blockstun = Math.max(0, f.blockstun - dtScale);
+      if (f.wallSplat > 0) f.wallSplat = Math.max(0, f.wallSplat - dtScale);
+      if (f.sidestepTimer > 0) f.sidestepTimer = Math.max(0, f.sidestepTimer - dtScale);
+
+      if (f.move) {
+        const m = f.move;
+        f.moveTimer += dtScale * (m.isGanja ? 1.0 : f.def.speedMul);
+        if (f.moveTimer >= m.startup + m.active + m.recovery) {
+          f.move = null; f.queuedMove = null;
+        }
+      }
+
+      if (!t) continue;
       const elapsedFrames = Math.min(4, Math.max(0, (now - (t.ts || now)) / 16.67));
       const moving = Math.abs(t.vx || 0) > 0.002 || Math.abs(t.vz || 0) > 0.002;
-      const lead = moving ? Math.min(2.2, elapsedFrames * (isP2P ? 0.45 : 0.65)) : 0;
+      const lead = moving ? Math.min(2.2, elapsedFrames * (isP2P ? 0.45 : 0.68)) : 0;
       const tx = t.x + (t.vx || 0) * lead;
       const tz = t.z + (t.vz || 0) * lead;
-      f.x += (tx - f.x) * baseBlend;
-      f.y += (t.y - f.y) * 0.56;
-      f.z += (tz - f.z) * baseBlend;
-      f.facingYaw = t.yaw;
-      if (f.move) f.moveTimer += dtScale * (f.move.isGanja ? 1.0 : f.def.speedMul);
+      const err = Math.hypot(tx - f.x, tz - f.z);
+      const posBlend = (f === f2 && isLocalWalk && err < 0.85) ? 0.12 : baseBlend;
+      f.x += (tx - f.x) * posBlend;
+      f.z += (tz - f.z) * posBlend;
+      const holdLocalJump = !!(f === f2 && f._predJumpUntil && now < f._predJumpUntil && t.y <= 0.02);
+      if (!holdLocalJump) {
+        if (t.y > 0.02) f._predJumpUntil = 0;
+        if (f === f2 && (f.y > 0 || t.y > 0)) f.y += (t.y - f.y) * 0.42;
+        else f.y += (t.y - f.y) * 0.56;
+      }
+
+      const rr = Math.hypot(f.x, f.z);
+      if (rr > ARENA_RADIUS) { f.x = (f.x / rr) * ARENA_RADIUS; f.z = (f.z / rr) * ARENA_RADIUS; }
     }
+    separateFighters();
   }
 
   function readGuestHeld() {
@@ -5375,7 +5517,8 @@
   }
 
   function onGuestInputPress(k) {
-    if (state.mode !== 'online' || net.role !== 'guest' || !net.connected || !state.playing || state.roundPhase !== 'fight') return;
+    if (state.mode !== 'online' || net.role !== 'guest' || !net.connected || !state.playing) return;
+    if (state.roundPhase !== 'fight' && !state.fightAnnounced) return;
     let act = '';
     for (const map of [P1_MAP, P2_MAP]) {
       for (const name of ['up', 'down', 'jump', 'lp', 'rp', 'lk', 'rk', 'thr', 'ganja', 'rage']) {
@@ -5384,10 +5527,44 @@
       if (act) break;
     }
     if (!act) return;
-    const { h, c, g } = readGuestHeld();
-    net.lastHeldSig = h + ',' + c + ',' + g;
+    const held = readGuestHeld();
+    net.lastHeldSig = held.h + ',' + held.c + ',' + held.g;
     net.lastInpSentAt = performance.now();
-    netSend({ type: 'act', seq: ++net.inpSeq, a: act, h, c, g });
+    netSend({ type: 'act', seq: ++net.inpSeq, a: act, h: held.h, c: held.c, g: held.g });
+
+    // Local 0ms visual preview on P2 so punches/kicks/jumps respond instantly
+    if (f2 && f1 && !f2.ko && f2.hitstun === 0 && f2.blockstun === 0 && f2.wallSplat === 0 && state.roundPhase === 'fight') {
+      if (act === 'jump' && !f2.move && f2.y <= 0.05) {
+        f2.vy = 0.29;
+        f2._predJumpUntil = performance.now() + 180;
+        SFX.jump(panOf(f2.x));
+      } else if (act === 'up' || act === 'down') {
+        if (!f2.move && f2.sidestepTimer === 0 && f2.y <= 0.1) {
+          f2.sidestepTimer = 15;
+          f2.sidestepDir = act === 'up' ? -1 : 1;
+        }
+      } else if (f2.y <= 0.15) {
+        const { fx, fz } = getAxes(f2, f1);
+        const { sx, sz } = getScreenRight();
+        const dot = (held.h * sx) * fx + (held.h * sz) * fz;
+        let moveKey = act === 'thr' ? 'throw' : act === 'rage' ? 'rageart' : act;
+        if (act === 'rp' && !f2.move) moveKey = dot > 0.35 ? 'launcher' : (dot < -0.35 ? 'powercrush' : 'rp');
+        else if (act === 'rk' && !f2.move && dot > 0.35) moveKey = 'sweep';
+        if (moveKey === 'ganja') {
+          if (!f2.ganjaUsed && f2.ganjaCharge >= 100 && !f2.move) {
+            f2.move = MOVES.ganja; f2.moveTimer = 0; f2._predMoveUntil = performance.now() + 220;
+          }
+        } else if (moveKey === 'rageart') {
+          if (f2.rage && !f2.rageUsed && !f2.move) {
+            f2.move = MOVES.rageart; f2.moveTimer = 0; f2._predMoveUntil = performance.now() + 220;
+          }
+        } else if (!f2.move && MOVES[moveKey]) {
+          f2.move = MOVES[moveKey]; f2.moveTimer = 0;
+          f2._predMoveUntil = performance.now() + 200;
+          SFX.whoosh(f2.move.dmg >= 12 || f2.move.pose === 'highkick', panOf(f2.x));
+        }
+      }
+    }
   }
 
   function syncGuestInputs(now) {
@@ -5405,17 +5582,17 @@
 
   function sendHostSnapshot(now) {
     if (!net.connected || !f1 || !f2) return;
-    const minInterval = net.activeTransport === 'p2p' ? 34 : 72;
+    const minInterval = net.activeTransport === 'p2p' ? 24 : 52;
     if (now - net.lastSnapAt < minInterval) return;
     const p1 = packFighter(f1);
     const p2 = packFighter(f2);
     const sig = state.round + '|' + state.roundPhase + '|' + state.timer + '|' + state.p1Wins + '|' + state.p2Wins + '|' + p1.join(',') + '|' + p2.join(',');
-    const maxIdleMs = net.activeTransport === 'p2p' ? 220 : 320;
+    const maxIdleMs = net.activeTransport === 'p2p' ? 220 : 300;
     if (sig === net.lastSnapSig && now - net.lastSnapAt < maxIdleMs) return;
     net.lastSnapAt = now;
     net.lastSnapSig = sig;
     netSend({
-      type: 'snap', seq: ++net.snapSeq,
+      type: 'snap', mid: net.matchId, seq: ++net.snapSeq,
       r: state.round, p1w: state.p1Wins, p2w: state.p2Wins,
       ph: state.roundPhase, tm: state.timer, pt: Math.round(state.phaseTimer),
       ts: Number(state.timeScale.toFixed(2)), hs: state.hitStop,
@@ -5663,6 +5840,7 @@
       setOnlineStatus('Connected via ' + net.activeTransport.toUpperCase() + '! Waiting for Host.');
       renderNetPill(); renderMenu(); syncOnlineModalUI();
     } else if (msg.type === 'start') {
+      if (typeof msg.mid === 'number') net.matchId = msg.mid;
       const p1 = FIGHTERS.find(x => x.id === msg.p1Id);
       const p2 = FIGHTERS.find(x => x.id === msg.p2Id);
       if (p1) state.p1Char = p1;
@@ -5670,6 +5848,13 @@
       if (msg.stageId) state.stageId = msg.stageId;
       startMatch(true);
     } else if (msg.type === 'snap') {
+      if (typeof msg.mid === 'number') {
+        if (msg.mid < net.matchId) return;
+        if (msg.mid > net.matchId) {
+          net.matchId = msg.mid;
+          if (!state.playing || state.roundPhase === 'over') startMatch(true);
+        }
+      }
       if (!state.playing || !f1 || !f2) return;
       if (typeof msg.seq === 'number') {
         if (msg.seq <= net.lastRecvSnapSeq) return;
@@ -5677,11 +5862,15 @@
       }
       if (msg.r && msg.r !== state.round) startRound(msg.r);
       state.p1Wins = msg.p1w; state.p2Wins = msg.p2w;
-      state.roundPhase = msg.ph; state.phaseTimer = msg.pt;
-      state.timeScale = msg.ts; state.hitStop = msg.hs;
-      state.xrayTimer = msg.xr;
+      if (state.roundPhase !== 'over') state.roundPhase = msg.ph;
+      state.phaseTimer = msg.pt;
+      state.timeScale = msg.ts;
+      if (msg.hs > state.hitStop) state.hitStop = Math.min(6, msg.hs);
+      if (msg.xr > 0 && state.xrayTimer === 0) state.xrayTimer = msg.xr;
+      else if (msg.xr <= 0) state.xrayTimer = 0;
       state.xrayTarget = msg.xt === 1 ? f1 : (msg.xt === 2 ? f2 : null);
-      state.rageCutscene = msg.rc;
+      if (msg.rc > 0 && state.rageCutscene === 0) state.rageCutscene = msg.rc;
+      else if (msg.rc <= 0) state.rageCutscene = 0;
       state.rageAttacker = msg.ra === 1 ? f1 : (msg.ra === 2 ? f2 : null);
       state.fightAnnounced = !!msg.fa;
       if (state.timer !== msg.tm) {
@@ -5691,6 +5880,7 @@
       applyFighterPack(f1, msg.f1, 'targetF1');
       applyFighterPack(f2, msg.f2, 'targetF2');
     } else if (msg.type === 'ev') {
+      if (typeof msg.mid === 'number' && msg.mid < net.matchId) return;
       if (msg.k === 'round' && msg.r !== state.round) startRound(msg.r);
       else if (msg.k === 'fight') triggerFightCue(msg.r || state.round);
       else if (msg.k === 'sfx' && msg.n && SFX[msg.n]) SFX[msg.n](msg.p);
@@ -5723,7 +5913,14 @@
     clearInterval(net.pingTimer);
     setTimeout(() => { if (net.connected) netSend({ type: 'ping', t: Date.now() }); }, 120);
     net.pingTimer = setInterval(() => {
-      if (net.connected) netSend({ type: 'ping', t: Date.now() });
+      if (!net.connected) return;
+      if (net.activeTransport === 'p2p' && net.prefTransport === 'auto' && net.lastMsgAt && (Date.now() - net.lastMsgAt > 5500)) {
+        net.activeTransport = 'wss';
+        setOnlineStatus('P2P hung — auto-switching to WSS Relay...');
+        renderNetPill();
+        if (!net.mqttClient) connectMQTT(net.role, net.roomCode);
+      }
+      netSend({ type: 'ping', t: Date.now() });
     }, 2000);
   }
 
@@ -5852,7 +6049,7 @@
       const peer = new window.Peer({ config: NET_ICE_CONFIG });
       net.peer = peer;
       peer.on('open', () => {
-        const conn = peer.connect('ksvm-t7-' + code, { reliable: true, metadata: { ch: 'ctrl' } });
+        const conn = peer.connect('ksvm-t7-' + code, { reliable: true, serialization: 'json', metadata: { ch: 'ctrl' } });
         const fastConn = peer.connect('ksvm-t7-' + code, { reliable: false, serialization: 'json', metadata: { ch: 'fast' } });
         if (fastConn) {
           if (fastConn.open) attachPeerConn(fastConn, 'guest');
@@ -5875,7 +6072,7 @@
             setOnlineStatus('Switching to 4G-safe WSS Relay...');
             connectMQTT('guest', code);
           }
-        }, 7000);
+        }, 5000);
       }
     } catch (err) {
       setOnlineStatus('Could not connect: ' + (err.message || err), true);
