@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:title" content="KSVM · TEKKEN 7: School Arena 3D">
-<meta property="og:description" content="3D Fighting Game — Langda Principal, Ranjan Gop, Bhaku NCC, Akhilesh & Puja Mam">
+<meta property="og:description" content="3D Fighting Game — Langda Principal, Ranjan Gop, Bhaku NCC, Akhilesh, Puja Mam, Manoj & Vipin">
 <meta property="og:image" content="school-logo.png">
 <link id="favicon-link" rel="icon" type="image/png" href="school-logo.png">
 <link rel="apple-touch-icon" href="school-logo.png">
@@ -334,7 +334,7 @@
   }
   #menu-overlay.hidden { display: none; }
   .select-panel {
-    width: 100%; max-width: 890px;
+    width: 100%; max-width: 960px;
     background: linear-gradient(165deg, rgba(14, 19, 34, 0.95), rgba(8, 11, 22, 0.96));
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
     border: 1.5px solid rgba(255, 213, 74, 0.45);
@@ -369,8 +369,11 @@
     content: ""; flex: 1; height: 1px;
     background: linear-gradient(90deg, rgba(255,213,74,0.45), transparent);
   }
-  .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .grid-5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
   .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  @media (min-width: 820px) {
+    .grid-5 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  }
   @media (max-width: 520px) {
     .grid-5 { grid-template-columns: repeat(2, 1fr); }
     .grid-3 { grid-template-columns: repeat(3, 1fr); }
@@ -908,7 +911,7 @@
         </div>
         <button class="mini-btn" id="btn-charvoice-toggle" type="button" style="width:100%;padding:7px;font-size:12px;">CHARACTER HINGLISH VOICE: ON (TTS + TEXT)</button>
         <div>
-          <label style="display:block;color:var(--gold);font-weight:700;margin-bottom:4px;">Male Voice (Principal, Ranjan, Bhaku, Akhilesh)</label>
+          <label style="display:block;color:var(--gold);font-weight:700;margin-bottom:4px;">Male Voice (Principal, Ranjan, Bhaku, Akhilesh, Manoj, Vipin)</label>
           <div style="display:flex;gap:6px;">
             <select id="sel-male-voice" style="flex:1;padding:6px;border-radius:6px;background:#1e293b;color:#fff;border:1px solid rgba(255,255,255,0.25);"></select>
             <button class="mini-btn" id="btn-test-male" type="button">TEST</button>
@@ -1209,6 +1212,58 @@
       skin: '#f1c59c', cloth: '#c2185b', accent: '#ffd54a', hair: '#111116',
       blouse: '#880e4f', pants: '#ad1457', styleType: 'saree', female: true,
       speedMul: 1.08, dmgMul: 1.05
+    },
+    {
+      id: 'manoj', name: 'Manoj', announcerName: 'Manoj Sir', announcerHi: 'मनोज सर',
+      style: 'Biology Teacher',
+      quote: 'Aaj teri anatomy aur cell division dono samjhaunga!',
+      speechText: 'आज तेरी anatomy और cell division दोनों समझाऊँगा!',
+      phoneticText: 'Aaj tayree anatomy or cell division donon samjhaaoongaa!',
+      lines: {
+        intro: [
+          { q: 'Aaj teri anatomy aur cell division dono samjhaunga!', hi: 'आज तेरी anatomy और cell division दोनों समझाऊँगा!', ph: 'Aaj tayree anatomy or cell division donon samjhaaoongaa!' },
+          { q: 'Biology lab mein shaitani bilkul band!', hi: 'Biology lab में शैतानी बिल्कुल बंद!', ph: 'Biology lab mein shaitaanee bilkool band!' }
+        ],
+        hit: [
+          { q: 'Seedha nervous system pe jhatka lagega!', hi: 'सीधा nervous system पे झटका लगेगा!', ph: 'Seedhaa nervous system pay jhatkaa lagaygaa!' },
+          { q: 'DNA test fail ho gaya tera beta!', hi: 'DNA test fail हो गया तेरा बेटा!', ph: 'DNA test fail ho gayaa tayraa baytaa!' }
+        ],
+        rage: [
+          { q: 'Ab Biology practical ka asli power dekh!', hi: 'अब Biology practical का असली power देख!', ph: 'Ab Biology practical kaa aslee power daykh!' }
+        ],
+        win: [
+          { q: 'Practicals complete, zero marks miley tujhe!', hi: 'Practicals complete, zero marks मिले तुझे!', ph: 'Practicals complete, zero marks milay toojhay!' }
+        ]
+      },
+      voicePitch: 0.96, voiceRate: 0.98,
+      skin: '#d9a477', cloth: '#86efac', accent: '#15803d', hair: '#18181b',
+      pants: '#1e293b', styleType: 'biology', speedMul: 1.03, dmgMul: 1.04
+    },
+    {
+      id: 'vipin', name: 'Vipin', announcerName: 'Vipin Sir', announcerHi: 'विपिन सर',
+      style: 'IT Teacher',
+      quote: 'System hang kar dunga tera ek second mein!',
+      speechText: 'System hang कर दूँगा तेरा एक second में!',
+      phoneticText: 'System hang kar doongaa tayraa ek second mein!',
+      lines: {
+        intro: [
+          { q: 'System hang kar dunga tera ek second mein!', hi: 'System hang कर दूँगा तेरा एक second में!', ph: 'System hang kar doongaa tayraa ek second mein!' },
+          { q: 'IT lab ka firewall todna namumkin hai!', hi: 'IT lab का firewall तोड़ना नामुमकिन है!', ph: 'IT lab kaa firewall todnaa naamooomkin hai!' }
+        ],
+        hit: [
+          { q: 'Ctrl Alt Delete! Reset ho ja tu!', hi: 'Ctrl Alt Delete! Reset हो जा तू!', ph: 'Control Alt Delete! Reset ho jaa too!' },
+          { q: '404 Error! Tera defence nahi mila!', hi: '404 Error! तेरा defence नहीं मिला!', ph: 'Four zero four Error! Tayraa defence naheen milaa!' }
+        ],
+        rage: [
+          { q: 'Cyber Overclock Mode! High-speed packet storm!', hi: 'Cyber Overclock Mode! High-speed packet storm!', ph: 'Cyber Overclock Mode! High speed packet storm!' }
+        ],
+        win: [
+          { q: 'Code compile aur match dono zero bugs mein jeeta!', hi: 'Code compile और match दोनों zero bugs में जीता!', ph: 'Code compile or match donon zero bugs mein jeetaa!' }
+        ]
+      },
+      voicePitch: 1.06, voiceRate: 1.05,
+      skin: '#dfb086', cloth: '#14161f', accent: '#2563eb', hair: '#0f172a',
+      pants: '#0f1118', styleType: 'it', speedMul: 1.13, dmgMul: 0.99
     }
   ];
 
@@ -2994,6 +3049,8 @@
 
   function getIrisColors(def) {
     if (def.styleType === 'akhilesh') return ['#93c5fd', '#2563eb', '#1e3a8a'];
+    if (def.styleType === 'biology') return ['#34d399', '#059669', '#064e3b'];
+    if (def.styleType === 'it') return ['#60a5fa', '#2563eb', '#1e1b4b'];
     if (def.styleType === 'brawler') return ['#b45309', '#78350f', '#27130a'];
     if (def.styleType === 'saree') return ['#d97706', '#6d2c12', '#1c0d07'];
     if (def.styleType === 'principal') return ['#94a3b8', '#475569', '#0f172a'];
@@ -3384,6 +3441,33 @@
             g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 28, h); g.stroke();
           }
         }
+      } else if (def.styleType === 'biology') {
+        // Manoj (Biology Teacher): Crisp light-green poplin cotton weave + button placket & emerald stitching
+        if (part === 'torso') {
+          g.fillStyle = 'rgba(255,255,255,0.16)';
+          g.fillRect(w * 0.48, 0, w * 0.04, h);
+          g.fillStyle = 'rgba(5,150,105,0.55)';
+          for (let y = 18; y < h; y += 26) {
+            g.beginPath(); g.arc(w * 0.50, y, 2.2, 0, Math.PI * 2); g.fill();
+          }
+        } else {
+          g.strokeStyle = 'rgba(148,163,184,0.14)';
+          g.lineWidth = 1.5;
+          for (let x = 8; x < w; x += 14) {
+            g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+          }
+        }
+      } else if (def.styleType === 'it') {
+        // Vipin (IT Teacher): Matte-black tailored formal suit weave with micro cyan circuit pinstripe
+        g.strokeStyle = part === 'torso' ? 'rgba(56,189,248,0.15)' : 'rgba(96,165,250,0.12)';
+        g.lineWidth = 1.5;
+        for (let x = 10; x < w; x += 18) {
+          g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+        }
+        if (part === 'torso') {
+          g.fillStyle = 'rgba(56,189,248,0.18)';
+          for (let y = 24; y < h; y += 36) g.fillRect(w * 0.25, y, 4, 2);
+        }
       } else {
         // Akhilesh (Physics Teacher): Crisp white cotton lab-coat weave + blue/cyan pocket seam lines
         g.strokeStyle = part === 'pants' ? 'rgba(56,189,248,0.16)' : 'rgba(29,78,216,0.14)';
@@ -3484,6 +3568,16 @@
         g.fillStyle = def.accent; g.fillRect(62, 96, 4, 32);
       } else if (def.styleType === 'ncc') {
         g.strokeStyle = '#dc2626'; g.lineWidth = 4; g.beginPath(); g.moveTo(32, 128); g.lineTo(48, 94); g.stroke();
+      } else if (def.styleType === 'biology') {
+        // Manoj: Light green formal shirt collar + emerald green tie + pocket bio badge
+        g.fillStyle = '#dcfce7'; g.beginPath(); g.moveTo(46, 94); g.lineTo(64, 108); g.lineTo(82, 94); g.closePath(); g.fill();
+        g.fillStyle = '#059669'; g.beginPath(); g.moveTo(59, 96); g.lineTo(69, 96); g.lineTo(66, h); g.lineTo(62, h); g.closePath(); g.fill();
+        g.fillStyle = '#10b981'; g.fillRect(34, 106, 12, 8);
+      } else if (def.styleType === 'it') {
+        // Vipin: Black formal suit lapels + white shirt V + blue tie + cyan IT lapel pin
+        g.fillStyle = '#f8fafc'; g.beginPath(); g.moveTo(47, 94); g.lineTo(64, h); g.lineTo(81, 94); g.closePath(); g.fill();
+        g.fillStyle = '#2563eb'; g.beginPath(); g.moveTo(59, 96); g.lineTo(69, 96); g.lineTo(66, h); g.lineTo(62, h); g.closePath(); g.fill();
+        g.fillStyle = '#38bdf8'; g.fillRect(35, 104, 10, 4);
       } else {
         g.fillStyle = '#1d4ed8'; g.beginPath(); g.moveTo(46, 94); g.lineTo(64, 126); g.lineTo(82, 94); g.closePath(); g.fill();
         g.fillStyle = '#38bdf8'; g.beginPath(); g.moveTo(61, 96); g.lineTo(67, 96); g.lineTo(65, 126); g.lineTo(63, 126); g.closePath(); g.fill();
@@ -3553,6 +3647,27 @@
         g.strokeStyle = '#38bdf8'; g.lineWidth = 2;
         g.strokeRect(41, 47, 18, 12); g.strokeRect(69, 47, 18, 12);
         g.beginPath(); g.moveTo(59, 53); g.lineTo(69, 53); g.stroke();
+      } else if (def.styleType === 'biology') {
+        // Manoj: Neat parted academic anime hair + wire-rimmed glasses
+        g.beginPath();
+        g.moveTo(32, 54); g.lineTo(34, 22); g.lineTo(48, 18); g.lineTo(64, 26);
+        g.lineTo(80, 18); g.lineTo(94, 24); g.lineTo(96, 54);
+        g.quadraticCurveTo(80, 35, 64, 42); g.quadraticCurveTo(48, 35, 32, 54);
+        g.fill();
+        g.strokeStyle = '#cbd5e1'; g.lineWidth = 1.8;
+        g.strokeRect(41, 47, 18, 12); g.strokeRect(69, 47, 18, 12);
+        g.beginPath(); g.moveTo(59, 53); g.lineTo(69, 53); g.stroke();
+        g.fillStyle = 'rgba(167,243,208,0.35)';
+        g.fillRect(43, 49, 5, 3); g.fillRect(71, 49, 5, 3);
+      } else if (def.styleType === 'it') {
+        // Vipin: Sleek modern swept tech hair + glowing cyan smart earpiece on right temple
+        g.beginPath();
+        g.moveTo(31, 54); g.lineTo(34, 20); g.lineTo(50, 14); g.lineTo(66, 22);
+        g.lineTo(82, 13); g.lineTo(96, 22); g.lineTo(97, 54);
+        g.quadraticCurveTo(82, 34, 65, 39); g.quadraticCurveTo(48, 34, 31, 54);
+        g.fill();
+        g.fillStyle = '#0f172a'; g.fillRect(88, 52, 7, 12);
+        g.fillStyle = '#38bdf8'; g.fillRect(82, 56, 9, 3);
       } else {
         g.beginPath();
         g.moveTo(32, 54); g.lineTo(36, 20); g.lineTo(50, 26); g.lineTo(64, 16); g.lineTo(78, 26); g.lineTo(94, 20); g.lineTo(96, 54);
@@ -4033,6 +4148,25 @@
         hipLx: -0.44, kneeLx: 0.62, hipRx: 0.42, kneeRx: 0.42
       };
     }
+    if (st === 'biology') {
+      // Manoj (Biology Teacher): Balanced precision karate/kickboxer guard
+      return {
+        hipsY: 0.98 + bob * 0.7, hipsRx: 0.03, torsoRx: 0.06, torsoRy: 0.34 + sway * 0.35,
+        shLx: -1.04 + sway * 0.45, shLz: 0.16, elLx: -1.32,
+        shRx: -0.76 - sway * 0.35, shRz: -0.18, elRx: -1.52,
+        hipLx: -0.36, kneeLx: 0.50, hipRx: 0.36, kneeRx: 0.40
+      };
+    }
+    if (st === 'it') {
+      // Vipin (IT Teacher): Fast-footwork agile tech striker bounce
+      const pulse = Math.abs(Math.sin(time * 9.8 + ph)) * 0.044;
+      return {
+        hipsY: 0.95 + pulse, hipsRx: 0.06, torsoRx: 0.10, torsoRy: 0.48 + sway * 0.50,
+        shLx: -1.08 + sway * 0.60, shLz: 0.18, elLx: -1.36,
+        shRx: -0.88 - sway * 0.60, shRz: -0.20, elRx: -1.56,
+        hipLx: -0.46, kneeLx: 0.64, hipRx: 0.44, kneeRx: 0.44
+      };
+    }
     if (st === 'principal') {
       return {
         hipsY: 0.99 + bob * 0.65, hipsRx: 0.02, torsoRx: 0.05, torsoRy: 0.30 + sway * 0.3,
@@ -4172,6 +4306,12 @@
       }
       if (f.def.styleType === 'saree') {
         return { ...base, hipsY: 1.02 + Math.abs(sway) * 0.08, torsoRy: sway * 0.6, shRx: -1.45, shRz: -0.28, elRx: -1.85, shLx: -1.35, shLz: 0.35, elLx: -1.55, hipLx: -0.14, kneeLx: 0.18, hipRx: 0.14, kneeRx: 0.14 };
+      }
+      if (f.def.styleType === 'biology') {
+        return { ...base, hipsY: 1.03 + Math.abs(sway) * 0.08, torsoRy: sway * 0.45, shRx: -1.78, shRz: -0.14, elRx: -1.92, shLx: -0.34, shLz: 0.22, elLx: -0.58, hipLx: -0.14, kneeLx: 0.14, hipRx: 0.14, kneeRx: 0.14 };
+      }
+      if (f.def.styleType === 'it') {
+        return { ...base, hipsY: 1.04 + Math.abs(sway) * 0.14, torsoRy: sway * 0.7, torsoRx: -0.06, shRx: -2.42 + sway * 0.4, shRz: -0.30, elRx: -1.35, shLx: -0.95, shLz: 0.24, elLx: -1.55, hipLx: -0.18, kneeLx: 0.20, hipRx: 0.18, kneeRx: 0.18 };
       }
       return { ...base, hipsY: 1.03 + Math.abs(sway) * 0.15, torsoRy: sway, shRx: -2.75 + sway * 0.5, shRz: -0.25, elRx: -0.15, shLx: -0.45, shLz: 0.35, elLx: -0.85, hipLx: -0.16, kneeLx: 0.16, hipRx: 0.16, kneeRx: 0.16 };
     }
@@ -4430,10 +4570,10 @@
         pushMat(M4.translate(topMat(), 0, -0.22, 0));
         drawShin(0.182, 0.44, 0.192, shinCol, clothSpec, shinTex);
         popMat();
-        const shoeCol = def.styleType === 'akhilesh' ? '#f8fafc' : (def.styleType === 'ncc' ? '#221a13' : '#141720');
-        const soleCol = def.styleType === 'akhilesh' ? '#1d4ed8' : (def.styleType === 'brawler' ? '#450a0a' : '#090b10');
+        const shoeCol = def.styleType === 'akhilesh' ? '#f8fafc' : (def.styleType === 'ncc' ? '#221a13' : (def.styleType === 'it' ? '#0f172a' : '#141720'));
+        const soleCol = def.styleType === 'akhilesh' ? '#1d4ed8' : (def.styleType === 'brawler' ? '#450a0a' : (def.styleType === 'it' ? '#2563eb' : (def.styleType === 'biology' ? '#059669' : '#090b10')));
         pushMat(M4.translate(topMat(), 0, -0.425, 0.015));
-        drawBoot(0.24, 0.135, 0.24, shoeCol, (def.styleType === 'principal' || def.styleType === 'brawler') ? 0.72 : 0.56);
+        drawBoot(0.24, 0.135, 0.24, shoeCol, (def.styleType === 'principal' || def.styleType === 'brawler' || def.styleType === 'it') ? 0.76 : 0.56);
         popMat();
         pushMat(M4.translate(topMat(), 0, -0.486, 0.062));
         drawBevel(0.148, 0.032, 0.33, soleCol, null, 0.36);
@@ -4583,6 +4723,61 @@
       pushMat(M4.translate(topMat(), 0, -0.33, -0.008)); drawBevel(0.22, 0.068, 0.050, def.accent, null, 0.94); popMat();
       popMat();
       setMatType('cloth');
+    } else if (def.styleType === 'biology') {
+      // Manoj (Biology Teacher): Light Green Half-Sleeve Formal Shirt + Emerald Green Silk Tie + Pocket Pens + Biology Emblem
+      pushMat(M4.translate(topMat(), 0, 0.665, 0.005)); drawCyl(0.145, 0.055, 0.145, '#dcfce7', null, 0.24); popMat();
+      pushMat(M4.rotZ(M4.translate(topMat(), -0.085, 0.595, 0.145), -0.35)); drawBevel(0.095, 0.068, 0.032, '#dcfce7', null, 0.26); popMat();
+      pushMat(M4.rotZ(M4.translate(topMat(),  0.085, 0.595, 0.145),  0.35)); drawBevel(0.095, 0.068, 0.032, '#dcfce7', null, 0.26); popMat();
+      // Emerald green silk tie + gold tie clip
+      setMatType('silk');
+      pushMat(M4.translate(topMat(), 0, 0.42, 0.172)); drawTaper(0.064, 0.36, 0.032, '#059669', null, 0.68); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.585, 0.178)); drawSphere(0.044, 0.042, 0.036, '#047857', null, 0.68); popMat();
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0, 0.45, 0.192)); drawBevel(0.056, 0.015, 0.014, '#fbbf24', null, 0.95); popMat();
+      setMatType('cloth');
+      // Formal left breast shirt pocket + silver & green lab pens
+      pushMat(M4.translate(topMat(), -0.135, 0.455, 0.168)); drawBevel(0.092, 0.092, 0.022, '#bbf7d0', null, 0.24); popMat();
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), -0.150, 0.512, 0.180)); drawCyl(0.013, 0.058, 0.013, '#10b981', '#34d399', 0.96, true); popMat();
+      pushMat(M4.translate(topMat(), -0.122, 0.512, 0.180)); drawCyl(0.013, 0.058, 0.013, '#e2e8f0', null, 0.96, true); popMat();
+      // Glowing Emerald Biology Cell / DNA Emblem on chest
+      pushMat(M4.translate(topMat(),  0.145, 0.495, 0.178));
+      drawSphere(0.032, 0.032, 0.020, '#10b981', '#6ee7b7', 0.96, true);
+      pushMat(M4.rotZ(topMat(), 0.65)); drawBevel(0.088, 0.016, 0.012, '#34d399', '#a7f3d0', 0.95, true); popMat();
+      pushMat(M4.rotZ(topMat(), -0.65)); drawBevel(0.088, 0.016, 0.012, '#34d399', '#a7f3d0', 0.95, true); popMat();
+      popMat();
+      // Formal dark belt & silver buckle
+      setMatType('cloth');
+      pushMat(M4.translate(topMat(), 0, -0.02, 0)); drawCyl(0.415, 0.058, 0.345, '#0f172a', null, 0.45); popMat();
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0, -0.02, 0.182)); drawBevel(0.095, 0.052, 0.025, '#cbd5e1', null, 0.96); popMat();
+      setMatType('cloth');
+    } else if (def.styleType === 'it') {
+      // Vipin (IT Teacher): Tailored Black Formal Suit + Crisp White Shirt + Blue Silk Tie + Cyber IT Chip Badge
+      pushMat(M4.translate(topMat(), 0, 0.46, 0.140)); drawBevel(0.180, 0.34, 0.070, '#f8fafc', null, 0.26); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.665, 0.005)); drawCyl(0.145, 0.055, 0.145, '#f8fafc', null, 0.24); popMat();
+      // Royal blue IT necktie
+      setMatType('silk');
+      pushMat(M4.translate(topMat(), 0, 0.42, 0.174)); drawTaper(0.062, 0.36, 0.032, '#2563eb', null, 0.68); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.585, 0.180)); drawSphere(0.044, 0.042, 0.036, '#1d4ed8', null, 0.68); popMat();
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0, 0.45, 0.194)); drawBevel(0.058, 0.015, 0.014, '#38bdf8', '#7dd3fc', 0.98, true); popMat();
+      // Tailored black formal suit lapels
+      setMatType('cloth');
+      pushMat(M4.rotZ(M4.translate(topMat(), -0.115, 0.46, 0.156), -0.18)); drawBevel(0.072, 0.44, 0.046, def.cloth, null, 0.36, false, texCloth); popMat();
+      pushMat(M4.rotZ(M4.translate(topMat(),  0.115, 0.46, 0.156),  0.18)); drawBevel(0.072, 0.44, 0.046, def.cloth, null, 0.36, false, texCloth); popMat();
+      // Cyan pocket square + glowing IT CPU/Binary Lapel Pin
+      pushMat(M4.translate(topMat(), -0.135, 0.46, 0.176)); drawBevel(0.076, 0.036, 0.022, '#38bdf8', null, 0.48); popMat();
+      setMatType('metal');
+      pushMat(M4.translate(topMat(),  0.142, 0.50, 0.186));
+      drawBevel(0.058, 0.058, 0.020, '#0f172a', '#38bdf8', 0.96, true);
+      pushMat(M4.translate(topMat(), 0, 0, 0.012)); drawSphere(0.024, 0.024, 0.014, '#38bdf8', '#7dd3fc', 0.98, true); popMat();
+      popMat();
+      setMatType('cloth');
+      // Sleek black suit jacket hem with agile motion swing
+      pushMat(M4.rotX(M4.translate(topMat(), 0, -0.02, -0.135), 0.14 + motionWave * 0.45));
+      drawTaper(0.42, 0.30, 0.055, def.cloth, null, 0.30, false, texCloth);
+      popMat();
     } else {
       // Akhilesh (Physics Teacher): Open White Lab Coat + Royal Blue Formal Shirt & Necktie + Pocket Pens + Glowing Cyan Physics Atom Gear
       pushMat(M4.translate(topMat(), 0, 0.46, 0.140)); drawBevel(0.185, 0.34, 0.070, '#1d4ed8', null, 0.28); popMat();
@@ -4704,8 +4899,9 @@
       }
       setMatType('cloth');
     } else {
-      // Ranjan Gop (Vice Principal) / Akhilesh (Physics Teacher): Sharp Swept 3D Anime Hair + Teacher Glasses (Akhilesh)
+      // Ranjan Gop / Akhilesh / Manoj (Biology) / Vipin (IT): Sharp Swept 3D Anime Hair + Class-Specific Headgear
       pushMat(M4.translate(topMat(), 0, 0.258, -0.008)); drawSphere(hW * 1.04, hH * 0.50, hD * 1.04, def.hair, null, 0.62); popMat();
+      const tuftScale = def.styleType === 'biology' ? 0.84 : (def.styleType === 'it' ? 0.96 : 1.0);
       const tufts = [
         [-0.092, 0.305,  0.055,  0.30,  0.38, 0.135],
         [-0.028, 0.324,  0.068,  0.38,  0.12, 0.155],
@@ -4722,26 +4918,39 @@
       ];
       for (const [sx, sy, sz, rx, rz, hLen] of tufts) {
         pushMat(M4.rotZ(M4.rotX(M4.translate(topMat(), sx, sy, sz), rx), rz));
-        drawTaper(0.082, hLen, 0.076, def.hair, null, 0.60);
+        drawTaper(0.082, hLen * tuftScale, 0.076, def.hair, null, 0.60);
         popMat();
       }
-      if (def.styleType === 'akhilesh') {
-        // Rectangular Titanium Physics Teacher Spectacles
+      if (def.styleType === 'akhilesh' || def.styleType === 'biology') {
+        // Teacher Spectacles (Akhilesh: Cyan-Titanium Rim; Manoj: Fine Wire-Rimmed Silver Academic Frame)
+        const isBio = def.styleType === 'biology';
+        const frameCol = isBio ? '#e2e8f0' : '#cbd5e1';
+        const rimGlow = isBio ? '#6ee7b7' : '#38bdf8';
+        const barH = isBio ? 0.0065 : 0.0095;
         setMatType('metal');
         for (const sx of [-0.056, 0.056]) {
           pushMat(M4.translate(topMat(), sx, 0.180, fZ + 0.015));
-          pushMat(M4.translate(topMat(), 0,  0.024, 0.002)); drawBevel(0.084, 0.010, 0.012, '#cbd5e1', '#38bdf8', 0.96, true); popMat();
-          pushMat(M4.translate(topMat(), 0, -0.024, 0.002)); drawBevel(0.084, 0.008, 0.012, '#cbd5e1', null, 0.96, true); popMat();
-          pushMat(M4.translate(topMat(), -0.040, 0, 0.002)); drawBevel(0.009, 0.048, 0.012, '#cbd5e1', null, 0.96, true); popMat();
-          pushMat(M4.translate(topMat(),  0.040, 0, 0.002)); drawBevel(0.009, 0.048, 0.012, '#cbd5e1', null, 0.96, true); popMat();
+          pushMat(M4.translate(topMat(), 0,  0.024, 0.002)); drawBevel(0.084, barH, 0.011, frameCol, rimGlow, 0.96, true); popMat();
+          pushMat(M4.translate(topMat(), 0, -0.024, 0.002)); drawBevel(0.084, barH * 0.85, 0.011, frameCol, null, 0.96, true); popMat();
+          pushMat(M4.translate(topMat(), -0.040, 0, 0.002)); drawBevel(barH, 0.048, 0.011, frameCol, null, 0.96, true); popMat();
+          pushMat(M4.translate(topMat(),  0.040, 0, 0.002)); drawBevel(barH, 0.048, 0.011, frameCol, null, 0.96, true); popMat();
           pushMat(M4.rotZ(M4.translate(topMat(), (sx < 0 ? -0.024 : 0.024), 0.013, 0.003), -0.45));
-          drawBevel(0.017, 0.005, 0.007, '#bae6fd', '#ffffff', 0.98, true);
+          drawBevel(0.017, 0.005, 0.007, isBio ? '#d1fae5' : '#bae6fd', '#ffffff', 0.98, true);
           popMat();
           popMat();
         }
-        pushMat(M4.translate(topMat(),  0,     0.183, fZ + 0.016)); drawBevel(0.036, 0.009, 0.012, '#cbd5e1', null, 0.96, true); popMat();
-        pushMat(M4.translate(topMat(), -0.102, 0.183, fZ - 0.068)); drawBevel(0.009, 0.009, 0.162, '#cbd5e1', null, 0.94, true); popMat();
-        pushMat(M4.translate(topMat(),  0.102, 0.183, fZ - 0.068)); drawBevel(0.009, 0.009, 0.162, '#cbd5e1', null, 0.94, true); popMat();
+        pushMat(M4.translate(topMat(),  0,     0.183, fZ + 0.016)); drawBevel(0.036, barH, 0.011, frameCol, null, 0.96, true); popMat();
+        pushMat(M4.translate(topMat(), -0.102, 0.183, fZ - 0.068)); drawBevel(barH, barH, 0.162, frameCol, null, 0.94, true); popMat();
+        pushMat(M4.translate(topMat(),  0.102, 0.183, fZ - 0.068)); drawBevel(barH, barH, 0.162, frameCol, null, 0.94, true); popMat();
+      } else if (def.styleType === 'it') {
+        // Vipin (IT Teacher): Sleek Matte-Black & Glowing Cyan Smart Bluetooth Earpiece on Right Temple
+        setMatType('metal');
+        pushMat(M4.translate(topMat(), 0.128, 0.165, 0.012));
+        drawBevel(0.024, 0.048, 0.034, '#0f172a', '#38bdf8', 0.96, true);
+        pushMat(M4.rotX(M4.translate(topMat(), -0.006, -0.014, 0.040), 0.25));
+        drawBevel(0.012, 0.014, 0.064, '#38bdf8', '#7dd3fc', 0.98, true);
+        popMat();
+        popMat();
       } else {
         // Ranjan Gop Vice Principal gold tie-clip/temple lapel shine
         setMatType('metal');
@@ -4769,15 +4978,21 @@
       pushMat(M4.translate(topMat(), 0, -0.16, 0));
       drawBicep(armW * 1.10, isSaree ? 0.25 : 0.32, armW * 1.10, upperArmCol, isBareTorso ? 0.34 : clothSpec, sleeveTex);
       popMat();
+      if (def.styleType === 'biology') {
+        pushMat(M4.translate(topMat(), 0, -0.295, 0));
+        drawCyl(armW * 1.13, 0.034, armW * 1.13, '#dcfce7', null, 0.24);
+        popMat();
+      }
       setMatType('cloth');
 
       let me = M4.translate(topMat(), 0, -0.32, 0);
       me = M4.rotX(me, ex);
       pushMat(me);
-      setMatType('skin');
-      drawSphere(armW * 0.86, armW * 0.86, armW * 0.86, def.skin, null, 0.30);
+      const isSuitFullSleeve = def.styleType === 'it';
+      setMatType(isSuitFullSleeve ? 'cloth' : 'skin');
+      drawSphere(armW * 0.86, armW * 0.86, armW * 0.86, isSuitFullSleeve ? def.cloth : def.skin, null, isSuitFullSleeve ? clothSpec : 0.30, false, isSuitFullSleeve ? texCloth : null);
       pushMat(M4.translate(topMat(), 0, -0.145, 0));
-      drawForearm(armW * 1.05, 0.295, armW * 1.05, def.skin, 0.30);
+      drawForearm(armW * 1.05, 0.295, armW * 1.05, isSuitFullSleeve ? def.cloth : def.skin, isSuitFullSleeve ? clothSpec : 0.30, isSuitFullSleeve ? texCloth : null);
       popMat();
 
       if (isSaree) {
@@ -4807,6 +5022,27 @@
           setMatType('metal');
           pushMat(M4.translate(topMat(), 0, -0.24, 0)); drawCyl(armW * 0.96, 0.068, armW * 0.96, '#94a3b8', null, 0.96); popMat();
           pushMat(M4.translate(topMat(), 0, -0.24, armW * 0.50)); drawBevel(armW * 0.48, 0.042, 0.025, '#38bdf8', '#7dd3fc', 0.96, true); popMat();
+        } else if (def.styleType === 'biology') {
+          if (side === -1) {
+            // Manoj: Silver formal wristwatch with emerald dial
+            setMatType('metal');
+            pushMat(M4.translate(topMat(), 0, -0.235, 0)); drawCyl(armW * 0.91, 0.042, armW * 0.91, '#334155', null, 0.85); popMat();
+            pushMat(M4.translate(topMat(), 0, -0.235, armW * 0.48)); drawBevel(armW * 0.42, 0.046, 0.022, '#e2e8f0', '#10b981', 0.96, true); popMat();
+          }
+        } else if (def.styleType === 'it') {
+          // Crisp white shirt suit cuffs + Holographic Cyber/Laptop Wristband on right forearm
+          setMatType('cloth');
+          pushMat(M4.translate(topMat(), 0, -0.258, 0)); drawCyl(armW * 0.94, 0.046, armW * 0.94, '#f8fafc', null, 0.28); popMat();
+          if (side === 1) {
+            setMatType('metal');
+            pushMat(M4.translate(topMat(), 0, -0.220, 0)); drawCyl(armW * 0.98, 0.068, armW * 0.98, '#0f172a', null, 0.92); popMat();
+            pushMat(M4.translate(topMat(), 0, -0.215, armW * 0.55));
+            drawBevel(armW * 0.62, 0.058, 0.024, '#0f172a', '#38bdf8', 0.96, true);
+            pushMat(M4.rotX(M4.translate(topMat(), 0, 0.036, 0.012), -0.45));
+            drawBevel(armW * 0.54, 0.052, 0.012, '#38bdf8', '#7dd3fc', 0.98, true);
+            popMat();
+            popMat();
+          }
         } else {
           setMatType('cloth');
           pushMat(M4.translate(topMat(), 0, -0.24, 0)); drawCyl(armW * 0.88, 0.055, armW * 0.88, '#f8fafc', null, 0.28); popMat();
