@@ -3052,13 +3052,19 @@
     }
     g.globalAlpha = 1.0;
 
-    // Deep pupil & studio catchlight
+    // Deep pupil, luminous 3D-anime iris crescent & dual CG specular catchlights
     g.fillStyle = '#050609';
-    g.beginPath(); g.arc(irX, irY, irR * 0.42, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.20)';
-    g.beginPath(); g.arc(irX, irY + irR * 0.46, irR * 0.36, 0, Math.PI); g.fill();
+    g.beginPath(); g.arc(irX, irY, irR * 0.41, 0, Math.PI * 2); g.fill();
+    g.fillStyle = irisTop;
+    g.globalAlpha = 0.34;
+    g.beginPath(); g.arc(irX, irY + irR * 0.34, irR * 0.44, 0.15, Math.PI - 0.15); g.fill();
+    g.globalAlpha = 1.0;
+    g.fillStyle = 'rgba(255,255,255,0.28)';
+    g.beginPath(); g.arc(irX, irY + irR * 0.46, irR * 0.32, 0, Math.PI); g.fill();
     g.fillStyle = '#ffffff';
-    g.beginPath(); g.arc(irX - irR * 0.30, irY - irR * 0.30, irR * 0.19, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(irX - irR * 0.32, irY - irR * 0.32, irR * 0.22, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.82)';
+    g.beginPath(); g.arc(irX + irR * 0.26, irY + irR * 0.24, irR * 0.10, 0, Math.PI * 2); g.fill();
     g.restore();
 
     // Crisp dark eyelash margin + double upper eyelid fold + subtle under-eye bag
@@ -3128,9 +3134,9 @@
         g.fillStyle = blush; g.fillRect(cxB - 66, 232, 132, 132);
       }
 
-      // Realistic Tekken 7 human eyes (tighter realistic aperture)
-      drawAnimeEye(g, 186, 244, 64, 27, -1, def);
-      drawAnimeEye(g, 326, 244, 64, 27, 1, def);
+      // Tekken 7 / FF7R Realistic 3D Anime eyes (expressive aperture + luminous iris)
+      drawAnimeEye(g, 186, 244, 68, 30, -1, def);
+      drawAnimeEye(g, 326, 244, 68, 30, 1, def);
 
       // Fibrous individual hair-stroke eyebrows
       const browCol = def.styleType === 'principal' ? '#475569' : '#141114';
