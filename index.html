@@ -818,10 +818,11 @@
             <h1>TEKKEN 7 : SCHOOL ARENA</h1>
           </div>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
           <button class="mini-btn" id="btn-bgm-menu" type="button">BGM: ON</button>
           <button class="mini-btn" id="btn-voices-menu" type="button">VOICE: OFF</button>
           <button class="mini-btn" id="btn-orient-menu" type="button">LANDSCAPE: ON</button>
+          <button class="mini-btn" id="btn-online-top" type="button" style="padding:8px 14px;font-size:12px;font-weight:800;letter-spacing:0.8px;border-color:#38bdf8;color:#bae6fd;">1V1 ONLINE</button>
           <button class="start-btn" id="btn-fight" type="button" style="padding:8px 18px;font-size:13px;">FIGHT NOW!</button>
         </div>
       </div>
@@ -845,7 +846,6 @@
         <div class="pill-group" id="mode-pills">
           <button class="pill active" data-mode="cpu" type="button">VS CPU</button>
           <button class="pill" data-mode="2p" type="button">2P LOCAL</button>
-          <button class="pill" data-mode="online" type="button">ONLINE 1V1</button>
           <button class="pill" data-mode="practice" type="button">PRACTICE</button>
         </div>
         <div class="pill-group" id="diff-pills">
@@ -853,7 +853,6 @@
           <button class="pill active" data-diff="normal" type="button">NORMAL</button>
           <button class="pill" data-diff="hard" type="button">TEKKEN GOD</button>
         </div>
-        <button class="mini-btn" id="btn-online-lobby" type="button" style="display:none;border-color:#38bdf8;color:#7dd3fc;">ROOM LOBBY</button>
       </div>
     </div>
   </div>
@@ -5399,12 +5398,20 @@
     const waitTxt = document.getElementById('online-wait-txt');
     const stageRow = document.getElementById('online-stage-row');
     const pickLbl = document.getElementById('online-pick-lbl');
-    const lobbyBtn = document.getElementById('btn-online-lobby');
+    const top1v1Btn = document.getElementById('btn-online-top');
 
-    if (lobbyBtn) {
-      lobbyBtn.style.display = state.mode === 'online' ? 'inline-block' : 'none';
-      lobbyBtn.textContent = net.connected ? ('ONLINE: ' + net.roomCode) : (net.roomCode ? ('ROOM: ' + net.roomCode) : 'ROOM LOBBY');
+    if (top1v1Btn) {
+      const isOnlineMode = state.mode === 'online' || net.role !== 'none';
+      top1v1Btn.textContent = net.connected ? ('1V1 · ' + net.roomCode) : (net.roomCode ? ('1V1 · ' + net.roomCode) : '1V1 ONLINE');
+      top1v1Btn.style.background = isOnlineMode
+        ? (net.connected ? 'rgba(6, 95, 70, 0.92)' : 'rgba(14, 116, 144, 0.52)')
+        : 'rgba(14, 17, 23, 0.86)';
+      top1v1Btn.style.borderColor = net.connected ? '#34d399' : '#38bdf8';
+      top1v1Btn.style.color = net.connected ? '#fef08a' : '#bae6fd';
     }
+    document.querySelectorAll('#mode-pills .pill').forEach((p) => {
+      p.classList.toggle('active', p.dataset.mode === state.mode);
+    });
     if (!setup || !room) return;
 
     const inRoom = net.role !== 'none' && !!net.roomCode;
@@ -6048,13 +6055,20 @@
       } catch (_) { setOnlineStatus('Copy: ' + txt); }
     }
   };
-  document.getElementById('btn-online-lobby').onclick = openOnlineModal;
+  document.getElementById('btn-online-top').onclick = () => {
+    state.mode = 'online';
+    document.getElementById('diff-pills').style.display = 'none';
+    openOnlineModal();
+  };
   document.getElementById('close-online').onclick = () => document.getElementById('online-modal').classList.remove('open');
   document.getElementById('btn-online-create').onclick = hostOnlineRoom;
   document.getElementById('btn-online-join').onclick = () => joinOnlineRoom(document.getElementById('online-code-inp').value);
   document.getElementById('btn-online-start').onclick = () => startMatch(false);
   document.getElementById('btn-online-leave').onclick = () => {
     disconnectOnline(false);
+    state.mode = 'cpu';
+    document.getElementById('diff-pills').style.display = 'flex';
+    syncOnlineModalUI();
     document.getElementById('online-modal').classList.remove('open');
   };
   document.getElementById('btn-online-copycode').onclick = (e) => copyTxtSafe(net.roomCode, e.target, 'COPY CODE');
