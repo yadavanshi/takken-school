@@ -573,6 +573,36 @@
     font-size: 12px; display: none;
   }
 
+  #net-pill {
+    position: absolute; top: 96px; left: 50%; transform: translateX(-50%);
+    background: rgba(12, 16, 26, 0.88); border: 1px solid rgba(56, 189, 248, 0.5);
+    border-radius: 999px; padding: 2px 10px; font-size: 9px; font-weight: 800;
+    color: #bae6fd; letter-spacing: 0.6px; z-index: 14; display: none; white-space: nowrap;
+  }
+  .online-box {
+    background: rgba(15, 22, 36, 0.85); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .room-code-txt {
+    font-family: monospace; font-size: 22px; font-weight: 900; letter-spacing: 4px;
+    color: var(--gold); background: rgba(0,0,0,0.4); border: 1px dashed rgba(251,191,36,0.5);
+    border-radius: 6px; padding: 6px 14px; text-align: center;
+  }
+  .online-inp {
+    flex: 1; padding: 7px 10px; border-radius: 6px; background: #0f172a; color: #fff;
+    border: 1px solid rgba(255,255,255,0.28); font-size: 14px; font-weight: 800;
+    letter-spacing: 2px; text-transform: uppercase; text-align: center;
+  }
+  .online-slots {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .online-slot {
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px; padding: 8px; display: flex; align-items: center; gap: 8px;
+  }
+  .online-slot.me { border-color: rgba(56, 189, 248, 0.65); background: rgba(14, 116, 144, 0.16); }
+  .online-slot img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: #0f172a; }
+
   .voice-toast {
     position: absolute; top: 102px; z-index: 34; pointer-events: none; display: none;
     align-items: center; gap: 10px;
@@ -701,6 +731,7 @@
     <button class="mini-btn" id="btn-sfx">SFX: ON</button>
     <button class="mini-btn" id="btn-menu">MENU</button>
   </div>
+  <div id="net-pill">ONLINE · P2P</div>
 
   <div id="combo-p1" class="combo-box p1"><span class="combo-count">0 HITS</span><span class="combo-dmg">0 DMG</span></div>
   <div id="combo-p2" class="combo-box p2"><span class="combo-count">0 HITS</span><span class="combo-dmg">0 DMG</span></div>
@@ -814,6 +845,7 @@
         <div class="pill-group" id="mode-pills">
           <button class="pill active" data-mode="cpu" type="button">VS CPU</button>
           <button class="pill" data-mode="2p" type="button">2P LOCAL</button>
+          <button class="pill" data-mode="online" type="button">ONLINE 1V1</button>
           <button class="pill" data-mode="practice" type="button">PRACTICE</button>
         </div>
         <div class="pill-group" id="diff-pills">
@@ -821,6 +853,7 @@
           <button class="pill active" data-diff="normal" type="button">NORMAL</button>
           <button class="pill" data-diff="hard" type="button">TEKKEN GOD</button>
         </div>
+        <button class="mini-btn" id="btn-online-lobby" type="button" style="display:none;border-color:#38bdf8;color:#7dd3fc;">ROOM LOBBY</button>
       </div>
     </div>
   </div>
@@ -895,11 +928,86 @@
     </div>
   </div>
 
+  <div class="modal" id="online-modal">
+    <div class="modal-card" style="max-width:460px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3><img class="modal-crest school-logo-img" alt="">ONLINE 1V1 ROOM</h3>
+        <button class="mini-btn" id="close-online" type="button">CLOSE</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:9px;font-size:12px;">
+        <div class="pill-group" id="net-transport-pills">
+          <button class="pill active" data-nettr="auto" type="button">AUTO (P2P + RELAY)</button>
+          <button class="pill" data-nettr="wss" type="button">WSS RELAY (4G SAFE)</button>
+          <button class="pill" data-nettr="p2p" type="button">P2P FAST</button>
+        </div>
+
+        <div id="online-setup" class="online-box">
+          <button class="start-btn" id="btn-online-create" type="button" style="width:100%;padding:9px;font-size:13px;">CREATE 1V1 ROOM (PLAYER 1)</button>
+          <div style="text-align:center;color:#94a3b8;font-size:10px;font-weight:700;letter-spacing:1px;">YA DOST KA CODE DAALEIN</div>
+          <div style="display:flex;gap:6px;">
+            <input id="online-code-inp" class="online-inp" type="text" inputmode="numeric" maxlength="8" placeholder="ROOM CODE">
+            <button class="mini-btn" id="btn-online-join" type="button" style="padding:7px 14px;font-size:12px;border-color:#38bdf8;color:#7dd3fc;">JOIN P2</button>
+          </div>
+        </div>
+
+        <div id="online-room" class="online-box" style="display:none;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:10px;color:#94a3b8;font-weight:700;">ROOM CODE</div>
+              <div id="online-code-disp" class="room-code-txt">00000</div>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">
+              <button class="mini-btn" id="btn-online-copycode" type="button">COPY CODE</button>
+              <button class="mini-btn" id="btn-online-copylink" type="button">COPY LINK</button>
+              <button class="mini-btn" id="btn-online-wa" type="button" style="border-color:#22c55e;color:#86efac;">WHATSAPP</button>
+            </div>
+          </div>
+
+          <div class="online-slots">
+            <div class="online-slot" id="online-slot-p1">
+              <img id="online-p1-img" alt="P1">
+              <div style="min-width:0;">
+                <div style="font-size:9px;color:#38bdf8;font-weight:800;">P1 · HOST</div>
+                <div id="online-p1-name" style="font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">-</div>
+              </div>
+            </div>
+            <div class="online-slot" id="online-slot-p2">
+              <img id="online-p2-img" alt="P2">
+              <div style="min-width:0;">
+                <div style="font-size:9px;color:#f43f5e;font-weight:800;">P2 · GUEST</div>
+                <div id="online-p2-name" style="font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Waiting...</div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div id="online-pick-lbl" style="font-size:10px;color:var(--gold);font-weight:800;margin-bottom:4px;">YOUR FIGHTER</div>
+            <div class="pill-group" id="online-char-pills"></div>
+          </div>
+
+          <div id="online-stage-row" style="display:none;">
+            <div style="font-size:10px;color:#cbd5e1;font-weight:800;margin-bottom:4px;">STAGE (HOST)</div>
+            <div class="pill-group" id="online-stage-pills"></div>
+          </div>
+
+          <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:2px;">
+            <button class="start-btn" id="btn-online-start" type="button" style="flex:1;padding:9px;font-size:13px;" disabled>WAITING FOR PLAYER 2...</button>
+            <div id="online-wait-txt" style="display:none;flex:1;font-size:11px;font-weight:700;color:#7dd3fc;text-align:center;">Waiting for Host to start fight...</div>
+            <button class="mini-btn" id="btn-online-leave" type="button" style="padding:9px 12px;border-color:#ef4444;color:#fca5a5;">LEAVE</button>
+          </div>
+        </div>
+
+        <p id="online-status" style="font-size:11px;color:#cbd5e1;min-height:15px;">Create a room or enter friend's 5-digit code.</p>
+      </div>
+    </div>
+  </div>
+
   <div class="modal" id="post-modal">
     <div class="modal-card" style="text-align:center;max-width:380px;">
       <img id="post-logo" class="school-logo-img" alt="KSVM">
       <h3 id="post-title" style="font-size:24px;">K.O.!</h3>
       <p id="post-sub" style="color:#cbd5e1;font-size:12px;margin-bottom:14px;">Match Complete</p>
+      <p id="post-online-note" style="display:none;color:#7dd3fc;font-size:11px;font-weight:700;margin-bottom:10px;"></p>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
         <button class="start-btn" id="btn-rematch" type="button" style="padding:9px 20px;font-size:13px;">REMATCH</button>
         <button class="mini-btn" id="btn-charselect" type="button" style="padding:9px 16px;font-size:12px;">SELECT MENU</button>
@@ -1119,6 +1227,7 @@
     ganja: { name: 'GANJA BOOSTER X-RAY', startup: 8, active: 68, recovery: 12, dmg: 25, range: 2.90, level: 'mid', push: 1.50, launch: 0.28, stun: 40, pose: 'ganja', spark: '#10b981', armor: true, isGanja: true, chains: {} },
     rageart: { name: 'RAGE ART', startup: 14, active: 10, recovery: 24, dmg: 34, range: 2.75, level: 'mid', push: 1.6, launch: 0.28, stun: 38, pose: 'rage', spark: '#ff1e38', armor: true, isRageArt: true, chains: {} }
   };
+  Object.keys(MOVES).forEach((k) => { MOVES[k]._key = k; });
 
   /* ============================================================
      2. WEB AUDIO SYNTHESIZER
@@ -4014,30 +4123,40 @@
   const ARENA_RADIUS = 7.1;
   const keys = {};
   const justPressed = {};
+  const P1_MAP = { left:'a', right:'d', up:'w', down:'s', jump:' ', crouch:'shift', guard:'l', lp:'u', rp:'i', lk:'j', rk:'k', thr:'t', ganja:'g', rage:'o' };
+  const P2_MAP = { left:'arrowleft', right:'arrowright', up:'arrowup', down:'arrowdown', jump:'enter', crouch:'/', guard:'.', lp:'1', rp:'2', lk:'3', rk:'4', thr:'5', ganja:'6', rage:'0' };
+  const NET_MAP = { left:'left', right:'right', up:'up', down:'down', jump:'jump', crouch:'crouch', guard:'guard', lp:'lp', rp:'rp', lk:'lk', rk:'rk', thr:'thr', ganja:'ganja', rage:'rage' };
+
+  function handleLocalKeyDown(k) {
+    if (!keys[k] && typeof onGuestInputPress === 'function') onGuestInputPress(k);
+    if (!keys[k]) justPressed[k] = true;
+    keys[k] = true;
+  }
+  function handleLocalKeyUp(k) {
+    keys[k] = false;
+  }
 
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     if (state.playing && [' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'enter'].includes(k)) {
       e.preventDefault();
     }
-    if (!keys[k]) justPressed[k] = true;
-    keys[k] = true;
+    handleLocalKeyDown(k);
     if (k === 'm' && state.playing) toggleMovelist();
     if (k === 'escape') document.getElementById('movelist-modal').classList.remove('open');
   });
-  window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+  window.addEventListener('keyup', (e) => { handleLocalKeyUp(e.key.toLowerCase()); });
 
   document.querySelectorAll('#touch-pad .tbtn').forEach((btn) => {
     const k = btn.dataset.k;
     const down = (e) => {
       e.preventDefault();
-      if (!keys[k]) justPressed[k] = true;
-      keys[k] = true;
+      handleLocalKeyDown(k);
       btn.classList.add('down');
     };
     const up = (e) => {
       e.preventDefault();
-      keys[k] = false;
+      handleLocalKeyUp(k);
       btn.classList.remove('down');
     };
     btn.addEventListener('pointerdown', down);
@@ -4045,6 +4164,32 @@
     btn.addEventListener('pointercancel', up);
     btn.addEventListener('pointerleave', up);
   });
+
+  const net = {
+    role: 'none', // 'none' | 'host' | 'guest'
+    prefTransport: 'auto', // 'auto' | 'wss' | 'p2p'
+    activeTransport: '',
+    roomCode: '',
+    sid: Math.random().toString(36).slice(2, 8),
+    peer: null,
+    conn: null,
+    mqttClient: null,
+    connected: false,
+    pingMs: 0,
+    lastPingSent: 0,
+    lastMsgAt: 0,
+    lastSnapAt: 0,
+    lastInpSentAt: 0,
+    lastHeldSig: '',
+    snapSeq: 0,
+    remoteKeys: {},
+    remoteJust: {},
+    targetF1: null,
+    targetF2: null,
+    pingTimer: null,
+    fallbackTimer: null,
+    statusText: "Create a room or enter friend's 5-digit code."
+  };
 
   const state = {
     p1Char: FIGHTERS[3],
@@ -4146,8 +4291,9 @@
     if (av1) av1.classList.toggle('rage', f1.rage);
     if (av2) av2.classList.toggle('rage', f2.rage);
 
+    const myF = (state.mode === 'online' && net.role === 'guest') ? f2 : f1;
     const rageBtn = document.getElementById('btn-rage-touch');
-    if (rageBtn) rageBtn.classList.toggle('ready', f1.rage && !f1.rageUsed);
+    if (rageBtn) rageBtn.classList.toggle('ready', myF.rage && !myF.rageUsed);
 
     const setGanjaUI = (f, pillId) => {
       const p = document.getElementById(pillId);
@@ -4162,10 +4308,24 @@
     const ganjaBtn = document.getElementById('btn-ganja-touch');
     const ganjaLbl = document.getElementById('ganja-lbl');
     if (ganjaBtn) {
-      const gPct = Math.min(100, Math.floor(f1.ganjaCharge || 0));
-      ganjaBtn.classList.toggle('ready', !f1.ganjaUsed && gPct >= 100);
-      ganjaBtn.classList.toggle('used', !!f1.ganjaUsed);
-      if (ganjaLbl) ganjaLbl.textContent = f1.ganjaUsed ? 'USED' : (gPct >= 100 ? 'GANJA' : gPct + '%');
+      const gPct = Math.min(100, Math.floor(myF.ganjaCharge || 0));
+      ganjaBtn.classList.toggle('ready', !myF.ganjaUsed && gPct >= 100);
+      ganjaBtn.classList.toggle('used', !!myF.ganjaUsed);
+      if (ganjaLbl) ganjaLbl.textContent = myF.ganjaUsed ? 'USED' : (gPct >= 100 ? 'GANJA' : gPct + '%');
+    }
+
+    const netPill = document.getElementById('net-pill');
+    if (netPill) {
+      if (state.mode === 'online' && net.role !== 'none') {
+        const who = net.role === 'host' ? 'YOU: P1' : 'YOU: P2';
+        const tr = net.activeTransport ? net.activeTransport.toUpperCase() : 'NET';
+        netPill.style.display = 'block';
+        netPill.textContent = net.connected
+          ? ('ONLINE 1V1 · ' + who + ' · ' + tr + (net.pingMs ? (' ' + net.pingMs + 'ms') : ''))
+          : 'ONLINE 1V1 · RECONNECTING...';
+      } else {
+        netPill.style.display = 'none';
+      }
     }
 
     document.querySelectorAll('#p1-dots .dot').forEach((d, i) => d.classList.toggle('won', i < state.p1Wins));
@@ -4195,9 +4355,17 @@
     updateComboBox(document.getElementById('combo-p2'), f1.comboHits, f1.comboDmg);
   }
 
+  function netEmit(msg) {
+    if (state.mode === 'online' && net.role === 'host' && net.connected && typeof netSend === 'function') {
+      netSend(msg);
+    }
+  }
+
   function startRound(roundNum) {
     f1 = createFighterState(state.p1Char, -1.8, 0, 1);
     f2 = createFighterState(state.p2Char, 1.8, 0, 2);
+    net.targetF1 = null; net.targetF2 = null;
+    net.remoteKeys = {}; net.remoteJust = {};
     sparks.length = 0;
     shockwaves.length = 0;
     state.hitStop = 0;
@@ -4239,6 +4407,7 @@
     showBanner(roundTitle, roundSub, 1150);
     clearTimeout(_dialogTimer);
     clearTimeout(_fightAudioTimer);
+    if (state.mode === 'online' && net.role === 'host') netEmit({ type: 'ev', k: 'round', r: roundNum });
 
     const p1Ann = state.p1Char.announcerName || state.p1Char.name;
     const p2Ann = state.p2Char.announcerName || state.p2Char.name;
@@ -4281,20 +4450,32 @@
 
     if (roundNum === 1) {
       speakLine(state.p1Char, 'intro', true, 1, { textOnly: true });
-      _dialogTimer = setTimeout(() => {
-        if (state.playing && state.round === roundNum && state.roundPhase === 'fight') {
-          speakLine(state.p2Char, 'intro', true, 2);
-        }
-      }, 4500);
+      if (state.mode !== 'online' || net.role !== 'guest') {
+        _dialogTimer = setTimeout(() => {
+          if (state.playing && state.round === roundNum && state.roundPhase === 'fight') {
+            speakLine(state.p2Char, 'intro', true, 2);
+            netEmit({ type: 'ev', k: 'voice', id: state.p2Char.id, cat: 'intro', s: 2, f: 1 });
+          }
+        }, 4500);
+      }
     }
   }
 
-  function startMatch() {
+  function startMatch(fromNetHost) {
+    if (state.mode === 'online' && fromNetHost !== true) {
+      if (!net.connected || net.role !== 'host') {
+        if (typeof openOnlineModal === 'function') openOnlineModal();
+        return;
+      }
+      netSend({ type: 'start', p1Id: state.p1Char.id, p2Id: state.p2Char.id, stageId: state.stageId });
+    }
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     tryLandscapeFullscreen();
     hideVoiceToasts();
     document.getElementById('menu-overlay').classList.add('hidden');
     document.getElementById('post-modal').classList.remove('open');
+    const om = document.getElementById('online-modal');
+    if (om) om.classList.remove('open');
     hudEl.style.display = 'flex';
     hudActions.style.display = 'flex';
     const wm = document.getElementById('arena-watermark');
@@ -4324,6 +4505,22 @@
     return { sx: -(cz / len), sz: (cx / len) };
   }
 
+  function emitSpecialMove(f, kind) {
+    if (kind === 'ganja') {
+      spawnSparks(f.x, 1.2, f.z, '#10b981', 20, 0.24);
+      SFX.ganjaBooster(panOf(f.x));
+      pushCallout(f.def.name + ' GANJA BOOSTER!', 'rage');
+      showBanner('GANJA BOOSTER!', 'X-RAY OVERDRIVE · 25% HP', 1100);
+      speakLine(f.def, 'rage', true, f.side);
+    } else {
+      spawnSparks(f.x, 1.2, f.z, '#ff1e38', 22, 0.24);
+      SFX.rage(panOf(f.x));
+      pushCallout(f.def.name + ' RAGE ART!', 'rage');
+      showBanner('RAGE ART!', f.def.name, 850);
+      speakLine(f.def, 'rage', true, f.side);
+    }
+  }
+
   function triggerMove(f, keyName) {
     if (f.ko || f.hitstun > 0 || f.blockstun > 0 || f.wallSplat > 0 || f.y > 0.15) return;
     if (keyName === 'ganja') {
@@ -4331,11 +4528,8 @@
       f.ganjaUsed = true; f.ganjaCharge = 0;
       f.move = MOVES.ganja; f.moveTimer = 0; f.hitDone = false; f.queuedMove = null;
       f.ganjaBeat = 0; f.ganjaLocked = false;
-      spawnSparks(f.x, 1.2, f.z, '#10b981', 20, 0.24);
-      SFX.ganjaBooster(panOf(f.x));
-      pushCallout(f.def.name + ' GANJA BOOSTER!', 'rage');
-      showBanner('GANJA BOOSTER!', 'X-RAY OVERDRIVE · 25% HP', 1100);
-      speakLine(f.def, 'rage', true, f.side);
+      emitSpecialMove(f, 'ganja');
+      netEmit({ type: 'ev', k: 'special', m: 'ganja', s: f.side });
       return;
     }
     if (keyName === 'rageart') {
@@ -4343,11 +4537,8 @@
       f.rageUsed = true; f.rage = false;
       f.move = MOVES.rageart; f.moveTimer = 0; f.hitDone = false; f.queuedMove = null;
       state.rageCutscene = 28; state.rageAttacker = f;
-      spawnSparks(f.x, 1.2, f.z, '#ff1e38', 22, 0.24);
-      SFX.rage(panOf(f.x));
-      pushCallout(f.def.name + ' RAGE ART!', 'rage');
-      showBanner('RAGE ART!', f.def.name, 850);
-      speakLine(f.def, 'rage', true, f.side);
+      emitSpecialMove(f, 'rageart');
+      netEmit({ type: 'ev', k: 'special', m: 'rageart', s: f.side });
       return;
     }
     if (f.move) {
@@ -4366,24 +4557,21 @@
     f.sidestepTimer = 15; f.sidestepDir = dir;
     spawnSparks(f.x, 0.08, f.z, '#e2e8f0', 6, 0.10);
     SFX.sidestep(panOf(f.x));
+    netEmit({ type: 'ev', k: 'fx', x: f.x, y: 0.08, z: f.z, col: '#e2e8f0', cnt: 6, spd: 0.10, sfx: 'sidestep', p: panOf(f.x) });
   }
 
-  function readHumanInput(f, other, isP1) {
+  function applyFighterInput(f, other, ks, jp, map) {
     if (f.ko || state.roundPhase !== 'fight') return;
-    const map = isP1
-      ? { left:'a', right:'d', up:'w', down:'s', jump:' ', crouch:'shift', guard:'l', lp:'u', rp:'i', lk:'j', rk:'k', thr:'t', ganja:'g', rage:'o' }
-      : { left:'arrowleft', right:'arrowright', up:'arrowup', down:'arrowdown', jump:'enter', crouch:'/', guard:'.', lp:'1', rp:'2', lk:'3', rk:'4', thr:'5', ganja:'6', rage:'0' };
-
     const { fx, fz } = getAxes(f, other);
     const { sx, sz } = getScreenRight();
-    const horiz = (keys[map.right] ? 1 : 0) - (keys[map.left] ? 1 : 0);
+    const horiz = (ks[map.right] ? 1 : 0) - (ks[map.left] ? 1 : 0);
     const mx = horiz * sx, mz = horiz * sz;
     const dot = mx * fx + mz * fz;
     const holdingForward = dot > 0.35;
     const holdingBack = dot < -0.35;
 
-    f.crouching = !!keys[map.crouch];
-    f.guarding = !!keys[map.guard] || (holdingBack && !f.move && f.y <= 0.05);
+    f.crouching = !!ks[map.crouch];
+    f.guarding = !!ks[map.guard] || (holdingBack && !f.move && f.y <= 0.05);
     f.walking = 0;
 
     if (!f.move && f.hitstun === 0 && f.blockstun === 0 && f.wallSplat === 0 && f.sidestepTimer === 0) {
@@ -4391,25 +4579,32 @@
         const spd = 0.072 * f.def.speedMul * (holdingBack ? 0.78 : 1.0);
         f.x += mx * spd; f.z += mz * spd; f.walking = horiz;
       }
-      if (justPressed[map.up]) startSidestep(f, -1);
-      if (justPressed[map.down]) startSidestep(f, 1);
-      if (justPressed[map.jump] && f.y <= 0.05) { f.vy = 0.29; SFX.jump(panOf(f.x)); }
+      if (jp[map.up]) startSidestep(f, -1);
+      if (jp[map.down]) startSidestep(f, 1);
+      if (jp[map.jump] && f.y <= 0.05) {
+        f.vy = 0.29; SFX.jump(panOf(f.x));
+        netEmit({ type: 'ev', k: 'sfx', n: 'jump', p: panOf(f.x) });
+      }
     }
 
-    if (justPressed[map.rage]) triggerMove(f, 'rageart');
-    else if (justPressed[map.ganja]) triggerMove(f, 'ganja');
-    else if (justPressed[map.thr]) triggerMove(f, 'throw');
-    else if (justPressed[map.lp]) triggerMove(f, 'lp');
-    else if (justPressed[map.rp]) {
+    if (jp[map.rage]) triggerMove(f, 'rageart');
+    else if (jp[map.ganja]) triggerMove(f, 'ganja');
+    else if (jp[map.thr]) triggerMove(f, 'throw');
+    else if (jp[map.lp]) triggerMove(f, 'lp');
+    else if (jp[map.rp]) {
       if (holdingForward && !f.move) triggerMove(f, 'launcher');
       else if (holdingBack && !f.move) triggerMove(f, 'powercrush');
       else triggerMove(f, 'rp');
     }
-    else if (justPressed[map.lk]) triggerMove(f, 'lk');
-    else if (justPressed[map.rk]) {
+    else if (jp[map.lk]) triggerMove(f, 'lk');
+    else if (jp[map.rk]) {
       if (holdingForward && !f.move) triggerMove(f, 'sweep');
       else triggerMove(f, 'rk');
     }
+  }
+
+  function readHumanInput(f, other, isP1) {
+    applyFighterInput(f, other, keys, justPressed, isP1 ? P1_MAP : P2_MAP);
   }
 
   function runAI(ai, target) {
@@ -4461,6 +4656,24 @@
     }
   }
 
+  function emitImpactFX(o) {
+    if (o.cnt) spawnSparks(o.x, o.y, o.z, o.col, o.cnt, o.spd);
+    if (o.swR) spawnShockwave(o.x, o.y, o.z, o.col, o.swR);
+    if (o.shk) state.shake = Math.max(state.shake, o.shk);
+    if (o.sfx && SFX[o.sfx]) {
+      if (o.sfx === 'whoosh') SFX.whoosh(!!o.hv, o.p);
+      else SFX[o.sfx](o.p);
+    }
+    if (o.sfx2 && SFX[o.sfx2]) SFX[o.sfx2](o.p);
+    if (o.call) pushCallout(o.call, o.cls || '');
+    if (o.banMain) showBanner(o.banMain, o.banSub || '', o.banDur || 1100);
+  }
+
+  function triggerImpactFX(o) {
+    emitImpactFX(o);
+    netEmit({ type: 'ev', k: 'fx', o });
+  }
+
   function resolveHit(att, def) {
     const m = att.move;
     const { dist, fx, fz, rx, rz } = getAxes(att, def);
@@ -4468,7 +4681,7 @@
 
     const lateralDot = Math.abs((def.vx * rx) + (def.vz * rz));
     if (def.sidestepTimer > 4 && m.level !== 'throw' && !m.isRageArt && lateralDot > 0.02) {
-      pushCallout('SIDESTEP EVADE!', 'sidestep'); return;
+      triggerImpactFX({ call: 'SIDESTEP EVADE!', cls: 'sidestep' }); return;
     }
     if (m.level === 'high' && def.crouching && def.y < 0.1) return;
 
@@ -4478,22 +4691,21 @@
     const hx = (att.x + def.x) * 0.5;
     const hy = def.y + (m.level === 'low' ? 0.45 : 1.35);
     const hz = (att.z + def.z) * 0.5;
+    const hPan = panOf(hx);
 
     if (blocked) {
       def.hp = Math.max(1, def.hp - m.dmg * 0.15);
       def.blockstun = 11;
       def.vx = fx * m.push * 0.14; def.vz = fz * m.push * 0.14;
       if (!att.ganjaUsed) att.ganjaCharge = Math.min(100, att.ganjaCharge + 8);
-      spawnSparks(hx, hy, hz, '#38bdf8', 10, 0.14);
-      spawnShockwave(hx, hy, hz, '#38bdf8', 0.95);
-      SFX.block(panOf(hx)); return;
+      triggerImpactFX({ x: hx, y: hy, z: hz, col: '#38bdf8', cnt: 10, spd: 0.14, swR: 0.95, sfx: 'block', p: hPan });
+      return;
     }
 
     if (def.move && def.move.armor && m.level !== 'throw' && !m.isRageArt && def.moveTimer < def.move.startup + def.move.active) {
       def.hp = Math.max(1, def.hp - m.dmg * 0.5);
-      spawnSparks(hx, hy, hz, '#ffffff', 10, 0.16);
-      spawnShockwave(hx, hy, hz, '#ffffff', 1.15);
-      SFX.block(panOf(hx)); pushCallout('ARMOR ABSORB!', 'wall'); return;
+      triggerImpactFX({ x: hx, y: hy, z: hz, col: '#ffffff', cnt: 10, spd: 0.16, swR: 1.15, sfx: 'block', p: hPan, call: 'ARMOR ABSORB!', cls: 'wall' });
+      return;
     }
 
     const isCounter = !!(def.move && def.moveTimer < def.move.startup);
@@ -4509,31 +4721,34 @@
     def.comboHits++; def.comboDmg += finalDmg; def.comboResetTimer = 70;
     if (!att.ganjaUsed) att.ganjaCharge = Math.min(100, att.ganjaCharge + 16);
     if (!def.ganjaUsed) def.ganjaCharge = Math.min(100, def.ganjaCharge + 12);
-    if (isCounter) pushCallout('COUNTER HIT!', 'counter');
-    if (m.electric) pushCallout('ELECTRIC LAUNCHER!', 'rage');
 
-    spawnSparks(hx, hy, hz, m.spark, m.isRageArt ? 32 : (m.dmg >= 13 ? 22 : 14), m.isRageArt ? 0.28 : 0.21);
     if (m.launch > 0) spawnSparks(def.x, def.y + 0.5, def.z, m.spark, 10, 0.25);
-    spawnShockwave(hx, hy, hz, m.spark, m.isRageArt ? 2.4 : (m.dmg >= 13 ? 1.55 : 0.95));
     if (m.isRageArt || m.electric || m.dmg >= 13 || m.level === 'throw' || isCounter) {
       state.hitStop = Math.max(state.hitStop, m.isRageArt ? 6 : 3);
     }
-    state.shake = m.isRageArt ? 0.42 : m.dmg >= 14 ? 0.22 : 0.11;
-    const hPan = panOf(hx);
-    if (m.electric) SFX.electric(hPan);
-    else if (m.level === 'throw') SFX.throwSlam(hPan);
-    else if (m.dmg >= 14 || m.isRageArt) SFX.hitHeavy(hPan);
-    else SFX.hitLight(hPan);
-    if (isCounter) SFX.counter(hPan);
+    const sfxMain = m.electric ? 'electric' : (m.level === 'throw' ? 'throwSlam' : ((m.dmg >= 14 || m.isRageArt) ? 'hitHeavy' : 'hitLight'));
+    const callTxt = isCounter ? 'COUNTER HIT!' : (m.electric ? 'ELECTRIC LAUNCHER!' : '');
+    const callCls = isCounter ? 'counter' : (m.electric ? 'rage' : '');
+    triggerImpactFX({
+      x: hx, y: hy, z: hz, col: m.spark,
+      cnt: m.isRageArt ? 32 : (m.dmg >= 13 ? 22 : 14),
+      spd: m.isRageArt ? 0.28 : 0.21,
+      swR: m.isRageArt ? 2.4 : (m.dmg >= 13 ? 1.55 : 0.95),
+      shk: m.isRageArt ? 0.42 : m.dmg >= 14 ? 0.22 : 0.11,
+      sfx: sfxMain, sfx2: isCounter ? 'counter' : '', p: hPan,
+      call: callTxt, cls: callCls
+    });
 
     if (m.dmg >= 14 || m.electric || m.isRageArt || m.level === 'throw') {
-      speakLine(att.def, m.isRageArt ? 'rage' : 'hit', !!m.isRageArt, att.side);
+      const vCat = m.isRageArt ? 'rage' : 'hit';
+      speakLine(att.def, vCat, !!m.isRageArt, att.side);
+      netEmit({ type: 'ev', k: 'voice', id: att.def.id, cat: vCat, s: att.side, f: m.isRageArt ? 1 : 0 });
     }
 
     if (def.hp <= 30 && def.hp > 0 && !def.rageUsed) def.rage = true;
   }
 
-  function applyGanjaBeat(att, def, fx, fz, pct, sparkCol, sndFn, yLaunch, isFinisher) {
+  function applyGanjaBeat(att, def, fx, fz, pct, sparkCol, sndName, yLaunch, isFinisher) {
     const dmg = def.maxHp * pct;
     def.hp = Math.max(0, def.hp - dmg);
     def.move = null; def.queuedMove = null; def.guarding = false;
@@ -4541,18 +4756,18 @@
     def.comboHits++; def.comboDmg += dmg; def.comboResetTimer = 75;
     if (yLaunch > 0) def.vy = yLaunch;
     const hx = (att.x + def.x) * 0.5, hy = def.y + 1.35, hz = (att.z + def.z) * 0.5;
-    spawnSparks(hx, hy, hz, sparkCol, isFinisher ? 34 : 14, isFinisher ? 0.30 : 0.19);
-    spawnShockwave(hx, hy, hz, sparkCol, isFinisher ? 2.6 : 1.1);
-    if (sndFn) sndFn(panOf(hx));
+    triggerImpactFX({
+      x: hx, y: hy, z: hz, col: sparkCol,
+      cnt: isFinisher ? 34 : 14, spd: isFinisher ? 0.30 : 0.19,
+      swR: isFinisher ? 2.6 : 1.1, shk: isFinisher ? 0.45 : 0.14,
+      sfx: sndName || '', p: panOf(hx),
+      call: isFinisher ? 'X-RAY! BONE BREAKER -25% HP!' : '', cls: isFinisher ? 'rage' : ''
+    });
     if (isFinisher) {
       def.vx = fx * 0.34; def.vz = fz * 0.34;
       state.xrayTimer = 26;
       state.xrayTarget = def;
       state.hitStop = 7;
-      state.shake = 0.45;
-      pushCallout('X-RAY! BONE BREAKER -25% HP!', 'rage');
-    } else {
-      state.shake = 0.14;
     }
     if (def.hp <= 30 && def.hp > 0 && !def.rageUsed) def.rage = true;
   }
@@ -4589,7 +4804,7 @@
         if (f.ganjaBeat === 0 && f.moveTimer >= 8) {
           if (dist <= m.range + 0.45) {
             f.ganjaBeat = 1; f.ganjaLocked = true;
-            applyGanjaBeat(f, other, fx, fz, 0.04, '#10b981', SFX.hitLight, 0, false);
+            applyGanjaBeat(f, other, fx, fz, 0.04, '#10b981', 'hitLight', 0, false);
           } else {
             f.ganjaBeat = -1;
           }
@@ -4599,14 +4814,14 @@
             other.vx = 0; other.vz = 0;
           }
           if (f.ganjaBeat === 1 && f.moveTimer >= 20) {
-            f.ganjaBeat = 2; applyGanjaBeat(f, other, fx, fz, 0.04, '#ffd54a', SFX.hitLight, 0, false);
+            f.ganjaBeat = 2; applyGanjaBeat(f, other, fx, fz, 0.04, '#ffd54a', 'hitLight', 0, false);
           } else if (f.ganjaBeat === 2 && f.moveTimer >= 34) {
-            f.ganjaBeat = 3; applyGanjaBeat(f, other, fx, fz, 0.05, '#c084fc', SFX.electric, 0.15, false);
+            f.ganjaBeat = 3; applyGanjaBeat(f, other, fx, fz, 0.05, '#c084fc', 'electric', 0.15, false);
           } else if (f.ganjaBeat === 3 && f.moveTimer >= 48) {
-            f.ganjaBeat = 4; applyGanjaBeat(f, other, fx, fz, 0.05, '#38bdf8', SFX.hitHeavy, 0.12, false);
+            f.ganjaBeat = 4; applyGanjaBeat(f, other, fx, fz, 0.05, '#38bdf8', 'hitHeavy', 0.12, false);
           } else if (f.ganjaBeat === 4 && f.moveTimer >= 62) {
             f.ganjaBeat = 5; f.ganjaLocked = false;
-            applyGanjaBeat(f, other, fx, fz, 0.07, '#ff1e38', SFX.xrayCrack, 0.28, true);
+            applyGanjaBeat(f, other, fx, fz, 0.07, '#ff1e38', 'xrayCrack', 0.28, true);
           }
         }
         f.hitDone = true;
@@ -4631,7 +4846,11 @@
 
     if (f.y > 0 || f.vy !== 0) {
       f.y += f.vy * dtScale; f.vy -= 0.017 * dtScale;
-      if (f.y <= 0) { f.y = 0; f.vy = 0; SFX.land(panOf(f.x)); spawnSparks(f.x, 0.06, f.z, '#cbd5e1', 5, 0.08); if (f.hitstun > 0) f.hitstun = Math.min(f.hitstun, 10); }
+      if (f.y <= 0) {
+        f.y = 0; f.vy = 0;
+        triggerImpactFX({ x: f.x, y: 0.06, z: f.z, col: '#cbd5e1', cnt: 5, spd: 0.08, sfx: 'land', p: panOf(f.x) });
+        if (f.hitstun > 0) f.hitstun = Math.min(f.hitstun, 10);
+      }
     }
 
     const r = Math.hypot(f.x, f.z);
@@ -4642,9 +4861,7 @@
         f.wallSplat = 22; f.hitstun = 24;
         f.vx = -nx * 0.16; f.vz = -nz * 0.16;
         f.hp = Math.max(0, f.hp - 5);
-        spawnSparks(f.x, 1.3, f.z, '#f97316', 16, 0.22);
-        spawnShockwave(f.x, 1.3, f.z, '#f97316', 1.4);
-        pushCallout('WALL SPLAT! +5', 'wall'); SFX.wallSplat(panOf(f.x)); state.shake = 0.26;
+        triggerImpactFX({ x: f.x, y: 1.3, z: f.z, col: '#f97316', cnt: 16, spd: 0.22, swR: 1.4, shk: 0.26, sfx: 'wallSplat', p: panOf(f.x), call: 'WALL SPLAT! +5', cls: 'wall' });
       }
     }
 
@@ -4663,6 +4880,87 @@
     }
   }
 
+  function triggerFightCue(roundNum) {
+    SFX.fightCall();
+    showBanner('FIGHT!', 'SHURU KARO!', 650);
+    const fightClip = roundNum >= 3 ? 'ann_fight_final' : 'ann_fight';
+    const fightCallObj = roundNum >= 3
+      ? { enIn: 'Fight! Shuru karo!', hi: 'Fight! शुरू करो!', ph: 'Fight! Shuroo karo!' }
+      : (roundNum === 2
+        ? { enIn: 'Fight! Bajao!', hi: 'Fight! बजाओ!', ph: 'Fight! Bajaao!' }
+        : { enIn: 'Fight! Ladai shuru!', hi: 'Fight! लड़ाई शुरू!', ph: 'Fight! Ladaaee shuroo!' });
+    const waitMs = Math.max(0, activeAnnClipEndAt - Date.now() + 70);
+    clearTimeout(_fightAudioTimer);
+    _fightAudioTimer = setTimeout(() => {
+      if (!state.playing || state.round !== roundNum || state.roundPhase === 'ko') return;
+      playVoiceClip(fightClip, {
+        rate: 1.05,
+        fallback: () => speakAnnouncer(fightCallObj, { force: false, duckMs: 1300, blockMs: 950, pitch: 1.40, rate: 1.10 })
+      });
+    }, waitMs);
+  }
+
+  function triggerKoCue(kind, winDef, winSide) {
+    if (kind !== 'time') SFX.ko();
+    const bannerMainTxt = kind === 'perfect' ? 'PERFECT!' : (kind === 'time' ? 'TIME OVER' : 'K.O.!');
+    showBanner(bannerMainTxt, winDef.name + ' WINS', 2000);
+    const wName = winDef.announcerName || winDef.name;
+    const wHi = winDef.announcerHi || wName;
+    const verb = winDef.female
+      ? { enIn: 'jeet gayi!', hi: 'जीत गई!', ph: 'jeet gayee!' }
+      : { enIn: 'jeet gaye!', hi: 'जीत गए!', ph: 'jeet gayay!' };
+    const prefix = kind === 'perfect'
+      ? { enIn: 'K O! Shandaar Perfect', hi: 'K O! शानदार Perfect', ph: 'Kay Oh! Shaandaar Perfect' }
+      : kind === 'time'
+        ? { enIn: 'Time over', hi: 'Time over', ph: 'Time over' }
+        : { enIn: 'K O', hi: 'K O', ph: 'Kay Oh' };
+    const koClip = kind === 'perfect' ? 'ann_perfect' : (kind === 'time' ? 'ann_timeover' : 'ann_ko');
+    const winClip = 'ann_win_' + winDef.id;
+    const playWinnerLine = () => { if (state.playing) speakLine(winDef, 'win', true, winSide); };
+    const playWinCall = () => {
+      if (!state.playing) return;
+      playVoiceClip(winClip, {
+        interrupt: false, rate: 1.03, onEnd: playWinnerLine,
+        fallback: () => {
+          speakAnnouncer({ enIn: wName + ' ' + verb.enIn, hi: wHi + ' ' + verb.hi, ph: wName + ' ' + verb.ph }, { force: false, duckMs: 2200, blockMs: 1800 });
+          speakLine(winDef, 'win', true, winSide, { queueAfterAnnouncer: true });
+        }
+      });
+    };
+    playVoiceClip(koClip, {
+      rate: 1.04, onEnd: playWinCall,
+      fallback: () => {
+        speakAnnouncer({ enIn: prefix.enIn + '! ' + wName + ' ' + verb.enIn, hi: prefix.hi + '! ' + wHi + ' ' + verb.hi, ph: prefix.ph + '! ' + wName + ' ' + verb.ph }, { force: true, duckMs: 3200, blockMs: 2500 });
+        speakLine(winDef, 'win', true, winSide, { queueAfterAnnouncer: true });
+      }
+    });
+    const isMatchOver = state.p1Wins >= 2 || state.p2Wins >= 2;
+    const iWon = state.mode === 'online' ? ((net.role === 'guest' && winSide === 2) || (net.role === 'host' && winSide === 1)) : (winSide === 1 || state.mode === '2p');
+    setTimeout(() => {
+      if (iWon) { if (isMatchOver) SFX.matchWinFanfare(); else SFX.winFanfare(); }
+      else SFX.loseStinger();
+    }, 380);
+  }
+
+  function openPostMatchModal(winnerName, p1Wins, p2Wins) {
+    state.roundPhase = 'over';
+    document.getElementById('post-title').textContent = winnerName + ' WINS!';
+    document.getElementById('post-sub').textContent = 'Score: ' + p1Wins + ' - ' + p2Wins;
+    const remBtn = document.getElementById('btn-rematch');
+    const note = document.getElementById('post-online-note');
+    const charSelBtn = document.getElementById('btn-charselect');
+    if (state.mode === 'online' && net.role === 'guest') {
+      if (remBtn) remBtn.style.display = 'none';
+      if (note) { note.style.display = 'block'; note.textContent = 'Waiting for Host (Player 1) to start Rematch or return to Menu...'; }
+      if (charSelBtn) charSelBtn.textContent = 'LEAVE ROOM';
+    } else {
+      if (remBtn) remBtn.style.display = '';
+      if (note) note.style.display = 'none';
+      if (charSelBtn) charSelBtn.textContent = 'SELECT MENU';
+    }
+    document.getElementById('post-modal').classList.add('open');
+  }
+
   function checkRoundEnd() {
     if (state.roundPhase !== 'fight' || state.mode === 'practice') return;
     const p1Dead = f1.hp <= 0, p2Dead = f2.hp <= 0, timeUp = state.timer <= 0;
@@ -4673,79 +4971,20 @@
     stopBGM();
     clearTimeout(_dialogTimer);
     clearTimeout(_fightAudioTimer);
-    let p1WonRound = false;
-    const announceRoundResult = (kind, winDef, winSide) => {
-      const wName = winDef.announcerName || winDef.name;
-      const wHi = winDef.announcerHi || wName;
-      const verb = winDef.female
-        ? { enIn: 'jeet gayi!', hi: 'जीत गई!', ph: 'jeet gayee!' }
-        : { enIn: 'jeet gaye!', hi: 'जीत गए!', ph: 'jeet gayay!' };
-      const prefix = kind === 'perfect'
-        ? { enIn: 'K O! Shandaar Perfect', hi: 'K O! शानदार Perfect', ph: 'Kay Oh! Shaandaar Perfect' }
-        : kind === 'time'
-          ? { enIn: 'Time over', hi: 'Time over', ph: 'Time over' }
-          : { enIn: 'K O', hi: 'K O', ph: 'Kay Oh' };
-      const koClip = kind === 'perfect' ? 'ann_perfect' : (kind === 'time' ? 'ann_timeover' : 'ann_ko');
-      const winClip = 'ann_win_' + winDef.id;
-      const playWinnerLine = () => {
-        if (!state.playing) return;
-        speakLine(winDef, 'win', true, winSide);
-      };
-      const playWinCall = () => {
-        if (!state.playing) return;
-        playVoiceClip(winClip, {
-          interrupt: false,
-          rate: 1.03,
-          onEnd: playWinnerLine,
-          fallback: () => {
-            speakAnnouncer({
-              enIn: wName + ' ' + verb.enIn,
-              hi: wHi + ' ' + verb.hi,
-              ph: wName + ' ' + verb.ph
-            }, { force: false, duckMs: 2200, blockMs: 1800 });
-            speakLine(winDef, 'win', true, winSide, { queueAfterAnnouncer: true });
-          }
-        });
-      };
-      playVoiceClip(koClip, {
-        rate: 1.04,
-        onEnd: playWinCall,
-        fallback: () => {
-          speakAnnouncer({
-            enIn: prefix.enIn + '! ' + wName + ' ' + verb.enIn,
-            hi: prefix.hi + '! ' + wHi + ' ' + verb.hi,
-            ph: prefix.ph + '! ' + wName + ' ' + verb.ph
-          }, { force: true, duckMs: 3200, blockMs: 2500 });
-          speakLine(winDef, 'win', true, winSide, { queueAfterAnnouncer: true });
-        }
-      });
-    };
+    let winSide = 1, kind = 'ko';
     if (p1Dead && !p2Dead) {
-      f1.ko = true; f2.victory = true; state.p2Wins++; SFX.ko();
-      showBanner('K.O.!', f2.def.name + ' WINS', 2000);
-      announceRoundResult(f2.hp >= 99.5 ? 'perfect' : 'ko', f2.def, 2);
+      f1.ko = true; f2.victory = true; state.p2Wins++; winSide = 2; kind = f2.hp >= 99.5 ? 'perfect' : 'ko';
     } else if (p2Dead && !p1Dead) {
-      f2.ko = true; f1.victory = true; state.p1Wins++; SFX.ko();
-      p1WonRound = true;
-      showBanner(f1.hp >= 99.5 ? 'PERFECT!' : 'K.O.!', f1.def.name + ' WINS', 2000);
-      announceRoundResult(f1.hp >= 99.5 ? 'perfect' : 'ko', f1.def, 1);
+      f2.ko = true; f1.victory = true; state.p1Wins++; winSide = 1; kind = f1.hp >= 99.5 ? 'perfect' : 'ko';
     } else {
-      const timeWinner = f1.hp >= f2.hp ? f1 : f2;
-      const winSide = timeWinner === f1 ? 1 : 2;
-      timeWinner.victory = true;
-      if (winSide === 1) { state.p1Wins++; p1WonRound = true; } else { state.p2Wins++; }
-      showBanner('TIME OVER', timeWinner.def.name + ' WINS', 2000);
-      announceRoundResult('time', timeWinner.def, winSide);
+      const tw = f1.hp >= f2.hp ? f1 : f2;
+      winSide = tw === f1 ? 1 : 2;
+      tw.victory = true; kind = 'time';
+      if (winSide === 1) state.p1Wins++; else state.p2Wins++;
     }
-    const isMatchOver = state.p1Wins >= 2 || state.p2Wins >= 2;
-    setTimeout(() => {
-      if (p1WonRound || state.mode === '2p') {
-        if (isMatchOver) SFX.matchWinFanfare();
-        else SFX.winFanfare();
-      } else {
-        SFX.loseStinger();
-      }
-    }, 380);
+    const winDef = winSide === 1 ? f1.def : f2.def;
+    triggerKoCue(kind, winDef, winSide);
+    netEmit({ type: 'ev', k: 'ko', kind, wSide: winSide, p1w: state.p1Wins, p2w: state.p2Wins });
     updateHUD();
   }
 
@@ -4777,28 +5016,16 @@
 
       const dtScale = state.hitStop > 0 ? 0.08 : rawDt * 60 * state.timeScale;
 
-      if (state.roundPhase === 'intro') {
+      if (state.mode === 'online' && net.role === 'guest') {
+        syncGuestInputs(now);
+        stepOnlineGuestInterpolation(dtScale);
+        updateHUD();
+      } else if (state.roundPhase === 'intro') {
         state.phaseTimer -= rawDt * 60;
         if (state.phaseTimer <= 18 && !state.fightAnnounced) {
           state.fightAnnounced = true;
-          SFX.fightCall();
-          showBanner('FIGHT!', 'SHURU KARO!', 650);
-          const fightClip = state.round >= 3 ? 'ann_fight_final' : 'ann_fight';
-          const fightCallObj = state.round >= 3
-            ? { enIn: 'Fight! Shuru karo!', hi: 'Fight! शुरू करो!', ph: 'Fight! Shuroo karo!' }
-            : (state.round === 2
-              ? { enIn: 'Fight! Bajao!', hi: 'Fight! बजाओ!', ph: 'Fight! Bajaao!' }
-              : { enIn: 'Fight! Ladai shuru!', hi: 'Fight! लड़ाई शुरू!', ph: 'Fight! Ladaaee shuroo!' });
-          const curRound = state.round;
-          const waitMs = Math.max(0, activeAnnClipEndAt - Date.now() + 70);
-          clearTimeout(_fightAudioTimer);
-          _fightAudioTimer = setTimeout(() => {
-            if (!state.playing || state.round !== curRound || state.roundPhase === 'ko') return;
-            playVoiceClip(fightClip, {
-              rate: 1.05,
-              fallback: () => speakAnnouncer(fightCallObj, { force: false, duckMs: 1300, blockMs: 950, pitch: 1.40, rate: 1.10 })
-            });
-          }, waitMs);
+          triggerFightCue(state.round);
+          netEmit({ type: 'ev', k: 'fight', r: state.round });
         }
         if (state.phaseTimer <= 0) state.roundPhase = 'fight';
       } else if (state.roundPhase === 'fight') {
@@ -4812,7 +5039,12 @@
         }
         readHumanInput(f1, f2, true);
         if (state.mode === '2p') readHumanInput(f2, f1, false);
-        else runAI(f2, f1);
+        else if (state.mode === 'online') {
+          applyFighterInput(f2, f1, net.remoteKeys, net.remoteJust, NET_MAP);
+          for (const rk in net.remoteJust) net.remoteJust[rk] = false;
+        } else {
+          runAI(f2, f1);
+        }
 
         stepFighter(f1, f2, dtScale);
         stepFighter(f2, f1, dtScale);
@@ -4825,15 +5057,17 @@
         state.phaseTimer -= rawDt * 60;
         if (state.phaseTimer <= 0) {
           if (state.p1Wins >= 2 || state.p2Wins >= 2) {
-            state.roundPhase = 'over';
             const winner = state.p1Wins >= 2 ? f1.def.name : f2.def.name;
-            document.getElementById('post-title').textContent = winner + ' WINS!';
-            document.getElementById('post-sub').textContent = 'Score: ' + state.p1Wins + ' - ' + state.p2Wins;
-            document.getElementById('post-modal').classList.add('open');
+            openPostMatchModal(winner, state.p1Wins, state.p2Wins);
+            netEmit({ type: 'ev', k: 'over', w: winner, p1w: state.p1Wins, p2w: state.p2Wins });
           } else {
             startRound(state.round + 1);
           }
         }
+      }
+
+      if (state.mode === 'online' && net.role === 'host' && net.connected) {
+        sendHostSnapshot(now);
       }
 
       for (const k in justPressed) justPressed[k] = false;
@@ -4999,6 +5233,540 @@
     }
   }
 
+  // ============================================================
+  // 7. ONLINE 1V1 MULTIPLAYER ENGINE (WebRTC P2P + EMQX WSS Relay)
+  // ============================================================
+  const _scriptPromises = {};
+  function loadScriptMulti(key, urls) {
+    if (_scriptPromises[key]) return _scriptPromises[key];
+    _scriptPromises[key] = new Promise((resolve, reject) => {
+      let i = 0;
+      const next = () => {
+        if (i >= urls.length) { delete _scriptPromises[key]; reject(new Error('CDN load failed: ' + key)); return; }
+        const s = document.createElement('script');
+        s.src = urls[i++]; s.async = true;
+        s.onload = () => resolve();
+        s.onerror = () => { s.remove(); next(); };
+        document.head.appendChild(s);
+      };
+      next();
+    });
+    return _scriptPromises[key];
+  }
+
+  function ensurePeerJS() {
+    if (typeof window.Peer !== 'undefined') return Promise.resolve();
+    return loadScriptMulti('peerjs', [
+      'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
+      'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'
+    ]);
+  }
+
+  function ensureMQTT() {
+    if (typeof window.mqtt !== 'undefined') return Promise.resolve();
+    return loadScriptMulti('mqtt', [
+      'https://cdn.jsdelivr.net/npm/mqtt@5.17.0/dist/mqtt.min.js',
+      'https://unpkg.com/mqtt@5.17.0/dist/mqtt.min.js'
+    ]);
+  }
+
+  function packFighter(f) {
+    return [
+      Number(f.x.toFixed(3)), Number(f.y.toFixed(3)), Number(f.z.toFixed(3)),
+      Number(f.vx.toFixed(3)), Number(f.vz.toFixed(3)), Number(f.facingYaw.toFixed(3)),
+      Number(f.hp.toFixed(2)), f.rage ? 1 : 0, f.rageUsed ? 1 : 0,
+      Number(f.ganjaCharge.toFixed(1)), f.ganjaUsed ? 1 : 0,
+      f.move ? (f.move._key || '') : '', Number(f.moveTimer.toFixed(1)),
+      Math.round(f.hitstun), Math.round(f.blockstun), Math.round(f.wallSplat),
+      Math.round(f.sidestepTimer), f.sidestepDir, f.walking,
+      f.crouching ? 1 : 0, f.guarding ? 1 : 0, f.ko ? 1 : 0, f.victory ? 1 : 0,
+      f.comboHits, Number(f.comboDmg.toFixed(1))
+    ];
+  }
+
+  function applyFighterPack(f, a, targetSlot) {
+    if (!f || !a) return;
+    const prevMoveKey = f.move ? f.move._key : '';
+    const nextMoveKey = a[11];
+    const jumpReset = Math.hypot(a[0] - f.x, a[2] - f.z) > 1.8;
+    if (jumpReset) {
+      f.x = a[0]; f.y = a[1]; f.z = a[2]; f.facingYaw = a[5]; f.curYaw = a[5];
+    }
+    net[targetSlot] = { x: a[0], y: a[1], z: a[2], yaw: a[5] };
+    f.vx = a[3]; f.vz = a[4];
+    f.hp = a[6]; f.rage = !!a[7]; f.rageUsed = !!a[8];
+    f.ganjaCharge = a[9]; f.ganjaUsed = !!a[10];
+    if (nextMoveKey !== prevMoveKey) {
+      f.move = nextMoveKey ? (MOVES[nextMoveKey] || null) : null;
+      f.moveTimer = a[12];
+      if (f.move && !f.move.isGanja && !f.move.isRageArt) {
+        SFX.whoosh(f.move.dmg >= 12 || f.move.pose === 'highkick', panOf(f.x));
+      }
+    } else if (f.move) {
+      f.moveTimer += (a[12] - f.moveTimer) * 0.45;
+    }
+    f.hitstun = a[13]; f.blockstun = a[14]; f.wallSplat = a[15];
+    f.sidestepTimer = a[16]; f.sidestepDir = a[17]; f.walking = a[18];
+    f.crouching = !!a[19]; f.guarding = !!a[20]; f.ko = !!a[21]; f.victory = !!a[22];
+    f.comboHits = a[23]; f.comboDmg = a[24];
+  }
+
+  function stepOnlineGuestInterpolation(dtScale) {
+    for (const [f, t] of [[f1, net.targetF1], [f2, net.targetF2]]) {
+      if (!f || !t) continue;
+      f.x += (t.x - f.x) * 0.42;
+      f.y += (t.y - f.y) * 0.50;
+      f.z += (t.z - f.z) * 0.42;
+      f.facingYaw = t.yaw;
+      if (f.move) f.moveTimer += dtScale * (f.move.isGanja ? 1.0 : f.def.speedMul);
+    }
+  }
+
+  function readGuestHeld() {
+    const l = !!(keys[P1_MAP.left] || keys[P2_MAP.left]);
+    const r = !!(keys[P1_MAP.right] || keys[P2_MAP.right]);
+    const h = (r ? 1 : 0) - (l ? 1 : 0);
+    const c = (keys[P1_MAP.crouch] || keys[P2_MAP.crouch]) ? 1 : 0;
+    const g = (keys[P1_MAP.guard] || keys[P2_MAP.guard]) ? 1 : 0;
+    return { h, c, g };
+  }
+
+  function onGuestInputPress(k) {
+    if (state.mode !== 'online' || net.role !== 'guest' || !net.connected || !state.playing || state.roundPhase !== 'fight') return;
+    let act = '';
+    for (const map of [P1_MAP, P2_MAP]) {
+      for (const name of ['up', 'down', 'jump', 'lp', 'rp', 'lk', 'rk', 'thr', 'ganja', 'rage']) {
+        if (map[name] === k) { act = name; break; }
+      }
+      if (act) break;
+    }
+    if (!act) return;
+    const { h, c, g } = readGuestHeld();
+    netSend({ type: 'act', a: act, h, c, g });
+  }
+
+  function syncGuestInputs(now) {
+    if (!net.connected) return;
+    const { h, c, g } = readGuestHeld();
+    const sig = h + ',' + c + ',' + g;
+    if (sig !== net.lastHeldSig || now - net.lastInpSentAt >= 48) {
+      net.lastHeldSig = sig;
+      net.lastInpSentAt = now;
+      netSend({ type: 'inp', h, c, g });
+    }
+  }
+
+  function sendHostSnapshot(now) {
+    if (now - net.lastSnapAt < 36 || !f1 || !f2) return;
+    net.lastSnapAt = now;
+    netSend({
+      type: 'snap', seq: ++net.snapSeq,
+      r: state.round, p1w: state.p1Wins, p2w: state.p2Wins,
+      ph: state.roundPhase, tm: state.timer, pt: Math.round(state.phaseTimer),
+      ts: Number(state.timeScale.toFixed(2)), hs: state.hitStop,
+      xr: state.xrayTimer, xt: state.xrayTarget ? state.xrayTarget.side : 0,
+      rc: state.rageCutscene, ra: state.rageAttacker ? state.rageAttacker.side : 0,
+      fa: state.fightAnnounced ? 1 : 0,
+      f1: packFighter(f1), f2: packFighter(f2)
+    });
+  }
+
+  function netSend(obj) {
+    if (net.activeTransport === 'p2p' && net.conn && net.conn.open) {
+      try { net.conn.send(obj); } catch (_) {}
+      return;
+    }
+    if (net.mqttClient && net.mqttClient.connected && net.roomCode) {
+      const topic = 'ksvm/t7/' + net.roomCode + '/' + (net.role === 'host' ? 'h2g' : 'g2h');
+      try { net.mqttClient.publish(topic, JSON.stringify({ ...obj, sid: net.sid }), { qos: 0 }); } catch (_) {}
+    }
+  }
+
+  function setOnlineStatus(msg, isErr) {
+    net.statusText = msg;
+    const el = document.getElementById('online-status');
+    if (el) {
+      el.textContent = msg;
+      el.style.color = isErr ? '#fca5a5' : (net.connected ? '#86efac' : '#cbd5e1');
+    }
+  }
+
+  function syncOnlineModalUI() {
+    const setup = document.getElementById('online-setup');
+    const room = document.getElementById('online-room');
+    const codeDisp = document.getElementById('online-code-disp');
+    const btnStart = document.getElementById('btn-online-start');
+    const waitTxt = document.getElementById('online-wait-txt');
+    const stageRow = document.getElementById('online-stage-row');
+    const pickLbl = document.getElementById('online-pick-lbl');
+    const lobbyBtn = document.getElementById('btn-online-lobby');
+
+    if (lobbyBtn) {
+      lobbyBtn.style.display = state.mode === 'online' ? 'inline-block' : 'none';
+      lobbyBtn.textContent = net.connected ? ('ONLINE: ' + net.roomCode) : (net.roomCode ? ('ROOM: ' + net.roomCode) : 'ROOM LOBBY');
+    }
+    if (!setup || !room) return;
+
+    const inRoom = net.role !== 'none' && !!net.roomCode;
+    setup.style.display = inRoom ? 'none' : 'flex';
+    room.style.display = inRoom ? 'flex' : 'none';
+    if (codeDisp) codeDisp.textContent = net.roomCode || '-----';
+
+    document.getElementById('online-slot-p1').classList.toggle('me', net.role === 'host');
+    document.getElementById('online-slot-p2').classList.toggle('me', net.role === 'guest');
+    document.getElementById('online-p1-img').src = getPortraitDataURL(state.p1Char);
+    document.getElementById('online-p2-img').src = getPortraitDataURL(state.p2Char);
+    document.getElementById('online-p1-name').textContent = state.p1Char.name;
+    document.getElementById('online-p2-name').textContent = net.connected ? state.p2Char.name : (net.role === 'guest' ? state.p2Char.name : 'Waiting for P2...');
+
+    if (net.role === 'host') {
+      if (btnStart) {
+        btnStart.style.display = '';
+        btnStart.disabled = !net.connected;
+        btnStart.style.opacity = net.connected ? '1' : '0.5';
+        btnStart.textContent = net.connected ? 'START 1V1 FIGHT!' : 'WAITING FOR PLAYER 2...';
+      }
+      if (waitTxt) waitTxt.style.display = 'none';
+      if (stageRow) stageRow.style.display = 'block';
+      if (pickLbl) pickLbl.textContent = 'PLAYER 1 FIGHTER (HOST)';
+    } else if (net.role === 'guest') {
+      if (btnStart) btnStart.style.display = 'none';
+      if (waitTxt) {
+        waitTxt.style.display = 'block';
+        waitTxt.textContent = net.connected ? 'Connected! Waiting for Host to start fight...' : 'Connecting to room...';
+      }
+      if (stageRow) stageRow.style.display = 'none';
+      if (pickLbl) pickLbl.textContent = 'YOUR FIGHTER (PLAYER 2)';
+    }
+
+    const cpEl = document.getElementById('online-char-pills');
+    if (cpEl) {
+      cpEl.innerHTML = '';
+      const activeChar = net.role === 'guest' ? state.p2Char : state.p1Char;
+      FIGHTERS.forEach((c) => {
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'pill' + (activeChar.id === c.id ? ' active' : '');
+        b.textContent = c.name;
+        b.onclick = () => {
+          SFX.uiClick();
+          if (net.role === 'guest') {
+            state.p2Char = c;
+            netSend({ type: 'pick', charId: c.id });
+          } else {
+            state.p1Char = c;
+            if (net.connected) netSend({ type: 'lobby', p1Id: state.p1Char.id, p2Id: state.p2Char.id, stageId: state.stageId });
+          }
+          renderMenu();
+          syncOnlineModalUI();
+        };
+        cpEl.appendChild(b);
+      });
+    }
+
+    const spEl = document.getElementById('online-stage-pills');
+    if (spEl) {
+      spEl.innerHTML = '';
+      STAGES.forEach((s) => {
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'pill' + (state.stageId === s.id ? ' active' : '');
+        b.textContent = s.name;
+        b.onclick = () => {
+          if (net.role !== 'host') return;
+          state.stageId = s.id; SFX.uiClick();
+          if (net.connected) netSend({ type: 'lobby', p1Id: state.p1Char.id, p2Id: state.p2Char.id, stageId: state.stageId });
+          renderMenu();
+          syncOnlineModalUI();
+        };
+        spEl.appendChild(b);
+      });
+    }
+
+    document.querySelectorAll('#net-transport-pills .pill').forEach((p) => {
+      p.classList.toggle('active', p.dataset.nettr === net.prefTransport);
+    });
+  }
+
+  function disconnectOnline(silent) {
+    clearTimeout(net.fallbackTimer); net.fallbackTimer = null;
+    clearInterval(net.pingTimer); net.pingTimer = null;
+    if (net.connected) {
+      try { netSend({ type: 'bye' }); } catch (_) {}
+    }
+    try { if (net.conn) net.conn.close(); } catch (_) {}
+    try { if (net.peer) net.peer.destroy(); } catch (_) {}
+    try { if (net.mqttClient) net.mqttClient.end(true); } catch (_) {}
+    net.conn = null; net.peer = null; net.mqttClient = null;
+    net.connected = false; net.role = 'none'; net.roomCode = ''; net.activeTransport = '';
+    net.pingMs = 0; net.remoteKeys = {}; net.remoteJust = {};
+    if (!silent) setOnlineStatus("Disconnected. Create a room or enter friend's code.");
+    syncOnlineModalUI();
+  }
+
+  function handleNetMessage(msg) {
+    if (!msg || !msg.type || msg.sid === net.sid) return;
+    net.lastMsgAt = Date.now();
+
+    if (msg.type === 'ping') { netSend({ type: 'pong', t: msg.t }); return; }
+    if (msg.type === 'pong') {
+      if (msg.t) net.pingMs = Math.max(1, Math.round((Date.now() - msg.t) * 0.5));
+      return;
+    }
+
+    if (msg.type === 'bye') {
+      if (net.role === 'host') {
+        net.connected = false; net.pingMs = 0;
+        setOnlineStatus('Player 2 left. Waiting for someone to join...', true);
+        if (state.playing) { pushCallout('PLAYER 2 DISCONNECTED', 'wall'); backToMenu(); openOnlineModal(); }
+      } else {
+        disconnectOnline(true);
+        setOnlineStatus('Host closed the room.', true);
+        if (state.playing) { backToMenu(); openOnlineModal(); }
+      }
+      syncOnlineModalUI();
+      return;
+    }
+
+    if (net.role === 'host') {
+      if (msg.type === 'hello') {
+        clearTimeout(net.fallbackTimer);
+        if (!net.activeTransport) net.activeTransport = 'wss';
+        net.connected = true;
+        if (msg.p2Id) {
+          const fc = FIGHTERS.find(x => x.id === msg.p2Id);
+          if (fc) state.p2Char = fc;
+        }
+        netSend({ type: 'lobby', p1Id: state.p1Char.id, p2Id: state.p2Char.id, stageId: state.stageId });
+        setOnlineStatus('Connected via ' + net.activeTransport.toUpperCase() + '! Ready to fight!');
+        renderMenu(); syncOnlineModalUI();
+      } else if (msg.type === 'pick') {
+        const fc = FIGHTERS.find(x => x.id === msg.charId);
+        if (fc) { state.p2Char = fc; renderMenu(); syncOnlineModalUI(); }
+      } else if (msg.type === 'inp') {
+        net.remoteKeys.left = msg.h < 0;
+        net.remoteKeys.right = msg.h > 0;
+        net.remoteKeys.crouch = !!msg.c;
+        net.remoteKeys.guard = !!msg.g;
+      } else if (msg.type === 'act') {
+        net.remoteKeys.left = msg.h < 0;
+        net.remoteKeys.right = msg.h > 0;
+        net.remoteKeys.crouch = !!msg.c;
+        net.remoteKeys.guard = !!msg.g;
+        if (msg.a) net.remoteJust[msg.a] = true;
+      }
+      return;
+    }
+
+    // Guest handlers
+    if (msg.type === 'lobby') {
+      clearTimeout(net.fallbackTimer);
+      if (!net.activeTransport) net.activeTransport = 'wss';
+      net.connected = true;
+      const p1 = FIGHTERS.find(x => x.id === msg.p1Id);
+      const p2 = FIGHTERS.find(x => x.id === msg.p2Id);
+      if (p1) state.p1Char = p1;
+      if (p2) state.p2Char = p2;
+      if (msg.stageId) state.stageId = msg.stageId;
+      setOnlineStatus('Connected via ' + net.activeTransport.toUpperCase() + '! Waiting for Host.');
+      renderMenu(); syncOnlineModalUI();
+    } else if (msg.type === 'start') {
+      const p1 = FIGHTERS.find(x => x.id === msg.p1Id);
+      const p2 = FIGHTERS.find(x => x.id === msg.p2Id);
+      if (p1) state.p1Char = p1;
+      if (p2) state.p2Char = p2;
+      if (msg.stageId) state.stageId = msg.stageId;
+      startMatch(true);
+    } else if (msg.type === 'snap') {
+      if (!state.playing || !f1 || !f2) return;
+      if (msg.r && msg.r !== state.round) startRound(msg.r);
+      state.p1Wins = msg.p1w; state.p2Wins = msg.p2w;
+      state.roundPhase = msg.ph; state.phaseTimer = msg.pt;
+      state.timeScale = msg.ts; state.hitStop = msg.hs;
+      state.xrayTimer = msg.xr;
+      state.xrayTarget = msg.xt === 1 ? f1 : (msg.xt === 2 ? f2 : null);
+      state.rageCutscene = msg.rc;
+      state.rageAttacker = msg.ra === 1 ? f1 : (msg.ra === 2 ? f2 : null);
+      state.fightAnnounced = !!msg.fa;
+      if (state.timer !== msg.tm) {
+        state.timer = msg.tm;
+        document.getElementById('timer-val').textContent = state.timer;
+      }
+      applyFighterPack(f1, msg.f1, 'targetF1');
+      applyFighterPack(f2, msg.f2, 'targetF2');
+    } else if (msg.type === 'ev') {
+      if (msg.k === 'round' && msg.r !== state.round) startRound(msg.r);
+      else if (msg.k === 'fight') triggerFightCue(msg.r || state.round);
+      else if (msg.k === 'sfx' && msg.n && SFX[msg.n]) SFX[msg.n](msg.p);
+      else if (msg.k === 'fx' && msg.o) emitImpactFX(msg.o);
+      else if (msg.k === 'special') emitSpecialMove(msg.s === 2 ? f2 : f1, msg.m);
+      else if (msg.k === 'voice') {
+        const vd = FIGHTERS.find(x => x.id === msg.id);
+        if (vd) speakLine(vd, msg.cat, !!msg.f, msg.s);
+      } else if (msg.k === 'ko') {
+        state.p1Wins = msg.p1w; state.p2Wins = msg.p2w;
+        state.roundPhase = 'ko';
+        stopBGM(); clearTimeout(_dialogTimer); clearTimeout(_fightAudioTimer);
+        if (msg.kind !== 'time') {
+          if (msg.wSide === 2 && f1) { f1.ko = true; f2.victory = true; }
+          else if (msg.wSide === 1 && f2) { f2.ko = true; f1.victory = true; }
+        }
+        const winDef = msg.wSide === 2 ? f2.def : f1.def;
+        triggerKoCue(msg.kind, winDef, msg.wSide);
+        updateHUD();
+      } else if (msg.k === 'over') {
+        openPostMatchModal(msg.w, msg.p1w, msg.p2w);
+      } else if (msg.k === 'menu') {
+        backToMenu(true);
+        openOnlineModal();
+      }
+    }
+  }
+
+  function startOnlinePing() {
+    clearInterval(net.pingTimer);
+    net.pingTimer = setInterval(() => {
+      if (net.connected) netSend({ type: 'ping', t: Date.now() });
+    }, 2500);
+  }
+
+  function attachPeerConn(conn, role) {
+    net.conn = conn;
+    net.activeTransport = 'p2p';
+    net.connected = true;
+    clearTimeout(net.fallbackTimer);
+    startOnlinePing();
+    conn.on('data', (data) => handleNetMessage(data));
+    conn.on('close', () => handleNetMessage({ type: 'bye' }));
+    if (role === 'host') {
+      netSend({ type: 'lobby', p1Id: state.p1Char.id, p2Id: state.p2Char.id, stageId: state.stageId });
+      setOnlineStatus('Connected via WebRTC P2P! Ready to fight!');
+    } else {
+      netSend({ type: 'hello', sid: net.sid, p2Id: state.p2Char.id });
+      setOnlineStatus('Connected via WebRTC P2P! Waiting for Host.');
+    }
+    syncOnlineModalUI();
+  }
+
+  function connectMQTT(role, code) {
+    return ensureMQTT().then(() => {
+      if (net.roomCode !== code || net.role !== role) return;
+      const client = window.mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+        clientId: 'ksvm_t7_' + role + '_' + code + '_' + net.sid,
+        clean: true,
+        connectTimeout: 8000,
+        reconnectPeriod: 3000
+      });
+      net.mqttClient = client;
+      const subTopic = 'ksvm/t7/' + code + '/' + (role === 'host' ? 'g2h' : 'h2g');
+      client.on('connect', () => {
+        client.subscribe(subTopic, (err) => {
+          if (err) return;
+          if (role === 'guest' && net.activeTransport !== 'p2p') {
+            net.activeTransport = 'wss';
+            startOnlinePing();
+            netSend({ type: 'hello', sid: net.sid, p2Id: state.p2Char.id });
+            setOnlineStatus('Connecting via WSS Relay (4G safe)...');
+          } else if (role === 'host' && !net.connected) {
+            setOnlineStatus('Room Ready (' + code + '). Share code or invite link!');
+          }
+        });
+      });
+      client.on('message', (_topic, payload) => {
+        try {
+          const obj = JSON.parse(payload.toString());
+          handleNetMessage(obj);
+        } catch (_) {}
+      });
+      client.on('error', () => {
+        if (!net.connected) setOnlineStatus('WSS Relay retrying...', true);
+      });
+    });
+  }
+
+  async function hostOnlineRoom() {
+    disconnectOnline(true);
+    state.mode = 'online';
+    document.querySelectorAll('#mode-pills .pill').forEach((x) => x.classList.toggle('active', x.dataset.mode === 'online'));
+    document.getElementById('diff-pills').style.display = 'none';
+    const code = String(Math.floor(10000 + Math.random() * 90000));
+    net.role = 'host';
+    net.roomCode = code;
+    syncOnlineModalUI();
+    setOnlineStatus('Starting room ' + code + '...');
+
+    try {
+      if (net.prefTransport !== 'p2p') await connectMQTT('host', code);
+      if (net.prefTransport !== 'wss') {
+        await ensurePeerJS();
+        const peer = new window.Peer('ksvm-t7-' + code, {
+          config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] }
+        });
+        net.peer = peer;
+        peer.on('open', () => {
+          if (!net.connected) setOnlineStatus('Room Ready (' + code + '). Share code with friend!');
+        });
+        peer.on('connection', (conn) => {
+          conn.on('open', () => attachPeerConn(conn, 'host'));
+        });
+        peer.on('error', () => {
+          if (!net.connected && net.prefTransport === 'p2p') setOnlineStatus('P2P failed; switch to AUTO or WSS RELAY.', true);
+        });
+      }
+    } catch (err) {
+      setOnlineStatus('Network error: ' + (err.message || err), true);
+    }
+  }
+
+  async function joinOnlineRoom(rawCode) {
+    const code = (rawCode || '').trim().toUpperCase();
+    if (code.length < 4) { setOnlineStatus('Enter valid Room Code (e.g. 48291).', true); return; }
+    disconnectOnline(true);
+    state.mode = 'online';
+    document.querySelectorAll('#mode-pills .pill').forEach((x) => x.classList.toggle('active', x.dataset.mode === 'online'));
+    document.getElementById('diff-pills').style.display = 'none';
+    net.role = 'guest';
+    net.roomCode = code;
+    syncOnlineModalUI();
+    setOnlineStatus('Joining room ' + code + '...');
+
+    try {
+      if (net.prefTransport === 'wss') {
+        await connectMQTT('guest', code);
+        return;
+      }
+      await ensurePeerJS();
+      const peer = new window.Peer({
+        config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] }
+      });
+      net.peer = peer;
+      peer.on('open', () => {
+        const conn = peer.connect('ksvm-t7-' + code, { reliable: true });
+        conn.on('open', () => attachPeerConn(conn, 'guest'));
+        conn.on('error', () => {
+          if (!net.connected && net.prefTransport === 'auto') connectMQTT('guest', code);
+        });
+      });
+      peer.on('error', () => {
+        if (!net.connected && net.prefTransport === 'auto') connectMQTT('guest', code);
+        else if (!net.connected) setOnlineStatus('Room not found or P2P blocked. Try WSS RELAY.', true);
+      });
+      if (net.prefTransport === 'auto') {
+        net.fallbackTimer = setTimeout(() => {
+          if (!net.connected && net.role === 'guest' && net.roomCode === code) {
+            setOnlineStatus('Switching to 4G-safe WSS Relay...');
+            connectMQTT('guest', code);
+          }
+        }, 4200);
+      }
+    } catch (err) {
+      setOnlineStatus('Could not connect: ' + (err.message || err), true);
+    }
+  }
+
+  function openOnlineModal() {
+    syncOnlineModalUI();
+    document.getElementById('online-modal').classList.add('open');
+  }
+
   function renderMenu() {
     const p1El = document.getElementById('p1-roster');
     const p2El = document.getElementById('p2-roster');
@@ -5013,7 +5781,18 @@
       b1.className = 'card' + (isP1 ? ' active-p1' : '');
       b1.innerHTML = (isP1 ? '<span class="card-badge p1">P1</span>' : '') + '<img class="card-avatar" src="' + pic + '" alt=""><div class="card-meta"><span class="card-name">' + c.name + '</span><span class="card-sub">' + c.style + '</span></div>';
       const selectCard = (sideKey, sideNum, c) => {
+        if (state.mode === 'online' && net.role === 'guest' && sideNum === 1) {
+          openOnlineModal(); return;
+        }
+        if (state.mode === 'online' && net.role === 'host' && net.connected && sideNum === 2) {
+          openOnlineModal(); return;
+        }
         state[sideKey] = c; renderMenu(); SFX.uiClick();
+        if (state.mode === 'online' && net.connected) {
+          if (net.role === 'guest' && sideNum === 2) netSend({ type: 'pick', charId: c.id });
+          else if (net.role === 'host') netSend({ type: 'lobby', p1Id: state.p1Char.id, p2Id: state.p2Char.id, stageId: state.stageId });
+          syncOnlineModalUI();
+        }
         const ann = c.announcerName || c.name;
         const hi = c.announcerHi || ann;
         speakLine(c, 'intro', true, sideNum, { textOnly: true });
@@ -5041,7 +5820,14 @@
       const bs = document.createElement('button'); bs.type = 'button';
       bs.className = 'card' + (isSt ? ' active-stage' : '');
       bs.innerHTML = (isSt ? '<span class="card-badge st">ARENA</span>' : '') + '<img class="card-avatar school-logo-img" style="border-radius:50%;background:#fff;" src="' + SCHOOL_LOGO_SRC + '" alt="KSVM"><div class="card-meta"><span class="card-name">' + s.name + '</span><span class="card-sub">' + s.sub + '</span></div>';
-      bs.onclick = () => { state.stageId = s.id; renderMenu(); SFX.uiClick(); };
+      bs.onclick = () => {
+        if (state.mode === 'online' && net.role === 'guest') { openOnlineModal(); return; }
+        state.stageId = s.id; renderMenu(); SFX.uiClick();
+        if (state.mode === 'online' && net.role === 'host' && net.connected) {
+          netSend({ type: 'lobby', p1Id: state.p1Char.id, p2Id: state.p2Char.id, stageId: state.stageId });
+          syncOnlineModalUI();
+        }
+      };
       stEl.appendChild(bs);
     });
   }
@@ -5051,6 +5837,9 @@
       document.querySelectorAll('#mode-pills .pill').forEach((x) => x.classList.remove('active'));
       p.classList.add('active'); state.mode = p.dataset.mode;
       document.getElementById('diff-pills').style.display = state.mode === 'cpu' ? 'flex' : 'none';
+      if (state.mode !== 'online' && net.role !== 'none') disconnectOnline(true);
+      syncOnlineModalUI();
+      if (state.mode === 'online') openOnlineModal();
     };
   });
   document.querySelectorAll('#diff-pills .pill').forEach((p) => {
@@ -5070,17 +5859,27 @@
     if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (_) {} }
   }
 
-  function backToMenu() {
+  function backToMenu(fromHostEvent) {
+    if (state.mode === 'online' && fromHostEvent !== true) {
+      if (net.role === 'host' && net.connected) {
+        netSend({ type: 'ev', k: 'menu' });
+      } else if (net.role === 'guest') {
+        disconnectOnline(true);
+      }
+    }
     state.playing = false;
     stopBGM();
     stopAllSpeech();
     hideVoiceToasts();
+    const np = document.getElementById('net-pill');
+    if (np) np.style.display = 'none';
     document.getElementById('post-modal').classList.remove('open');
     document.getElementById('menu-overlay').classList.remove('hidden');
     hudEl.style.display = 'none'; hudActions.style.display = 'none';
     const wm = document.getElementById('arena-watermark');
     if (wm) wm.style.display = 'none';
     controlsStrip.classList.remove('show'); touchPad.classList.remove('visible');
+    syncOnlineModalUI();
   }
 
   function toggleBGM() {
@@ -5226,12 +6025,60 @@
   document.getElementById('btn-test-male').onclick = () => speakLine(FIGHTERS[1], 'intro', true, 1);
   document.getElementById('btn-test-female').onclick = () => speakLine(FIGHTERS[4], 'intro', true, 2);
 
-  document.getElementById('btn-fight').onclick = startMatch;
-  document.getElementById('btn-rematch').onclick = startMatch;
-  document.getElementById('btn-charselect').onclick = backToMenu;
-  document.getElementById('btn-menu').onclick = backToMenu;
+  document.getElementById('btn-fight').onclick = () => startMatch(false);
+  document.getElementById('btn-rematch').onclick = () => startMatch(false);
+  document.getElementById('btn-charselect').onclick = () => backToMenu(false);
+  document.getElementById('btn-menu').onclick = () => backToMenu(false);
   document.getElementById('btn-movelist').onclick = toggleMovelist;
   document.getElementById('close-movelist').onclick = toggleMovelist;
+
+  // Online 1v1 Modal Controls
+  const copyTxtSafe = (txt, btn, orig) => {
+    const done = () => {
+      if (btn) { btn.textContent = 'COPIED!'; setTimeout(() => { btn.textContent = orig; }, 1400); }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done).catch(() => setOnlineStatus('Code: ' + txt));
+    } else {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+        done();
+      } catch (_) { setOnlineStatus('Copy: ' + txt); }
+    }
+  };
+  document.getElementById('btn-online-lobby').onclick = openOnlineModal;
+  document.getElementById('close-online').onclick = () => document.getElementById('online-modal').classList.remove('open');
+  document.getElementById('btn-online-create').onclick = hostOnlineRoom;
+  document.getElementById('btn-online-join').onclick = () => joinOnlineRoom(document.getElementById('online-code-inp').value);
+  document.getElementById('btn-online-start').onclick = () => startMatch(false);
+  document.getElementById('btn-online-leave').onclick = () => {
+    disconnectOnline(false);
+    document.getElementById('online-modal').classList.remove('open');
+  };
+  document.getElementById('btn-online-copycode').onclick = (e) => copyTxtSafe(net.roomCode, e.target, 'COPY CODE');
+  document.getElementById('btn-online-copylink').onclick = (e) => {
+    const link = window.location.origin + window.location.pathname + '?room=' + encodeURIComponent(net.roomCode);
+    copyTxtSafe(link, e.target, 'COPY LINK');
+    setOnlineStatus('Invite link copied! Dost ko bhej kar JOIN karwayein.');
+  };
+  document.getElementById('btn-online-wa').onclick = () => {
+    const link = window.location.origin + window.location.pathname + '?room=' + encodeURIComponent(net.roomCode);
+    const msg = 'Tekken 7 School Arena 1v1 aaja! Room Code: ' + net.roomCode + ' ' + link;
+    copyTxtSafe(msg, null, '');
+    setOnlineStatus('WhatsApp invite message ready / copied!');
+    try { window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener'); } catch (_) {}
+  };
+  document.querySelectorAll('#net-transport-pills .pill').forEach((p) => {
+    p.onclick = () => {
+      net.prefTransport = p.dataset.nettr;
+      syncOnlineModalUI();
+    };
+  });
+  window.addEventListener('beforeunload', () => {
+    if (net.connected) { try { netSend({ type: 'bye' }); } catch (_) {} }
+  });
   document.getElementById('btn-pad').onclick = () => touchPad.classList.toggle('visible');
   document.getElementById('btn-orient').onclick = toggleLandscape;
   document.getElementById('btn-orient-menu').onclick = toggleLandscape;
@@ -5278,6 +6125,19 @@
     if (window.ResizeObserver) new ResizeObserver(resizeCanvas).observe(document.getElementById('app'));
     renderMenu();
     requestAnimationFrame(frame);
+    const roomInp = document.getElementById('online-code-inp');
+    if (roomInp) {
+      roomInp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') joinOnlineRoom(roomInp.value);
+      });
+    }
+    const qpRoom = new URLSearchParams(window.location.search || '').get('room');
+    if (qpRoom && qpRoom.trim().length >= 4) {
+      if (roomInp) roomInp.value = qpRoom.trim().toUpperCase();
+      state.mode = 'online';
+      openOnlineModal();
+      joinOnlineRoom(qpRoom.trim());
+    }
   } catch (err) {
     const eb = document.getElementById('err-box');
     eb.style.display = 'block';
