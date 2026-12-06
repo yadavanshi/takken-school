@@ -4164,6 +4164,16 @@
     btn.addEventListener('pointerleave', up);
   });
 
+  const NET_ICE_CONFIG = {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' }
+    ],
+    iceCandidatePoolSize: 4
+  };
+
   const net = {
     role: 'none', // 'none' | 'host' | 'guest'
     prefTransport: 'auto', // 'auto' | 'wss' | 'p2p'
@@ -4172,15 +4182,20 @@
     sid: Math.random().toString(36).slice(2, 8),
     peer: null,
     conn: null,
+    fastConn: null,
     mqttClient: null,
     connected: false,
     pingMs: 0,
     lastPingSent: 0,
     lastMsgAt: 0,
     lastSnapAt: 0,
+    lastSnapSig: '',
     lastInpSentAt: 0,
     lastHeldSig: '',
     snapSeq: 0,
+    lastRecvSnapSeq: 0,
+    inpSeq: 0,
+    lastRecvInpSeq: 0,
     remoteKeys: {},
     remoteJust: {},
     targetF1: null,
@@ -4313,19 +4328,7 @@
       if (ganjaLbl) ganjaLbl.textContent = myF.ganjaUsed ? 'USED' : (gPct >= 100 ? 'GANJA' : gPct + '%');
     }
 
-    const netPill = document.getElementById('net-pill');
-    if (netPill) {
-      if (state.mode === 'online' && net.role !== 'none') {
-        const who = net.role === 'host' ? 'YOU: P1' : 'YOU: P2';
-        const tr = net.activeTransport ? net.activeTransport.toUpperCase() : 'NET';
-        netPill.style.display = 'block';
-        netPill.textContent = net.connected
-          ? ('ONLINE 1V1 · ' + who + ' · ' + tr + (net.pingMs ? (' ' + net.pingMs + 'ms') : ''))
-          : 'ONLINE 1V1 · RECONNECTING...';
-      } else {
-        netPill.style.display = 'none';
-      }
-    }
+    renderNetPill();
 
     document.querySelectorAll('#p1-dots .dot').forEach((d, i) => d.classList.toggle('won', i < state.p1Wins));
     document.querySelectorAll('#p2-dots .dot').forEach((d, i) => d.classList.toggle('won', i < state.p2Wins));
@@ -4460,13 +4463,44 @@
     }
   }
 
+  function resetNetMatchCounters() {
+    net.snapSeq = 0;
+    net.lastRecvSnapSeq = 0;
+    net.inpSeq = 0;
+    net.lastRecvInpSeq = 0;
+    net.lastSnapSig = '';
+    net.lastHeldSig = '';
+    net.targetF1 = null;
+    net.targetF2 = null;
+    net.remoteKeys = {};
+    net.remoteJust = {};
+  }
+
+  function renderNetPill() {
+    const netPill = document.getElementById('net-pill');
+    if (!netPill) return;
+    if (state.mode === 'online' && net.role !== 'none') {
+      const who = net.role === 'host' ? 'YOU: P1' : 'YOU: P2';
+      const tr = net.activeTransport ? net.activeTransport.toUpperCase() : 'NET';
+      netPill.style.display = 'block';
+      netPill.textContent = net.connected
+        ? ('ONLINE 1V1 · ' + who + ' · ' + tr + (net.pingMs ? (' ' + net.pingMs + 'ms') : ''))
+        : 'ONLINE 1V1 · RECONNECTING...';
+    } else {
+      netPill.style.display = 'none';
+    }
+  }
+
   function startMatch(fromNetHost) {
     if (state.mode === 'online' && fromNetHost !== true) {
       if (!net.connected || net.role !== 'host') {
         if (typeof openOnlineModal === 'function') openOnlineModal();
         return;
       }
+      resetNetMatchCounters();
       netSend({ type: 'start', p1Id: state.p1Char.id, p2Id: state.p2Char.id, stageId: state.stageId });
+    } else if (state.mode === 'online') {
+      resetNetMatchCounters();
     }
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     tryLandscapeFullscreen();
@@ -5271,9 +5305,9 @@
 
   function packFighter(f) {
     return [
-      Number(f.x.toFixed(3)), Number(f.y.toFixed(3)), Number(f.z.toFixed(3)),
-      Number(f.vx.toFixed(3)), Number(f.vz.toFixed(3)), Number(f.facingYaw.toFixed(3)),
-      Number(f.hp.toFixed(2)), f.rage ? 1 : 0, f.rageUsed ? 1 : 0,
+      Number(f.x.toFixed(2)), Number(f.y.toFixed(2)), Number(f.z.toFixed(2)),
+      Number(f.vx.toFixed(3)), Number(f.vz.toFixed(3)), Number(f.facingYaw.toFixed(2)),
+      Number(f.hp.toFixed(1)), f.rage ? 1 : 0, f.rageUsed ? 1 : 0,
       Number(f.ganjaCharge.toFixed(1)), f.ganjaUsed ? 1 : 0,
       f.move ? (f.move._key || '') : '', Number(f.moveTimer.toFixed(1)),
       Math.round(f.hitstun), Math.round(f.blockstun), Math.round(f.wallSplat),
@@ -5287,11 +5321,13 @@
     if (!f || !a) return;
     const prevMoveKey = f.move ? f.move._key : '';
     const nextMoveKey = a[11];
-    const jumpReset = Math.hypot(a[0] - f.x, a[2] - f.z) > 1.8;
+    const jumpReset = !net[targetSlot] || Math.hypot(a[0] - f.x, a[2] - f.z) > 1.8;
     if (jumpReset) {
       f.x = a[0]; f.y = a[1]; f.z = a[2]; f.facingYaw = a[5]; f.curYaw = a[5];
     }
-    net[targetSlot] = { x: a[0], y: a[1], z: a[2], yaw: a[5] };
+    net[targetSlot] = {
+      x: a[0], y: a[1], z: a[2], vx: a[3], vz: a[4], yaw: a[5], ts: performance.now()
+    };
     f.vx = a[3]; f.vz = a[4];
     f.hp = a[6]; f.rage = !!a[7]; f.rageUsed = !!a[8];
     f.ganjaCharge = a[9]; f.ganjaUsed = !!a[10];
@@ -5311,11 +5347,19 @@
   }
 
   function stepOnlineGuestInterpolation(dtScale) {
+    const now = performance.now();
+    const isP2P = net.activeTransport === 'p2p';
+    const baseBlend = isP2P ? 0.54 : 0.44;
     for (const [f, t] of [[f1, net.targetF1], [f2, net.targetF2]]) {
       if (!f || !t) continue;
-      f.x += (t.x - f.x) * 0.42;
-      f.y += (t.y - f.y) * 0.50;
-      f.z += (t.z - f.z) * 0.42;
+      const elapsedFrames = Math.min(4, Math.max(0, (now - (t.ts || now)) / 16.67));
+      const moving = Math.abs(t.vx || 0) > 0.002 || Math.abs(t.vz || 0) > 0.002;
+      const lead = moving ? Math.min(2.2, elapsedFrames * (isP2P ? 0.45 : 0.65)) : 0;
+      const tx = t.x + (t.vx || 0) * lead;
+      const tz = t.z + (t.vz || 0) * lead;
+      f.x += (tx - f.x) * baseBlend;
+      f.y += (t.y - f.y) * 0.56;
+      f.z += (tz - f.z) * baseBlend;
       f.facingYaw = t.yaw;
       if (f.move) f.moveTimer += dtScale * (f.move.isGanja ? 1.0 : f.def.speedMul);
     }
@@ -5341,23 +5385,35 @@
     }
     if (!act) return;
     const { h, c, g } = readGuestHeld();
-    netSend({ type: 'act', a: act, h, c, g });
+    net.lastHeldSig = h + ',' + c + ',' + g;
+    net.lastInpSentAt = performance.now();
+    netSend({ type: 'act', seq: ++net.inpSeq, a: act, h, c, g });
   }
 
   function syncGuestInputs(now) {
     if (!net.connected) return;
     const { h, c, g } = readGuestHeld();
     const sig = h + ',' + c + ',' + g;
-    if (sig !== net.lastHeldSig || now - net.lastInpSentAt >= 48) {
+    const isHeld = h !== 0 || c !== 0 || g !== 0;
+    const keepAliveMs = net.activeTransport === 'p2p' ? 140 : 240;
+    if (sig !== net.lastHeldSig || (isHeld && now - net.lastInpSentAt >= keepAliveMs)) {
       net.lastHeldSig = sig;
       net.lastInpSentAt = now;
-      netSend({ type: 'inp', h, c, g });
+      netSend({ type: 'inp', seq: ++net.inpSeq, h, c, g });
     }
   }
 
   function sendHostSnapshot(now) {
-    if (now - net.lastSnapAt < 36 || !f1 || !f2) return;
+    if (!net.connected || !f1 || !f2) return;
+    const minInterval = net.activeTransport === 'p2p' ? 34 : 72;
+    if (now - net.lastSnapAt < minInterval) return;
+    const p1 = packFighter(f1);
+    const p2 = packFighter(f2);
+    const sig = state.round + '|' + state.roundPhase + '|' + state.timer + '|' + state.p1Wins + '|' + state.p2Wins + '|' + p1.join(',') + '|' + p2.join(',');
+    const maxIdleMs = net.activeTransport === 'p2p' ? 220 : 320;
+    if (sig === net.lastSnapSig && now - net.lastSnapAt < maxIdleMs) return;
     net.lastSnapAt = now;
+    net.lastSnapSig = sig;
     netSend({
       type: 'snap', seq: ++net.snapSeq,
       r: state.round, p1w: state.p1Wins, p2w: state.p2Wins,
@@ -5366,13 +5422,19 @@
       xr: state.xrayTimer, xt: state.xrayTarget ? state.xrayTarget.side : 0,
       rc: state.rageCutscene, ra: state.rageAttacker ? state.rageAttacker.side : 0,
       fa: state.fightAnnounced ? 1 : 0,
-      f1: packFighter(f1), f2: packFighter(f2)
+      f1: p1, f2: p2
     });
   }
 
   function netSend(obj) {
-    if (net.activeTransport === 'p2p' && net.conn && net.conn.open) {
-      try { net.conn.send(obj); } catch (_) {}
+    if (net.activeTransport === 'p2p') {
+      const isFast = obj.type === 'snap' || obj.type === 'inp' || obj.type === 'ping' || obj.type === 'pong';
+      if (isFast && net.fastConn && net.fastConn.open) {
+        try { net.fastConn.send(obj); return; } catch (_) {}
+      }
+      if (net.conn && net.conn.open) {
+        try { net.conn.send(obj); } catch (_) {}
+      }
       return;
     }
     if (net.mqttClient && net.mqttClient.connected && net.roomCode) {
@@ -5499,12 +5561,14 @@
     if (net.connected) {
       try { netSend({ type: 'bye' }); } catch (_) {}
     }
+    try { if (net.fastConn) net.fastConn.close(); } catch (_) {}
     try { if (net.conn) net.conn.close(); } catch (_) {}
     try { if (net.peer) net.peer.destroy(); } catch (_) {}
     try { if (net.mqttClient) net.mqttClient.end(true); } catch (_) {}
-    net.conn = null; net.peer = null; net.mqttClient = null;
+    net.fastConn = null; net.conn = null; net.peer = null; net.mqttClient = null;
     net.connected = false; net.role = 'none'; net.roomCode = ''; net.activeTransport = '';
-    net.pingMs = 0; net.remoteKeys = {}; net.remoteJust = {};
+    net.pingMs = 0; resetNetMatchCounters();
+    renderNetPill();
     if (!silent) setOnlineStatus("Disconnected. Create a room or enter friend's code.");
     syncOnlineModalUI();
   }
@@ -5515,13 +5579,23 @@
 
     if (msg.type === 'ping') { netSend({ type: 'pong', t: msg.t }); return; }
     if (msg.type === 'pong') {
-      if (msg.t) net.pingMs = Math.max(1, Math.round((Date.now() - msg.t) * 0.5));
+      if (typeof msg.t === 'number') {
+        const rtt = Date.now() - msg.t;
+        if (rtt >= 0 && rtt < 15000) {
+          const sample = Math.max(1, Math.round(rtt * 0.5));
+          net.pingMs = net.pingMs ? Math.round(net.pingMs * 0.35 + sample * 0.65) : sample;
+          renderNetPill();
+        }
+      }
       return;
     }
 
     if (msg.type === 'bye') {
       if (net.role === 'host') {
         net.connected = false; net.pingMs = 0;
+        net.conn = null; net.fastConn = null;
+        resetNetMatchCounters();
+        renderNetPill();
         setOnlineStatus('Player 2 left. Waiting for someone to join...', true);
         if (state.playing) { pushCallout('PLAYER 2 DISCONNECTED', 'wall'); backToMenu(); openOnlineModal(); }
       } else {
@@ -5538,26 +5612,36 @@
         clearTimeout(net.fallbackTimer);
         if (!net.activeTransport) net.activeTransport = 'wss';
         net.connected = true;
+        net.lastRecvInpSeq = 0;
+        net.inpSeq = 0;
         if (msg.p2Id) {
           const fc = FIGHTERS.find(x => x.id === msg.p2Id);
           if (fc) state.p2Char = fc;
         }
+        startOnlinePing();
         netSend({ type: 'lobby', p1Id: state.p1Char.id, p2Id: state.p2Char.id, stageId: state.stageId });
         setOnlineStatus('Connected via ' + net.activeTransport.toUpperCase() + '! Ready to fight!');
-        renderMenu(); syncOnlineModalUI();
+        renderNetPill(); renderMenu(); syncOnlineModalUI();
       } else if (msg.type === 'pick') {
         const fc = FIGHTERS.find(x => x.id === msg.charId);
         if (fc) { state.p2Char = fc; renderMenu(); syncOnlineModalUI(); }
       } else if (msg.type === 'inp') {
+        if (typeof msg.seq === 'number') {
+          if (msg.seq <= net.lastRecvInpSeq) return;
+          net.lastRecvInpSeq = msg.seq;
+        }
         net.remoteKeys.left = msg.h < 0;
         net.remoteKeys.right = msg.h > 0;
         net.remoteKeys.crouch = !!msg.c;
         net.remoteKeys.guard = !!msg.g;
       } else if (msg.type === 'act') {
-        net.remoteKeys.left = msg.h < 0;
-        net.remoteKeys.right = msg.h > 0;
-        net.remoteKeys.crouch = !!msg.c;
-        net.remoteKeys.guard = !!msg.g;
+        if (typeof msg.seq !== 'number' || msg.seq > net.lastRecvInpSeq) {
+          if (typeof msg.seq === 'number') net.lastRecvInpSeq = msg.seq;
+          net.remoteKeys.left = msg.h < 0;
+          net.remoteKeys.right = msg.h > 0;
+          net.remoteKeys.crouch = !!msg.c;
+          net.remoteKeys.guard = !!msg.g;
+        }
         if (msg.a) net.remoteJust[msg.a] = true;
       }
       return;
@@ -5567,14 +5651,17 @@
     if (msg.type === 'lobby') {
       clearTimeout(net.fallbackTimer);
       if (!net.activeTransport) net.activeTransport = 'wss';
+      const wasConnected = net.connected;
       net.connected = true;
+      if (!wasConnected) net.lastRecvSnapSeq = 0;
+      if (!net.pingTimer) startOnlinePing();
       const p1 = FIGHTERS.find(x => x.id === msg.p1Id);
       const p2 = FIGHTERS.find(x => x.id === msg.p2Id);
       if (p1) state.p1Char = p1;
       if (p2) state.p2Char = p2;
       if (msg.stageId) state.stageId = msg.stageId;
       setOnlineStatus('Connected via ' + net.activeTransport.toUpperCase() + '! Waiting for Host.');
-      renderMenu(); syncOnlineModalUI();
+      renderNetPill(); renderMenu(); syncOnlineModalUI();
     } else if (msg.type === 'start') {
       const p1 = FIGHTERS.find(x => x.id === msg.p1Id);
       const p2 = FIGHTERS.find(x => x.id === msg.p2Id);
@@ -5584,6 +5671,10 @@
       startMatch(true);
     } else if (msg.type === 'snap') {
       if (!state.playing || !f1 || !f2) return;
+      if (typeof msg.seq === 'number') {
+        if (msg.seq <= net.lastRecvSnapSeq) return;
+        net.lastRecvSnapSeq = msg.seq;
+      }
       if (msg.r && msg.r !== state.round) startRound(msg.r);
       state.p1Wins = msg.p1w; state.p2Wins = msg.p2w;
       state.roundPhase = msg.ph; state.phaseTimer = msg.pt;
@@ -5630,19 +5721,31 @@
 
   function startOnlinePing() {
     clearInterval(net.pingTimer);
+    setTimeout(() => { if (net.connected) netSend({ type: 'ping', t: Date.now() }); }, 120);
     net.pingTimer = setInterval(() => {
       if (net.connected) netSend({ type: 'ping', t: Date.now() });
-    }, 2500);
+    }, 2000);
   }
 
   function attachPeerConn(conn, role) {
+    const isFast = conn && conn.metadata && conn.metadata.ch === 'fast';
+    if (isFast) {
+      net.fastConn = conn;
+      conn.on('data', (data) => handleNetMessage(data));
+      conn.on('close', () => { if (net.fastConn === conn) net.fastConn = null; });
+      return;
+    }
     net.conn = conn;
     net.activeTransport = 'p2p';
     net.connected = true;
     clearTimeout(net.fallbackTimer);
+    if (net.mqttClient) {
+      try { net.mqttClient.end(true); } catch (_) {}
+      net.mqttClient = null;
+    }
     startOnlinePing();
     conn.on('data', (data) => handleNetMessage(data));
-    conn.on('close', () => handleNetMessage({ type: 'bye' }));
+    conn.on('close', () => { if (net.conn === conn) handleNetMessage({ type: 'bye' }); });
     if (role === 'host') {
       netSend({ type: 'lobby', p1Id: state.p1Char.id, p2Id: state.p2Char.id, stageId: state.stageId });
       setOnlineStatus('Connected via WebRTC P2P! Ready to fight!');
@@ -5650,12 +5753,13 @@
       netSend({ type: 'hello', sid: net.sid, p2Id: state.p2Char.id });
       setOnlineStatus('Connected via WebRTC P2P! Waiting for Host.');
     }
+    renderNetPill();
     syncOnlineModalUI();
   }
 
   function connectMQTT(role, code) {
     return ensureMQTT().then(() => {
-      if (net.roomCode !== code || net.role !== role) return;
+      if (net.roomCode !== code || net.role !== role || net.activeTransport === 'p2p') return;
       const client = window.mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
         clientId: 'ksvm_t7_' + role + '_' + code + '_' + net.sid,
         clean: true,
@@ -5665,9 +5769,14 @@
       net.mqttClient = client;
       const subTopic = 'ksvm/t7/' + code + '/' + (role === 'host' ? 'g2h' : 'h2g');
       client.on('connect', () => {
+        if (net.activeTransport === 'p2p' || net.roomCode !== code) {
+          try { client.end(true); } catch (_) {}
+          if (net.mqttClient === client) net.mqttClient = null;
+          return;
+        }
         client.subscribe(subTopic, (err) => {
-          if (err) return;
-          if (role === 'guest' && net.activeTransport !== 'p2p') {
+          if (err || net.activeTransport === 'p2p') return;
+          if (role === 'guest') {
             net.activeTransport = 'wss';
             startOnlinePing();
             netSend({ type: 'hello', sid: net.sid, p2Id: state.p2Char.id });
@@ -5704,15 +5813,14 @@
       if (net.prefTransport !== 'p2p') await connectMQTT('host', code);
       if (net.prefTransport !== 'wss') {
         await ensurePeerJS();
-        const peer = new window.Peer('ksvm-t7-' + code, {
-          config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] }
-        });
+        const peer = new window.Peer('ksvm-t7-' + code, { config: NET_ICE_CONFIG });
         net.peer = peer;
         peer.on('open', () => {
           if (!net.connected) setOnlineStatus('Room Ready (' + code + '). Share code with friend!');
         });
         peer.on('connection', (conn) => {
-          conn.on('open', () => attachPeerConn(conn, 'host'));
+          if (conn.open) attachPeerConn(conn, 'host');
+          else conn.on('open', () => attachPeerConn(conn, 'host'));
         });
         peer.on('error', () => {
           if (!net.connected && net.prefTransport === 'p2p') setOnlineStatus('P2P failed; switch to AUTO or WSS RELAY.', true);
@@ -5741,13 +5849,18 @@
         return;
       }
       await ensurePeerJS();
-      const peer = new window.Peer({
-        config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] }
-      });
+      const peer = new window.Peer({ config: NET_ICE_CONFIG });
       net.peer = peer;
       peer.on('open', () => {
-        const conn = peer.connect('ksvm-t7-' + code, { reliable: true });
-        conn.on('open', () => attachPeerConn(conn, 'guest'));
+        const conn = peer.connect('ksvm-t7-' + code, { reliable: true, metadata: { ch: 'ctrl' } });
+        const fastConn = peer.connect('ksvm-t7-' + code, { reliable: false, serialization: 'json', metadata: { ch: 'fast' } });
+        if (fastConn) {
+          if (fastConn.open) attachPeerConn(fastConn, 'guest');
+          else fastConn.on('open', () => attachPeerConn(fastConn, 'guest'));
+          fastConn.on('error', () => {});
+        }
+        if (conn.open) attachPeerConn(conn, 'guest');
+        else conn.on('open', () => attachPeerConn(conn, 'guest'));
         conn.on('error', () => {
           if (!net.connected && net.prefTransport === 'auto') connectMQTT('guest', code);
         });
@@ -5762,7 +5875,7 @@
             setOnlineStatus('Switching to 4G-safe WSS Relay...');
             connectMQTT('guest', code);
           }
-        }, 4200);
+        }, 7000);
       }
     } catch (err) {
       setOnlineStatus('Could not connect: ' + (err.message || err), true);
