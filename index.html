@@ -2814,8 +2814,166 @@
     marble_hall: 'textures/marble_hall.jpg',
     saree_silk: 'textures/saree_silk.jpg'
   };
+  const GLB_MODEL_URLS = {
+    ksvm_trophy: 'models/ksvm_trophy.glb',
+    bio_microscope: 'models/bio_microscope.glb',
+    it_cyber_drone: 'models/it_cyber_drone.glb',
+    physics_gyro: 'models/physics_gyro.glb'
+  };
   const realAvatars = {};
   const realTextures = {};
+  const glbModels = {};
+
+  function parseGLB(buf, key) {
+    if (!buf || buf.byteLength < 20) return null;
+    const dv = new DataView(buf);
+    if (dv.getUint32(0, true) !== 0x46546C67 || dv.getUint32(4, true) !== 2) return null;
+    let jsonChunk = null, binOff = 0, binLen = 0, off = 12;
+    while (off + 8 <= buf.byteLength) {
+      const cLen = dv.getUint32(off, true);
+      const cType = dv.getUint32(off + 4, true);
+      const dataOff = off + 8;
+      if (dataOff + cLen > buf.byteLength) break;
+      if (cType === 0x4E4F534A && !jsonChunk) {
+        const bytes = new Uint8Array(buf, dataOff, cLen);
+        const txt = typeof TextDecoder !== 'undefined'
+          ? new TextDecoder('utf-8').decode(bytes)
+          : String.fromCharCode.apply(null, Array.from(bytes));
+        jsonChunk = JSON.parse(txt);
+      } else if (cType === 0x004E4942 && !binLen) {
+        binOff = dataOff;
+        binLen = cLen;
+      }
+      off = dataOff + cLen;
+    }
+    if (!jsonChunk || !binLen || !jsonChunk.meshes || !jsonChunk.meshes.length) return null;
+    const prim = jsonChunk.meshes[0].primitives && jsonChunk.meshes[0].primitives[0];
+    if (!prim || prim.attributes.POSITION === undefined) return null;
+
+    function readAcc(accIdx) {
+      const acc = jsonChunk.accessors[accIdx];
+      const bv = jsonChunk.bufferViews[acc.bufferView || 0];
+      const base = binOff + (bv.byteOffset || 0) + (acc.byteOffset || 0);
+      const compCount = acc.type === 'VEC3' ? 3 : (acc.type === 'VEC2' ? 2 : (acc.type === 'VEC4' ? 4 : 1));
+      const cSize = acc.componentType === 5126 || acc.componentType === 5125 ? 4 : (acc.componentType === 5123 ? 2 : 1);
+      const stride = bv.byteStride || (compCount * cSize);
+      const out = new Float32Array(acc.count * compCount);
+      for (let i = 0; i < acc.count; i++) {
+        const row = base + i * stride;
+        for (let k = 0; k < compCount; k++) {
+          const p = row + k * cSize;
+          if (acc.componentType === 5126) out[i * compCount + k] = dv.getFloat32(p, true);
+          else if (acc.componentType === 5125) out[i * compCount + k] = dv.getUint32(p, true);
+          else if (acc.componentType === 5123) out[i * compCount + k] = dv.getUint16(p, true);
+          else out[i * compCount + k] = dv.getUint8(p);
+        }
+      }
+      return out;
+    }
+
+    const pos = readAcc(prim.attributes.POSITION);
+    const vCount = pos.length / 3;
+    if (vCount <= 0 || vCount > 65535) return null;
+    const uv = prim.attributes.TEXCOORD_0 !== undefined ? readAcc(prim.attributes.TEXCOORD_0) : new Float32Array(vCount * 2);
+    let idx;
+    if (prim.indices !== undefined) {
+      const rawIdx = readAcc(prim.indices);
+      idx = new Uint16Array(rawIdx.length);
+      for (let i = 0; i < rawIdx.length; i++) idx[i] = rawIdx[i];
+    } else {
+      idx = new Uint16Array(vCount);
+      for (let i = 0; i < vCount; i++) idx[i] = i;
+    }
+
+    // Center and normalize to [-0.5, +0.5] unit scale matching engine primitives
+    let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let i = 0; i < pos.length; i += 3) {
+      if (pos[i] < minX) minX = pos[i];
+      if (pos[i] > maxX) maxX = pos[i];
+      if (pos[i + 1] < minY) minY = pos[i + 1];
+      if (pos[i + 1] > maxY) maxY = pos[i + 1];
+      if (pos[i + 2] < minZ) minZ = pos[i + 2];
+      if (pos[i + 2] > maxZ) maxZ = pos[i + 2];
+    }
+    const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5, cz = (minZ + maxZ) * 0.5;
+    const span = Math.max(maxX - minX, maxY - minY, maxZ - minZ) || 1.0;
+    for (let i = 0; i < pos.length; i += 3) {
+      pos[i] = (pos[i] - cx) / span;
+      pos[i + 1] = (pos[i + 1] - cy) / span;
+      pos[i + 2] = (pos[i + 2] - cz) / span;
+    }
+
+    const norm = prim.attributes.NORMAL !== undefined ? readAcc(prim.attributes.NORMAL) : computeSmoothNormals(pos, idx);
+    const entry = {
+      key,
+      mesh: gl ? makeBufferMesh(pos, norm, uv, idx) : { count: idx.length, vtx: vCount },
+      tex: null,
+      ready: true
+    };
+    if (key) glbModels[key] = entry;
+
+    if (gl && jsonChunk.images && jsonChunk.images.length && typeof Blob !== 'undefined' && typeof Image !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+      const imgInfo = jsonChunk.images[0];
+      if (imgInfo.bufferView !== undefined) {
+        const bv = jsonChunk.bufferViews[imgInfo.bufferView];
+        const slice = new Uint8Array(buf, binOff + (bv.byteOffset || 0), bv.byteLength);
+        const blobUrl = URL.createObjectURL(new Blob([slice], { type: imgInfo.mimeType || 'image/png' }));
+        const img = new Image();
+        img.onload = () => {
+          try {
+            if (gl && img.naturalWidth && img.naturalHeight) {
+              const tex = gl.createTexture();
+              gl.bindTexture(gl.TEXTURE_2D, tex);
+              gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+              gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+              entry.tex = tex;
+            }
+          } finally {
+            try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+          }
+        };
+        img.onerror = () => { try { URL.revokeObjectURL(blobUrl); } catch (_) {} };
+        img.src = blobUrl;
+      }
+    }
+    return entry;
+  }
+
+  function drawGLBProp(key, w, h, d, spec, fallbackFn) {
+    const mObj = glbModels[key];
+    if (gl && mObj && mObj.ready && mObj.mesh) {
+      const m = mObj.mesh;
+      const model = M4.scale(topMat(), w, h, d);
+      if (lastBoundMesh !== m) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, m.n); gl.enableVertexAttribArray(loc.aNorm); gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+        if (loc.aUV >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, m.u); gl.enableVertexAttribArray(loc.aUV); gl.vertexAttribPointer(loc.aUV, 2, gl.FLOAT, false, 0, 0); }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i);
+        lastBoundMesh = m;
+      }
+      if (loc.uOutline) gl.uniform1f(loc.uOutline, 0.0);
+      gl.uniformMatrix4fv(loc.uModel, false, model);
+      gl.uniformMatrix4fv(loc.uMVP, false, M4.mul(vpMat, model));
+      gl.uniform3f(loc.uColor, 1.0, 1.0, 1.0);
+      gl.uniform3f(loc.uEmissive, 0.04, 0.04, 0.04);
+      gl.uniform1f(loc.uSpec, spec || 0.78);
+      if (mObj.tex) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, mObj.tex);
+        gl.uniform1i(loc.uTex, 0);
+      }
+      if (loc.uFlags) gl.uniform4f(loc.uFlags, mObj.tex ? 1.0 : 0.0, 0.0, matClass, 0.0);
+      gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
+      return true;
+    }
+    if (fallbackFn) fallbackFn();
+    return false;
+  }
 
   function flushTexByPrefixes(prefixes) {
     for (const k of Object.keys(texCache)) {
@@ -2861,6 +3019,14 @@
       };
       img.src = REAL_TEX_URLS[key];
     });
+    if (typeof fetch === 'function') {
+      Object.keys(GLB_MODEL_URLS).forEach((key) => {
+        fetch(GLB_MODEL_URLS[key])
+          .then(r => (r.ok ? r.arrayBuffer() : null))
+          .then(buf => { if (buf) parseGLB(buf, key); })
+          .catch(() => null);
+      });
+    }
   }
 
   function createCanvasTex(key, w, h, drawFn, repeat) {
@@ -3935,9 +4101,23 @@
           popMat();
         }
       }
-      // Sideline benches & basketballs
+      // Sideline benches, basketballs, and NVIDIA TRELLIS 3D Championship Trophy + Physics Gyroscope Showcase
       renderBench(-4.2, -5.8, 0);
       renderBench( 4.2, -5.8, 0);
+      pushMat(M4.translate(topMat(), 0, 0.34, -5.85)); drawCyl(0.46, 0.68, 0.46, '#1e293b', null, 0.48); popMat();
+      setMatType('metal');
+      pushMat(M4.rotY(M4.translate(topMat(), 0, 1.12, -5.85), t * 0.65));
+      drawGLBProp('ksvm_trophy', 0.88, 0.88, 0.88, 0.88, () => {
+        drawTaper(0.40, 0.54, 0.18, '#ffd54a', null, 0.94);
+      });
+      popMat();
+      pushMat(M4.translate(topMat(), 5.8, 0.28, -5.85)); drawCyl(0.36, 0.56, 0.36, '#0f172a', null, 0.46); popMat();
+      pushMat(M4.rotY(M4.translate(topMat(), 5.8, 0.92 + Math.sin(t * 2.5) * 0.05, -5.85), -t * 0.9));
+      drawGLBProp('physics_gyro', 0.66, 0.66, 0.66, 0.90, () => {
+        drawSphere(0.38, 0.38, 0.38, '#38bdf8', '#0284c7', 0.94);
+      });
+      popMat();
+      setMatType('cloth');
       pushMat(M4.translate(topMat(), -6.4, 0.22, -4.6)); drawSphere(0.42, 0.42, 0.42, '#ea580c', null, 0.28); popMat();
       pushMat(M4.translate(topMat(),  6.4, 0.22, -4.7)); drawSphere(0.42, 0.42, 0.42, '#ea580c', null, 0.28); popMat();
       renderTree3D(-12.2, -6.5);
@@ -3959,9 +4139,22 @@
       pushMat(M4.translate(topMat(),  0.35, -1.2, 0)); drawCyl(0.04, 2.4, 0.04, '#cbd5e1', null, 0.65); popMat();
       pushMat(M4.translate(topMat(),  0,    -2.4, 0)); drawBox(0.9, 0.10, 0.42, '#f59e0b', null, 0.28); popMat();
       popMat();
-      // 3D Slide + Waving Indian Tricolor Flagpole + Park Benches + School Emblem Post
+      // 3D Slide + Waving Indian Tricolor Flagpole + Park Benches + NVIDIA TRELLIS Science & IT 3D Showcase
       renderBench(-2.8, -6.2, 0);
       renderBench( 3.2, -6.2, 0);
+      pushMat(M4.translate(topMat(), -4.8, 0.28, -6.15)); drawCyl(0.34, 0.56, 0.34, '#0f172a', null, 0.45); popMat();
+      setMatType('metal');
+      pushMat(M4.rotY(M4.translate(topMat(), -4.8, 0.92, -6.15), Math.sin(t * 0.7) * 0.35));
+      drawGLBProp('bio_microscope', 0.72, 0.72, 0.72, 0.85, () => {
+        drawCyl(0.16, 0.55, 0.16, '#10b981', null, 0.85);
+      });
+      popMat();
+      pushMat(M4.rotX(M4.rotY(M4.translate(topMat(), 5.0, 1.15 + Math.sin(t * 3.1) * 0.14, -5.95), t * 0.85), 0.34));
+      drawGLBProp('it_cyber_drone', 0.78, 0.78, 0.78, 0.90, () => {
+        drawSphere(0.36, 0.18, 0.36, '#38bdf8', '#0ea5e9', 0.94);
+      });
+      popMat();
+      setMatType('cloth');
       pushMat(M4.translate(topMat(), 8.2, 1.2, -5.4)); drawCyl(0.95, 2.4, 0.95, '#2563eb', null, 0.40); popMat();
       pushMat(M4.translate(topMat(), 8.2, 1.5, -4.85)); drawSchoolMedallion(0.70, 0.06, '#ffd54a', true); popMat();
       pushMat(M4.rotZ(M4.translate(topMat(), 6.8, 1.1, -5.4), -0.58)); drawBox(2.8, 0.14, 0.9, '#facc15', null, 0.50); popMat();
@@ -4029,6 +4222,13 @@
       }
       pushMat(M4.translate(topMat(), -2.4, 1.05, -7.2)); drawTaper(0.75, 1.1, 0.6, '#5c2c16', null, 0.3); popMat();
       pushMat(M4.translate(topMat(), -2.4, 1.08, -6.82)); drawSchoolMedallion(0.50, 0.05, '#ffd54a', true); popMat();
+      setMatType('metal');
+      pushMat(M4.rotY(M4.translate(topMat(), -2.4, 2.02, -7.2), t * 0.55));
+      drawGLBProp('ksvm_trophy', 0.84, 0.84, 0.84, 0.92, () => {
+        drawTaper(0.38, 0.52, 0.18, '#ffd54a', null, 0.94);
+      });
+      popMat();
+      setMatType('cloth');
       for (const dx of [-3.6, 3.6]) {
         const pulseD = 1.0 + Math.sin(t * 9 + dx) * 0.14;
         const flicker = Math.sin(t * 6 + dx) > 0 ? '#ff9800' : '#ff5722';
@@ -5105,6 +5305,27 @@
 
     popMat(); // torso
     popMat(); // hips
+    // Signature NVIDIA TRELLIS 3D Victory Trophy & Class Rage Relics
+    if (f.victory) {
+      setMatType('metal');
+      pushMat(M4.rotY(M4.translate(topMat(), -0.56, 1.50 + Math.sin(time * 3.8) * 0.06, -0.08), time * 1.4));
+      drawGLBProp('ksvm_trophy', 0.44, 0.44, 0.44, 0.94, () => {
+        drawSchoolMedallion(0.24, 0.04, '#ffd54a', true);
+      });
+      popMat();
+      setMatType('cloth');
+    } else if (f.rage && (def.styleType === 'biology' || def.styleType === 'it' || def.styleType === 'akhilesh')) {
+      const relicKey = def.styleType === 'biology' ? 'bio_microscope' : (def.styleType === 'it' ? 'it_cyber_drone' : 'physics_gyro');
+      setMatType('metal');
+      let relicMat = M4.rotY(M4.translate(topMat(), 0.56, 1.62 + Math.sin(time * 4.5) * 0.07, -0.18), time * 1.8);
+      if (relicKey === 'it_cyber_drone') relicMat = M4.rotX(relicMat, 0.36);
+      pushMat(relicMat);
+      drawGLBProp(relicKey, 0.42, 0.42, 0.42, 0.92, () => {
+        drawSphere(0.18, 0.18, 0.18, def.accent, '#ffffff', 0.94, true);
+      });
+      popMat();
+      setMatType('cloth');
+    }
     renderAttackTrail(f);
     popMat(); // root
     setMatType('cloth');
