@@ -171,7 +171,36 @@
     background: linear-gradient(180deg, #fecaca 0%, #ef4444 48%, #991b1b 100%);
   }
 
-  .rounds-dots { display: flex; gap: 7px; margin-top: 2px; padding: 0 2px; }
+  .meter-shell {
+    position: relative; width: 88%; height: 6px; margin-top: 2px;
+    background: rgba(5, 9, 18, 0.92); border: 1px solid rgba(52, 211, 153, 0.36);
+    transform: skewX(-20deg); overflow: hidden;
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.8);
+  }
+  .fighter-hud.p2 .meter-shell { transform: skewX(20deg); }
+  .meter-fill {
+    position: absolute; top: 0; bottom: 0; width: 0%;
+    background: linear-gradient(90deg, #0ea5e9, #10b981);
+    transition: width 0.2s ease;
+  }
+  .fighter-hud.p1 .meter-fill { right: 0; }
+  .fighter-hud.p2 .meter-fill { left: 0; }
+  .meter-fill.ready {
+    background: linear-gradient(90deg, #10b981, #fde047, #f59e0b);
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.85);
+  }
+  .meter-fill.used { width: 100% !important; background: #475569; opacity: 0.35; }
+  .hud-sub-row {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 86%; gap: 8px; margin-top: 1px;
+  }
+  .fighter-hud.p2 .hud-sub-row { flex-direction: row-reverse; }
+  .hp-pct {
+    font-size: 9px; font-weight: 900; color: #e2e8f0;
+    font-variant-numeric: tabular-nums; letter-spacing: 0.5px;
+    text-shadow: 0 1px 4px #000;
+  }
+  .rounds-dots { display: flex; gap: 7px; padding: 0 2px; }
   .dot {
     width: 10px; height: 10px; border-radius: 2px;
     transform: rotate(45deg);
@@ -287,6 +316,8 @@
   }
   #hud-actions.open #hud-menu-drawer { display: grid; animation: modalPop 0.18s ease-out; }
   #hud-menu-drawer .mini-btn { padding: 8px 10px; font-size: 10.5px; text-align: center; border-radius: 6px; }
+  .mini-btn.on { border-color: rgba(52, 211, 153, 0.55); color: #a7f3d0; }
+  .mini-btn.off { border-color: rgba(100, 116, 139, 0.32); color: #94a3b8; opacity: 0.85; }
   #btn-menu { border-color: rgba(244, 63, 94, 0.45); color: #fda4af; }
   #btn-menu:hover { border-color: #f43f5e; color: #fff; background: rgba(159, 18, 57, 0.45); }
 
@@ -374,7 +405,7 @@
   }
 
   .combo-box {
-    position: absolute; top: 92px; pointer-events: none; z-index: 11;
+    position: absolute; top: 112px; pointer-events: none; z-index: 11;
     display: none; flex-direction: column; gap: 2px;
   }
   .combo-box.p1 { left: 16px; align-items: flex-start; }
@@ -400,7 +431,7 @@
   }
 
   #callout-feed {
-    position: absolute; top: 162px; left: 16px; pointer-events: none; z-index: 11;
+    position: absolute; top: 178px; left: 16px; pointer-events: none; z-index: 11;
     display: flex; flex-direction: column; gap: 5px;
   }
   .callout-tag {
@@ -425,28 +456,50 @@
   #menu-overlay {
     position: absolute; inset: 0; z-index: 30;
     background:
-      radial-gradient(ellipse at 22% 18%, rgba(56, 189, 248, 0.16), transparent 50%),
-      radial-gradient(ellipse at 78% 18%, rgba(244, 63, 94, 0.16), transparent 50%),
-      radial-gradient(ellipse at 50% 85%, rgba(250, 204, 21, 0.10), transparent 55%),
-      linear-gradient(155deg, rgba(4, 7, 15, 0.92), rgba(10, 14, 26, 0.95));
+      radial-gradient(ellipse at 22% 18%, rgba(56, 189, 248, 0.14), transparent 50%),
+      radial-gradient(ellipse at 78% 18%, rgba(244, 63, 94, 0.14), transparent 50%),
+      linear-gradient(160deg, rgba(4, 7, 15, 0.58), rgba(8, 12, 24, 0.72));
     display: block;
     padding: 8px 10px 44px; overflow-x: hidden; overflow-y: auto;
     overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
     touch-action: pan-y pan-x;
+    transition: background 0.25s ease;
   }
   #menu-overlay.hidden { display: none; }
+  #menu-overlay.peek-3d {
+    background: linear-gradient(180deg, rgba(4,7,15,0.65) 0%, transparent 28%, transparent 82%, rgba(4,7,15,0.65) 100%);
+    pointer-events: none;
+  }
+  #menu-overlay.peek-3d .select-panel {
+    pointer-events: auto; background: rgba(8, 12, 24, 0.78);
+    padding: 8px 12px;
+  }
+  #menu-overlay.peek-3d .menu-head { border-bottom: none; padding-bottom: 0; }
+  #menu-overlay.peek-3d .vs-hero,
+  #menu-overlay.peek-3d .roster-split,
+  #menu-overlay.peek-3d .stage-wrap,
+  #menu-overlay.peek-3d .row-controls { display: none !important; }
   .select-panel {
     position: relative; width: 100%; max-width: 1040px;
     background:
-      linear-gradient(170deg, rgba(13, 19, 35, 0.95), rgba(6, 9, 19, 0.98)),
+      linear-gradient(170deg, rgba(11, 17, 32, 0.86), rgba(6, 9, 19, 0.91)),
       repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 4px);
-    border: 1px solid rgba(148, 163, 184, 0.22);
+    border: 1px solid rgba(148, 163, 184, 0.24);
     border-top: 2.5px solid var(--gold); border-bottom: 2px solid rgba(245, 158, 11, 0.65);
     border-radius: 14px;
     padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;
     margin: 0 auto; touch-action: pan-y pan-x;
-    box-shadow: 0 26px 70px rgba(0,0,0,0.92), 0 0 40px rgba(56,189,248,0.08), inset 0 1px 0 rgba(255,255,255,0.1);
+    box-shadow: 0 26px 70px rgba(0,0,0,0.88), 0 0 40px rgba(56,189,248,0.10), inset 0 1px 0 rgba(255,255,255,0.12);
   }
+  .sec-mini-btn {
+    padding: 2px 8px; border-radius: 999px;
+    border: 1px solid rgba(250, 204, 21, 0.42);
+    background: rgba(15, 23, 42, 0.85); color: #fde68a;
+    font-size: 8.5px; font-weight: 900; letter-spacing: 0.6px; cursor: pointer;
+    flex-shrink: 0; transition: all 0.14s ease;
+  }
+  .sec-mini-btn:hover { background: rgba(250, 204, 21, 0.2); border-color: #fde047; color: #fff; }
+  .sec-mini-btn:active { transform: scale(0.95); }
   #menu-overlay .card, #menu-overlay .pill, #menu-overlay .mini-btn, #menu-overlay .start-btn {
     touch-action: pan-y pan-x;
   }
@@ -524,17 +577,19 @@
     font-size: 9px; font-style: italic; color: var(--muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .vs-bars { display: flex; gap: 8px; margin-top: 2px; align-items: center; }
-  .vs-fighter.p2 .vs-bars { flex-direction: row-reverse; }
-  .stat-mini { display: flex; align-items: center; gap: 4px; flex: 1; max-width: 112px; }
+  .vs-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; margin-top: 3px; align-items: center; }
+  .vs-fighter.p2 .vs-bars { direction: rtl; }
+  .stat-mini { display: flex; align-items: center; gap: 4px; direction: ltr; }
   .vs-fighter.p2 .stat-mini { flex-direction: row-reverse; }
-  .stat-lbl { font-size: 7.5px; font-weight: 900; color: var(--muted); letter-spacing: 0.5px; }
+  .stat-lbl { font-size: 7.5px; font-weight: 900; color: var(--muted); letter-spacing: 0.5px; min-width: 20px; }
   .stat-track {
     flex: 1; height: 4px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden;
   }
   .stat-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
   .stat-fill.pwr { background: linear-gradient(90deg, #f97316, #facc15); }
   .stat-fill.spd { background: linear-gradient(90deg, #0ea5e9, #6ee7b7); }
+  .stat-fill.rng { background: linear-gradient(90deg, #a855f7, #ec4899); }
+  .stat-fill.tec { background: linear-gradient(90deg, #10b981, #fde047); }
 
   .vs-center {
     display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -718,6 +773,30 @@
     border: 1px solid rgba(255,255,255,0.28); border-bottom: 2px solid rgba(0,0,0,0.65);
     font-family: ui-monospace, monospace; font-size: 10px; font-weight: 800; color: #f8fafc;
   }
+  .lvl-pill {
+    display: inline-block; padding: 1px 6px; border-radius: 4px;
+    font-size: 8.5px; font-weight: 900; letter-spacing: 0.6px; text-transform: uppercase;
+  }
+  .lvl-pill.hi { background: rgba(56,189,248,0.2); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.45); }
+  .lvl-pill.mid { background: rgba(250,204,21,0.2); color: #fef08a; border: 1px solid rgba(250,204,21,0.45); }
+  .lvl-pill.lo { background: rgba(20,184,166,0.2); color: #5eead4; border: 1px solid rgba(20,184,166,0.45); }
+  .lvl-pill.grab { background: rgba(168,85,247,0.22); color: #e9d5ff; border: 1px solid rgba(168,85,247,0.48); }
+  .lvl-pill.spc { background: rgba(244,63,94,0.24); color: #fecdd3; border: 1px solid rgba(244,63,94,0.52); }
+  #low-hp-vignette {
+    position: absolute; inset: 0; pointer-events: none; z-index: 7; display: none;
+    box-shadow: inset 0 0 78px rgba(239, 68, 68, 0.55);
+    animation: ragePulse 0.72s infinite alternate;
+  }
+  .move-tag {
+    position: absolute; top: 90px; pointer-events: none; z-index: 11; display: none;
+    padding: 2px 9px; font-size: 9px; font-weight: 900; font-style: italic;
+    letter-spacing: 0.9px; text-transform: uppercase; transform: skewX(-14deg);
+    background: rgba(8, 13, 26, 0.90); border-left: 3px solid var(--cyan);
+    color: #bae6fd; box-shadow: 0 4px 12px rgba(0,0,0,0.7);
+  }
+  .move-tag.p1 { left: 16px; }
+  .move-tag.p2 { right: 16px; border-left: none; border-right: 3px solid var(--crimson); color: #fecdd3; }
+  .move-tag.show { display: inline-block; animation: comboHitPop 0.2s ease-out; }
 
   /* ---------- PRO ARCADE VIRTUAL JOYSTICK & FIGHT PAD ---------- */
   #touch-pad {
@@ -986,6 +1065,7 @@
 <div id="app">
   <canvas id="glcanvas"></canvas>
   <div id="xray-fx"></div>
+  <div id="low-hp-vignette"></div>
 
   <div id="hud">
     <div class="hud-row">
@@ -1002,7 +1082,11 @@
             <div id="p1-hp-trail" class="hp-trail"></div>
             <div id="p1-hp-fill" class="hp-fill"></div>
           </div>
-          <div id="p1-dots" class="rounds-dots"><span class="dot"></span><span class="dot"></span></div>
+          <div class="meter-shell"><div id="p1-meter-fill" class="meter-fill"></div></div>
+          <div class="hud-sub-row">
+            <div id="p1-dots" class="rounds-dots"><span class="dot"></span><span class="dot"></span></div>
+            <span id="p1-hp-txt" class="hp-pct">100%</span>
+          </div>
         </div>
       </div>
 
@@ -1024,7 +1108,11 @@
             <div id="p2-hp-trail" class="hp-trail"></div>
             <div id="p2-hp-fill" class="hp-fill"></div>
           </div>
-          <div id="p2-dots" class="rounds-dots"><span class="dot"></span><span class="dot"></span></div>
+          <div class="meter-shell"><div id="p2-meter-fill" class="meter-fill"></div></div>
+          <div class="hud-sub-row">
+            <div id="p2-dots" class="rounds-dots"><span class="dot"></span><span class="dot"></span></div>
+            <span id="p2-hp-txt" class="hp-pct">100%</span>
+          </div>
         </div>
       </div>
     </div>
@@ -1057,6 +1145,8 @@
   </div>
   <div id="net-pill">ONLINE · P2P</div>
 
+  <div id="p1-move-tag" class="move-tag p1"></div>
+  <div id="p2-move-tag" class="move-tag p2"></div>
   <div id="combo-p1" class="combo-box p1"><span class="combo-count">0 HITS</span><span class="combo-dmg">0 DMG</span></div>
   <div id="combo-p2" class="combo-box p2"><span class="combo-count">0 HITS</span><span class="combo-dmg">0 DMG</span></div>
   <div id="callout-feed"></div>
@@ -1179,6 +1269,7 @@
           </div>
         </div>
         <div class="menu-toolbar">
+          <button class="mini-btn" id="btn-3d-peek" type="button" style="border-color:rgba(168,85,247,0.6);color:#e9d5ff;">3D VIEW</button>
           <button class="mini-btn" id="btn-bgm-menu" type="button">BGM: ON</button>
           <button class="mini-btn" id="btn-voices-menu" type="button">VOICE: OFF</button>
           <button class="mini-btn" id="btn-gfx-menu" type="button">GFX: ULTRA</button>
@@ -1198,6 +1289,8 @@
             <div class="vs-bars">
               <div class="stat-mini"><span class="stat-lbl">PWR</span><div class="stat-track"><div id="vs-p1-pwr" class="stat-fill pwr" style="width:88%"></div></div></div>
               <div class="stat-mini"><span class="stat-lbl">SPD</span><div class="stat-track"><div id="vs-p1-spd" class="stat-fill spd" style="width:76%"></div></div></div>
+              <div class="stat-mini"><span class="stat-lbl">RNG</span><div class="stat-track"><div id="vs-p1-rng" class="stat-fill rng" style="width:84%"></div></div></div>
+              <div class="stat-mini"><span class="stat-lbl">TEC</span><div class="stat-track"><div id="vs-p1-tec" class="stat-fill tec" style="width:86%"></div></div></div>
             </div>
           </div>
         </div>
@@ -1216,6 +1309,8 @@
             <div class="vs-bars">
               <div class="stat-mini"><span class="stat-lbl">PWR</span><div class="stat-track"><div id="vs-p2-pwr" class="stat-fill pwr" style="width:82%"></div></div></div>
               <div class="stat-mini"><span class="stat-lbl">SPD</span><div class="stat-track"><div id="vs-p2-spd" class="stat-fill spd" style="width:84%"></div></div></div>
+              <div class="stat-mini"><span class="stat-lbl">RNG</span><div class="stat-track"><div id="vs-p2-rng" class="stat-fill rng" style="width:76%"></div></div></div>
+              <div class="stat-mini"><span class="stat-lbl">TEC</span><div class="stat-track"><div id="vs-p2-tec" class="stat-fill tec" style="width:78%"></div></div></div>
             </div>
           </div>
         </div>
@@ -1223,16 +1318,16 @@
 
       <div class="roster-split">
         <div>
-          <div class="sec-title p1">Player 1 Roster</div>
+          <div class="sec-title p1">Player 1 Roster <button type="button" class="sec-mini-btn" id="btn-swap">SWAP</button></div>
           <div class="grid-5" id="p1-roster"></div>
         </div>
         <div>
-          <div class="sec-title p2">Opponent Roster</div>
+          <div class="sec-title p2">Opponent Roster <button type="button" class="sec-mini-btn" id="btn-random">RANDOM</button></div>
           <div class="grid-5" id="p2-roster"></div>
         </div>
       </div>
 
-      <div>
+      <div class="stage-wrap">
         <div class="sec-title">Championship Arena Venue</div>
         <div class="grid-3" id="stage-list"></div>
       </div>
@@ -1264,19 +1359,19 @@
       <table class="move-table">
         <thead><tr><th>Move</th><th>Input</th><th>Level</th><th>Effect</th></tr></thead>
         <tbody>
-          <tr><td>Left Jab (LP)</td><td><span class="kbd">U</span></td><td>High</td><td>Fast jab; chains into RP or LK</td></tr>
-          <tr><td>Right Cross (RP)</td><td><span class="kbd">I</span></td><td>High</td><td>Heavy cross; chains from LP</td></tr>
-          <tr><td>1-2-1 Combo</td><td><span class="kbd">U</span> → <span class="kbd">I</span> → <span class="kbd">U</span></td><td>High-High-Mid</td><td>3-hit smash combo</td></tr>
-          <tr><td>1-3-4 Kick String</td><td><span class="kbd">U</span> → <span class="kbd">J</span> → <span class="kbd">K</span></td><td>High-Low-High</td><td>Low-to-high mixup combo</td></tr>
-          <tr><td>Left Kick (LK)</td><td><span class="kbd">J</span></td><td>Mid</td><td>Side thrust kick, hits duckers</td></tr>
-          <tr><td>Roundhouse (RK)</td><td><span class="kbd">K</span></td><td>High</td><td>High roundhouse knockback</td></tr>
-          <tr><td>Electric Launcher</td><td>Forward + <span class="kbd">I</span></td><td>Mid</td><td>Launches for <b>AIR JUGGLE</b>!</td></tr>
-          <tr><td>Hell Sweep</td><td>Forward + <span class="kbd">K</span></td><td>Low</td><td>Hits low; hold DUCK+BLOCK to guard</td></tr>
-          <tr><td>Power Crush</td><td>Back + <span class="kbd">I</span></td><td>Mid</td><td>Armored haymaker</td></tr>
-          <tr><td>3D Sidestep</td><td><span class="kbd">W</span> / <span class="kbd">S</span></td><td>Movement</td><td>Evades linear attacks in 3D</td></tr>
-          <tr><td>Command Throw</td><td><span class="kbd">T</span></td><td>Grab</td><td>Breaks guard &amp; slams</td></tr>
-          <tr><td><b>GANJA BOOSTER</b></td><td><span class="kbd">G</span> (Charges 1/Round)</td><td>X-Ray</td><td>5-style fast X-Ray barrage (<b>25% HP</b>)</td></tr>
-          <tr><td><b>RAGE ART</b></td><td><span class="kbd">O</span> (HP ≤ 30%)</td><td>Super</td><td>Cinematic slow-mo finisher (34 DMG)</td></tr>
+          <tr><td>Left Jab (LP)</td><td><span class="kbd">U</span></td><td><span class="lvl-pill hi">High · 6f</span></td><td>Fast jab; chains into RP or LK</td></tr>
+          <tr><td>Right Cross (RP)</td><td><span class="kbd">I</span></td><td><span class="lvl-pill hi">High · 8f</span></td><td>Heavy cross; chains from LP</td></tr>
+          <tr><td>1-2-1 Combo</td><td><span class="kbd">U</span> → <span class="kbd">I</span> → <span class="kbd">U</span></td><td><span class="lvl-pill mid">Hi-Hi-Mid</span></td><td>3-hit smash combo (29 DMG)</td></tr>
+          <tr><td>1-3-4 Kick String</td><td><span class="kbd">U</span> → <span class="kbd">J</span> → <span class="kbd">K</span></td><td><span class="lvl-pill lo">Hi-Lo-Hi</span></td><td>Low-to-high mixup combo</td></tr>
+          <tr><td>Left Kick (LK)</td><td><span class="kbd">J</span></td><td><span class="lvl-pill mid">Mid · 9f</span></td><td>Side thrust kick, hits duckers</td></tr>
+          <tr><td>Roundhouse (RK)</td><td><span class="kbd">K</span></td><td><span class="lvl-pill hi">High · 11f</span></td><td>High roundhouse knockback</td></tr>
+          <tr><td>Electric Launcher</td><td>Forward + <span class="kbd">I</span></td><td><span class="lvl-pill mid">Mid · 11f</span></td><td>Launches for <b>AIR JUGGLE</b>!</td></tr>
+          <tr><td>Hell Sweep</td><td>Forward + <span class="kbd">K</span></td><td><span class="lvl-pill lo">Low · 12f</span></td><td>Hits low; hold DUCK+BLOCK to guard</td></tr>
+          <tr><td>Power Crush</td><td>Back + <span class="kbd">I</span></td><td><span class="lvl-pill mid">Armor · 13f</span></td><td>Armored haymaker</td></tr>
+          <tr><td>3D Sidestep</td><td><span class="kbd">W</span> / <span class="kbd">S</span></td><td><span class="lvl-pill grab">Evade</span></td><td>Evades linear attacks in 3D</td></tr>
+          <tr><td>Command Throw</td><td><span class="kbd">T</span></td><td><span class="lvl-pill grab">Grab · 7f</span></td><td>Breaks guard &amp; slams</td></tr>
+          <tr><td><b>GANJA BOOSTER</b></td><td><span class="kbd">G</span> (Charges 1/Round)</td><td><span class="lvl-pill spc">X-Ray</span></td><td>5-style fast X-Ray barrage (<b>25% HP</b>)</td></tr>
+          <tr><td><b>RAGE ART</b></td><td><span class="kbd">O</span> (HP ≤ 30%)</td><td><span class="lvl-pill spc">Super</span></td><td>Cinematic slow-mo finisher (34 DMG)</td></tr>
         </tbody>
       </table>
       <p style="font-size:10px;color:#94a3b8;margin-top:10px;">
@@ -3432,8 +3527,8 @@
     const lbl = 'GFX: ' + (gfxUltra ? 'ULTRA' : 'SMOOTH');
     const b1 = document.getElementById('btn-gfx');
     const b2 = document.getElementById('btn-gfx-menu');
-    if (b1) b1.textContent = lbl;
-    if (b2) b2.textContent = lbl;
+    if (b1) { b1.textContent = lbl; b1.classList.toggle('on', gfxUltra); b1.classList.toggle('off', !gfxUltra); }
+    if (b2) { b2.textContent = lbl; b2.classList.toggle('on', gfxUltra); b2.classList.toggle('off', !gfxUltra); }
   }
 
   function toggleGfxMode() {
@@ -7467,6 +7562,10 @@
     _hudEls = {
       p1Fill: g('p1-hp-fill'), p1Trail: g('p1-hp-trail'), p1Shell: g('p1-hp-shell'),
       p2Fill: g('p2-hp-fill'), p2Trail: g('p2-hp-trail'), p2Shell: g('p2-hp-shell'),
+      p1HpTxt: g('p1-hp-txt'), p2HpTxt: g('p2-hp-txt'),
+      p1Meter: g('p1-meter-fill'), p2Meter: g('p2-meter-fill'),
+      p1MoveTag: g('p1-move-tag'), p2MoveTag: g('p2-move-tag'),
+      lowVig: g('low-hp-vignette'),
       p1Rage: g('p1-rage'), p2Rage: g('p2-rage'),
       av1: g('p1-avatar'), av2: g('p2-avatar'),
       rageBtn: g('btn-rage-touch'), ganjaBtn: g('btn-ganja-touch'), ganjaLbl: g('ganja-lbl'),
@@ -7491,12 +7590,14 @@
       h.p1Fill.style.width = p1Key + '%';
       h.p1Trail.style.width = p1Key + '%';
       h.p1Shell.classList.toggle('low', p1Pct <= 30);
+      if (h.p1HpTxt) h.p1HpTxt.textContent = (p1Pct > 0 ? Math.ceil(p1Pct) : 0) + '%';
     }
     if (_hudLast.p2Key !== p2Key) {
       _hudLast.p2Key = p2Key;
       h.p2Fill.style.width = p2Key + '%';
       h.p2Trail.style.width = p2Key + '%';
       h.p2Shell.classList.toggle('low', p2Pct <= 30);
+      if (h.p2HpTxt) h.p2HpTxt.textContent = (p2Pct > 0 ? Math.ceil(p2Pct) : 0) + '%';
     }
     const r1 = !!f1.rage, r2 = !!f2.rage;
     if (_hudLast.r1 !== r1) { _hudLast.r1 = r1; h.p1Rage.classList.toggle('active', r1); if (h.av1) h.av1.classList.toggle('rage', r1); }
@@ -7508,20 +7609,51 @@
       _hudLast.myRage = myRageReady;
       h.rageBtn.classList.toggle('ready', myRageReady);
     }
+    const lowVigOn = !!(myF.rage && !f1.ko && !f2.ko && state.roundPhase === 'fight');
+    if (_hudLast.lowVig !== lowVigOn && h.lowVig) {
+      _hudLast.lowVig = lowVigOn;
+      h.lowVig.style.display = lowVigOn ? 'block' : 'none';
+    }
 
     const g1Key = (f1.ganjaUsed ? 'U' : Math.min(100, Math.floor(f1.ganjaCharge || 0)));
-    if (_hudLast.g1 !== g1Key && h.p1Ganja) {
+    if (_hudLast.g1 !== g1Key) {
       _hudLast.g1 = g1Key;
-      h.p1Ganja.textContent = f1.ganjaUsed ? 'USED' : (g1Key >= 100 ? 'GANJA ON' : 'G:' + g1Key + '%');
-      h.p1Ganja.classList.toggle('ready', !f1.ganjaUsed && g1Key >= 100);
-      h.p1Ganja.classList.toggle('used', !!f1.ganjaUsed);
+      if (h.p1Ganja) {
+        h.p1Ganja.textContent = f1.ganjaUsed ? 'USED' : (g1Key >= 100 ? 'GANJA ON' : 'G:' + g1Key + '%');
+        h.p1Ganja.classList.toggle('ready', !f1.ganjaUsed && g1Key >= 100);
+        h.p1Ganja.classList.toggle('used', !!f1.ganjaUsed);
+      }
+      if (h.p1Meter) {
+        h.p1Meter.style.width = (f1.ganjaUsed ? 100 : g1Key) + '%';
+        h.p1Meter.classList.toggle('ready', !f1.ganjaUsed && g1Key >= 100);
+        h.p1Meter.classList.toggle('used', !!f1.ganjaUsed);
+      }
     }
     const g2Key = (f2.ganjaUsed ? 'U' : Math.min(100, Math.floor(f2.ganjaCharge || 0)));
-    if (_hudLast.g2 !== g2Key && h.p2Ganja) {
+    if (_hudLast.g2 !== g2Key) {
       _hudLast.g2 = g2Key;
-      h.p2Ganja.textContent = f2.ganjaUsed ? 'USED' : (g2Key >= 100 ? 'GANJA ON' : 'G:' + g2Key + '%');
-      h.p2Ganja.classList.toggle('ready', !f2.ganjaUsed && g2Key >= 100);
-      h.p2Ganja.classList.toggle('used', !!f2.ganjaUsed);
+      if (h.p2Ganja) {
+        h.p2Ganja.textContent = f2.ganjaUsed ? 'USED' : (g2Key >= 100 ? 'GANJA ON' : 'G:' + g2Key + '%');
+        h.p2Ganja.classList.toggle('ready', !f2.ganjaUsed && g2Key >= 100);
+        h.p2Ganja.classList.toggle('used', !!f2.ganjaUsed);
+      }
+      if (h.p2Meter) {
+        h.p2Meter.style.width = (f2.ganjaUsed ? 100 : g2Key) + '%';
+        h.p2Meter.classList.toggle('ready', !f2.ganjaUsed && g2Key >= 100);
+        h.p2Meter.classList.toggle('used', !!f2.ganjaUsed);
+      }
+    }
+    const m1Txt = f1.move && !f1.ko ? ('▶ ' + f1.move.name) : '';
+    if (_hudLast.m1 !== m1Txt && h.p1MoveTag) {
+      _hudLast.m1 = m1Txt;
+      h.p1MoveTag.textContent = m1Txt;
+      h.p1MoveTag.classList.toggle('show', !!m1Txt);
+    }
+    const m2Txt = f2.move && !f2.ko ? ('▶ ' + f2.move.name) : '';
+    if (_hudLast.m2 !== m2Txt && h.p2MoveTag) {
+      _hudLast.m2 = m2Txt;
+      h.p2MoveTag.textContent = m2Txt;
+      h.p2MoveTag.classList.toggle('show', !!m2Txt);
     }
     const myGKey = (myF.ganjaUsed ? 'U' : Math.min(100, Math.floor(myF.ganjaCharge || 0)));
     if (_hudLast.myG !== myGKey && h.ganjaBtn) {
@@ -7725,7 +7857,10 @@
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     tryLandscapeFullscreen();
     hideVoiceToasts();
-    document.getElementById('menu-overlay').classList.add('hidden');
+    const moEl = document.getElementById('menu-overlay');
+    if (moEl) { moEl.classList.remove('peek-3d'); moEl.classList.add('hidden'); }
+    const pkBtn = document.getElementById('btn-3d-peek');
+    if (pkBtn) pkBtn.textContent = '3D VIEW';
     document.getElementById('post-modal').classList.remove('open');
     const om = document.getElementById('online-modal');
     if (om) om.classList.remove('open');
@@ -8427,10 +8562,23 @@
 
       renderScene3D(timeSec, dtScale);
     } else {
-      state.camPos = [Math.sin(timeSec * 0.25) * 7.6, 3.1, Math.cos(timeSec * 0.25) * 7.6];
-      state.camTarget = [0, 1.58, 0];
+      state.camPos = [Math.sin(timeSec * 0.28) * 6.4, 2.72, Math.cos(timeSec * 0.28) * 6.4];
+      state.camTarget = [0, 1.48, 0];
       renderScene3D(timeSec, 1);
     }
+  }
+
+  let menuF1 = null, menuF2 = null;
+  function getMenuShowcaseFighters() {
+    if (!menuF1 || menuF1.def.id !== state.p1Char.id) {
+      menuF1 = createFighterState(state.p1Char, -1.65, 0.25, 1);
+      menuF1.facingYaw = menuF1.curYaw = Math.atan2(3.3, -0.5);
+    }
+    if (!menuF2 || menuF2.def.id !== state.p2Char.id) {
+      menuF2 = createFighterState(state.p2Char, 1.65, -0.25, 2);
+      menuF2.facingYaw = menuF2.curYaw = Math.atan2(-3.3, 0.5);
+    }
+    return [menuF1, menuF2];
   }
 
   function renderScene3D(timeSec, dtScale) {
@@ -8492,6 +8640,9 @@
         if (xrayOn) renderXRaySkeleton(state.xrayTarget, timeSec);
         updateAndDrawSparks(dtScale);
         updateAndDrawShockwaves(dtScale);
+      } else {
+        const [mf1, mf2] = getMenuShowcaseFighters();
+        if (mf1 && mf2) { renderFighter3D(mf1, timeSec, 1); renderFighter3D(mf2, timeSec, 1); }
       }
       if (!xrayOn && gfxUltra) {
         const isHall = state.stageId === 'prayerhall';
@@ -8518,6 +8669,9 @@
         if (xrayOn) renderXRaySkeleton(state.xrayTarget, timeSec);
         updateAndDrawSparks(dtScale);
         updateAndDrawShockwaves(dtScale);
+      } else {
+        const [mf1, mf2] = getMenuShowcaseFighters();
+        if (mf1 && mf2) { renderFighter3D(mf1, timeSec, 1); renderFighter3D(mf2, timeSec, 1); }
       }
       drawQueue2D.sort((a, b) => b.z - a.z);
       for (const box of drawQueue2D) {
@@ -9365,14 +9519,20 @@
       const qtEl = document.getElementById(prefix + '-quote');
       const pwrEl = document.getElementById(prefix + '-pwr');
       const spdEl = document.getElementById(prefix + '-spd');
+      const rngEl = document.getElementById(prefix + '-rng');
+      const tecEl = document.getElementById(prefix + '-tec');
       if (picEl) picEl.src = getPortraitDataURL(c);
       if (nameEl) nameEl.textContent = c.name;
       if (styEl) styEl.textContent = c.style;
       if (qtEl) qtEl.textContent = '"' + (c.quote || c.style) + '"';
       const pwrPct = Math.max(55, Math.min(100, Math.round(58 + ((c.dmgMul || 1) - 0.92) * 165)));
       const spdPct = Math.max(55, Math.min(100, Math.round(58 + ((c.speedMul || 1) - 0.94) * 175)));
+      const rngMap = { principal: 92, saree: 88, akhilesh: 86, biology: 82, ncc: 80, it: 78, brawler: 72 };
+      const tecMap = { it: 94, saree: 92, biology: 88, akhilesh: 86, principal: 84, ncc: 82, brawler: 76 };
       if (pwrEl) pwrEl.style.width = pwrPct + '%';
       if (spdEl) spdEl.style.width = spdPct + '%';
+      if (rngEl) rngEl.style.width = (rngMap[c.styleType] || 80) + '%';
+      if (tecEl) tecEl.style.width = (tecMap[c.styleType] || 82) + '%';
     };
     setHeroSide('vs-p1', state.p1Char);
     setHeroSide('vs-p2', state.p2Char);
@@ -9453,8 +9613,11 @@
 
   function toggleBGM() {
     bgmEnabled = !bgmEnabled;
-    document.getElementById('btn-bgm').textContent = 'BGM: ' + (bgmEnabled ? 'ON' : 'OFF');
-    document.getElementById('btn-bgm-menu').textContent = 'BGM: ' + (bgmEnabled ? 'ON' : 'OFF');
+    const lbl = 'BGM: ' + (bgmEnabled ? 'ON' : 'OFF');
+    const b1 = document.getElementById('btn-bgm');
+    const b2 = document.getElementById('btn-bgm-menu');
+    if (b1) { b1.textContent = lbl; b1.classList.toggle('on', bgmEnabled); b1.classList.toggle('off', !bgmEnabled); }
+    if (b2) { b2.textContent = lbl; b2.classList.toggle('on', bgmEnabled); b2.classList.toggle('off', !bgmEnabled); }
     if (bgmEnabled && state.playing && state.roundPhase !== 'ko') startBGM();
     else if (!bgmEnabled) stopBGM();
   }
@@ -9752,7 +9915,42 @@
       startBGM();
     }
     e.target.textContent = 'SFX: ' + (sfxEnabled ? 'ON' : 'OFF');
+    e.target.classList.toggle('on', sfxEnabled);
+    e.target.classList.toggle('off', !sfxEnabled);
   };
+  const peek3dBtn = document.getElementById('btn-3d-peek');
+  if (peek3dBtn) {
+    peek3dBtn.onclick = () => {
+      const mo = document.getElementById('menu-overlay');
+      if (!mo) return;
+      const on = mo.classList.toggle('peek-3d');
+      peek3dBtn.textContent = on ? 'EDIT ROSTER' : '3D VIEW';
+      SFX.uiClick();
+    };
+  }
+  const swapBtn = document.getElementById('btn-swap');
+  if (swapBtn) {
+    swapBtn.onclick = () => {
+      if (state.mode === 'online' && net.connected) { openOnlineModal(); return; }
+      const tmp = state.p1Char; state.p1Char = state.p2Char; state.p2Char = tmp;
+      renderMenu(); SFX.uiClick();
+    };
+  }
+  const randBtn = document.getElementById('btn-random');
+  if (randBtn) {
+    randBtn.onclick = () => {
+      if (state.mode === 'online' && net.role === 'host' && net.connected) { openOnlineModal(); return; }
+      const pool = FIGHTERS.filter((f) => f.id !== state.p2Char.id);
+      const pick = pool[Math.floor(Math.random() * pool.length)] || FIGHTERS[0];
+      if (state.mode === 'online' && net.role === 'guest') {
+        state.p2Char = pick;
+        if (net.connected) netSend({ type: 'pick', charId: pick.id });
+      } else {
+        state.p2Char = pick;
+      }
+      renderMenu(); SFX.uiClick();
+    };
+  }
 
   function flushLogoTextures() {
     flushTexByPrefixes(['floor_', 'sign_', 'school_logo_', 'backboard_bb']);
