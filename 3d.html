@@ -39,7 +39,7 @@
     -webkit-font-smoothing: antialiased;
   }
   #app {
-    position: relative; width: 100%; height: 100vh; height: 100dvh; min-height: 520px;
+    position: relative; width: 100%; height: 100%; height: 100dvh; min-height: 0;
     overflow: hidden; background: #040710;
   }
   #glcanvas {
@@ -428,23 +428,27 @@
       radial-gradient(ellipse at 22% 18%, rgba(56, 189, 248, 0.16), transparent 50%),
       radial-gradient(ellipse at 78% 18%, rgba(244, 63, 94, 0.16), transparent 50%),
       radial-gradient(ellipse at 50% 85%, rgba(250, 204, 21, 0.10), transparent 55%),
-      linear-gradient(155deg, rgba(4, 7, 15, 0.90), rgba(10, 14, 26, 0.92));
-    display: flex; flex-direction: column; align-items: center;
-    padding: 8px 10px; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch;
+      linear-gradient(155deg, rgba(4, 7, 15, 0.92), rgba(10, 14, 26, 0.95));
+    display: block;
+    padding: 8px 10px 44px; overflow-x: hidden; overflow-y: auto;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    touch-action: pan-y pan-x;
   }
   #menu-overlay.hidden { display: none; }
   .select-panel {
     position: relative; width: 100%; max-width: 1040px;
     background:
-      linear-gradient(170deg, rgba(13, 19, 35, 0.94), rgba(6, 9, 19, 0.97)),
+      linear-gradient(170deg, rgba(13, 19, 35, 0.95), rgba(6, 9, 19, 0.98)),
       repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 4px);
-    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
     border: 1px solid rgba(148, 163, 184, 0.22);
     border-top: 2.5px solid var(--gold); border-bottom: 2px solid rgba(245, 158, 11, 0.65);
     border-radius: 14px;
-    padding: 11px 15px; display: flex; flex-direction: column; gap: 9px;
-    margin: auto;
+    padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;
+    margin: 0 auto; touch-action: pan-y pan-x;
     box-shadow: 0 26px 70px rgba(0,0,0,0.92), 0 0 40px rgba(56,189,248,0.08), inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+  #menu-overlay .card, #menu-overlay .pill, #menu-overlay .mini-btn, #menu-overlay .start-btn {
+    touch-action: pan-y pan-x;
   }
   .menu-head {
     display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -554,10 +558,10 @@
     .vs-pic { width: 46px; height: 46px; }
   }
 
-  /* Split P1 & P2 Rosters side-by-side on wide screens */
+  /* Split P1 & P2 Rosters side-by-side cleanly on landscape & wide phones */
   .roster-split { display: grid; grid-template-columns: 1fr; gap: 9px; }
-  @media (min-width: 820px) {
-    .roster-split { grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (min-width: 640px) {
+    .roster-split { grid-template-columns: 1fr 1fr; gap: 10px; }
   }
   .sec-title {
     font-size: 9px; font-weight: 900; letter-spacing: 1.6px; color: var(--gold);
@@ -1234,16 +1238,19 @@
       </div>
 
       <div class="row-controls">
-        <div class="pill-group" id="mode-pills">
-          <button class="pill active" data-mode="cpu" type="button">VS CPU</button>
-          <button class="pill" data-mode="2p" type="button">2P LOCAL</button>
-          <button class="pill" data-mode="practice" type="button">PRACTICE</button>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+          <div class="pill-group" id="mode-pills">
+            <button class="pill active" data-mode="cpu" type="button">VS CPU</button>
+            <button class="pill" data-mode="2p" type="button">2P LOCAL</button>
+            <button class="pill" data-mode="practice" type="button">PRACTICE</button>
+          </div>
+          <div class="pill-group" id="diff-pills">
+            <button class="pill" data-diff="easy" type="button">EASY</button>
+            <button class="pill active" data-diff="normal" type="button">NORMAL</button>
+            <button class="pill" data-diff="hard" type="button">TEKKEN GOD</button>
+          </div>
         </div>
-        <div class="pill-group" id="diff-pills">
-          <button class="pill" data-diff="easy" type="button">EASY</button>
-          <button class="pill active" data-diff="normal" type="button">NORMAL</button>
-          <button class="pill" data-diff="hard" type="button">TEKKEN GOD</button>
-        </div>
+        <button class="start-btn" id="btn-fight-bottom" type="button" style="padding:9px 22px;font-size:12.5px;">FIGHT NOW!</button>
       </div>
     </div>
   </div>
@@ -3372,7 +3379,7 @@
       app.style.left = '';
       app.style.width = '100%';
       app.style.height = '100dvh';
-      app.style.minHeight = '420px';
+      app.style.minHeight = '0px';
       app.style.transformOrigin = '';
       app.style.transform = 'none';
       width = Math.max(320, app.clientWidth || vw);
@@ -9302,6 +9309,8 @@
   }
 
   function renderMenu() {
+    const menuEl = document.getElementById('menu-overlay');
+    const savedScroll = menuEl ? menuEl.scrollTop : 0;
     const p1El = document.getElementById('p1-roster');
     const p2El = document.getElementById('p2-roster');
     const stEl = document.getElementById('stage-list');
@@ -9388,6 +9397,7 @@
       };
       stEl.appendChild(bs);
     });
+    if (menuEl && savedScroll > 0) menuEl.scrollTop = savedScroll;
   }
 
   document.querySelectorAll('#mode-pills .pill').forEach((p) => {
@@ -9585,6 +9595,66 @@
   document.getElementById('btn-test-female').onclick = () => speakLine(FIGHTERS[4], 'intro', true, 2);
 
   document.getElementById('btn-fight').onclick = () => startMatch(false);
+  const fightBotBtn = document.getElementById('btn-fight-bottom');
+  if (fightBotBtn) fightBotBtn.onclick = () => startMatch(false);
+
+  // Enable reliable touch slide/scroll across Menu & Modals in both portrait, landscape, and rotated WebViews
+  function enableTouchDragScroll(scrollEl) {
+    if (!scrollEl || !scrollEl.addEventListener) return;
+    let active = false, moved = false, suppressClick = false;
+    let startX = 0, startY = 0, startScroll = 0, moveTicks = 0;
+    scrollEl.addEventListener('touchstart', (e) => {
+      const t = e.touches && e.touches[0];
+      if (!t || (e.touches && e.touches.length > 1)) { active = false; return; }
+      const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') { active = false; return; }
+      active = true; moved = false; moveTicks = 0;
+      startX = t.clientX; startY = t.clientY;
+      startScroll = scrollEl.scrollTop || 0;
+    }, { passive: true });
+    scrollEl.addEventListener('touchmove', (e) => {
+      if (!active) return;
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      const maxScroll = Math.max(0, (scrollEl.scrollHeight || 0) - (scrollEl.clientHeight || 0));
+      if (maxScroll <= 1) return;
+      moveTicks++;
+      const isRot = !!(forceLandscape && (window.innerHeight > window.innerWidth));
+      const dx = t.clientX - startX;
+      const dy = startY - t.clientY;
+      const dragDelta = isRot ? dx : dy;
+      const crossDelta = isRot ? dy : dx;
+      if (!moved) {
+        if (Math.abs(dragDelta) < 7) return;
+        if (!isRot && moveTicks >= 2 && Math.abs((scrollEl.scrollTop || 0) - startScroll) >= 2) {
+          // Native browser scroll is already handling it smoothly
+          active = false;
+          return;
+        }
+        if (Math.abs(dragDelta) < Math.abs(crossDelta) * 0.85) return;
+        moved = true;
+        suppressClick = true;
+      }
+      if (e.cancelable !== false && e.preventDefault) e.preventDefault();
+      scrollEl.scrollTop = Math.max(0, Math.min(maxScroll, startScroll + dragDelta));
+    }, { passive: false });
+    const endTouch = () => {
+      if (!active) return;
+      active = false;
+      if (suppressClick) setTimeout(() => { suppressClick = false; }, 120);
+    };
+    scrollEl.addEventListener('touchend', endTouch, { passive: true });
+    scrollEl.addEventListener('touchcancel', endTouch, { passive: true });
+    scrollEl.addEventListener('click', (e) => {
+      if (suppressClick) {
+        suppressClick = false;
+        if (e.preventDefault) e.preventDefault();
+        if (e.stopPropagation) e.stopPropagation();
+      }
+    }, true);
+  }
+  enableTouchDragScroll(document.getElementById('menu-overlay'));
+  document.querySelectorAll('.modal-card').forEach(enableTouchDragScroll);
   document.getElementById('btn-rematch').onclick = () => startMatch(false);
   document.getElementById('btn-charselect').onclick = () => backToMenu(false);
   const hudDrawerBtn = document.getElementById('btn-hud-drawer');
