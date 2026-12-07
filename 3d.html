@@ -2261,7 +2261,27 @@
       const c = Math.cos(a), s = Math.sin(a);
       const r = new Float32Array([c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]);
       return M4.mul(m, r);
-    }
+    },
+    fromTRS: (t, r, s) => {
+      const q = r || [0,0,0,1], sc = s || [1,1,1], tr = t || [0,0,0];
+      const x = q[0], y = q[1], z = q[2], w = q[3];
+      const x2 = x + x, y2 = y + y, z2 = z + z;
+      const xx = x * x2, xy = x * y2, xz = x * z2;
+      const yy = y * y2, yz = y * z2, zz = z * z2;
+      const wx = w * x2, wy = w * y2, wz = w * z2;
+      const sx = sc[0], sy = sc[1], sz = sc[2];
+      return new Float32Array([
+        (1-(yy+zz))*sx, (xy+wz)*sx, (xz-wy)*sx, 0,
+        (xy-wz)*sy, (1-(xx+zz))*sy, (yz+wx)*sy, 0,
+        (xz+wy)*sz, (yz-wx)*sz, (1-(xx+yy))*sz, 0,
+        tr[0], tr[1], tr[2], 1
+      ]);
+    },
+    tfPt: (m, p) => [
+      m[0]*p[0] + m[4]*p[1] + m[8]*p[2] + m[12],
+      m[1]*p[0] + m[5]*p[1] + m[9]*p[2] + m[13],
+      m[2]*p[0] + m[6]*p[1] + m[10]*p[2] + m[14]
+    ]
   };
 
   function makeBufferMesh(posArr, normArr, uvArr, idxArr) {
@@ -2632,18 +2652,59 @@
         attribute vec3 aPos;
         attribute vec3 aNorm;
         attribute vec2 aUV;
+        attribute vec4 aJoints;
+        attribute vec4 aWeights;
         uniform mat4 uMVP;
         uniform mat4 uModel;
         uniform mat4 uVP;
         uniform float uOutline;
+        uniform float uSkinned;
+        uniform mat4 uBones[20];
         varying vec3 vNorm;
         varying vec3 vWorld;
         varying vec2 vUV;
+        mat4 getBone(float idx) {
+          if (idx < 9.5) {
+            if (idx < 4.5) {
+              if (idx < 1.5) { if (idx < 0.5) return uBones[0]; return uBones[1]; }
+              if (idx < 2.5) return uBones[2];
+              if (idx < 3.5) return uBones[3];
+              return uBones[4];
+            } else {
+              if (idx < 6.5) { if (idx < 5.5) return uBones[5]; return uBones[6]; }
+              if (idx < 7.5) return uBones[7];
+              if (idx < 8.5) return uBones[8];
+              return uBones[9];
+            }
+          } else {
+            if (idx < 14.5) {
+              if (idx < 11.5) { if (idx < 10.5) return uBones[10]; return uBones[11]; }
+              if (idx < 12.5) return uBones[12];
+              if (idx < 13.5) return uBones[13];
+              return uBones[14];
+            } else {
+              if (idx < 16.5) { if (idx < 15.5) return uBones[15]; return uBones[16]; }
+              if (idx < 17.5) return uBones[17];
+              if (idx < 18.5) return uBones[18];
+              return uBones[19];
+            }
+          }
+        }
         void main() {
-          vec4 w = uModel * vec4(aPos, 1.0);
-          vNorm = (uModel * vec4(aNorm, 0.0)).xyz;
+          vec3 lPos = aPos;
+          vec3 lNorm = aNorm;
+          if (uSkinned > 0.5) {
+            mat4 skinM = getBone(aJoints.x) * aWeights.x
+                       + getBone(aJoints.y) * aWeights.y
+                       + getBone(aJoints.z) * aWeights.z
+                       + getBone(aJoints.w) * aWeights.w;
+            lPos = (skinM * vec4(aPos, 1.0)).xyz;
+            lNorm = (skinM * vec4(aNorm, 0.0)).xyz;
+          }
+          vec4 w = uModel * vec4(lPos, 1.0);
+          vNorm = (uModel * vec4(lNorm, 0.0)).xyz;
           if (uOutline > 0.0001) {
-            vec3 radial = length(aPos) > 0.001 ? normalize(aPos) : aNorm;
+            vec3 radial = length(lPos) > 0.001 ? normalize(lPos) : lNorm;
             vec3 wOut = (uModel * vec4(radial, 0.0)).xyz;
             float wLen = length(wOut);
             if (wLen > 0.0001) {
@@ -2655,7 +2716,7 @@
           } else {
             vWorld = w.xyz;
             vUV = aUV;
-            gl_Position = uMVP * vec4(aPos, 1.0);
+            gl_Position = uVP * w;
           }
         }
       `;
@@ -2683,7 +2744,9 @@
             gl_FragColor = vec4(0.05, 0.04, 0.08, 1.0);
             return;
           }
-          vec3 baseCol = uFlags.x > 0.5 ? texture2D(uTex, vUV).rgb : uColor;
+          vec4 texSample = uFlags.x > 0.5 ? texture2D(uTex, vUV) : vec4(1.0);
+          if (uFlags.x > 0.5 && texSample.a < 0.25) discard;
+          vec3 baseCol = uFlags.x > 0.5 ? texSample.rgb : uColor;
           if (uFlags.y > 0.5) {
             gl_FragColor = vec4(baseCol + uEmissive, 1.0);
             return;
@@ -2826,10 +2889,14 @@
         aPos: gl.getAttribLocation(prog, 'aPos'),
         aNorm: gl.getAttribLocation(prog, 'aNorm'),
         aUV: gl.getAttribLocation(prog, 'aUV'),
+        aJoints: gl.getAttribLocation(prog, 'aJoints'),
+        aWeights: gl.getAttribLocation(prog, 'aWeights'),
         uMVP: gl.getUniformLocation(prog, 'uMVP'),
         uModel: gl.getUniformLocation(prog, 'uModel'),
         uVP: gl.getUniformLocation(prog, 'uVP'),
         uOutline: gl.getUniformLocation(prog, 'uOutline'),
+        uSkinned: gl.getUniformLocation(prog, 'uSkinned'),
+        uBones: Array.from({ length: 20 }, (_, i) => gl.getUniformLocation(prog, 'uBones[' + i + ']')),
         uFlags: gl.getUniformLocation(prog, 'uFlags'),
         uColor: gl.getUniformLocation(prog, 'uColor'),
         uEmissive: gl.getUniformLocation(prog, 'uEmissive'),
@@ -2848,6 +2915,7 @@
 
       buildPrimitives();
       gl.uniform1f(loc.uCharRim, 0.0);
+      if (loc.uSkinned) gl.uniform1f(loc.uSkinned, 0.0);
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.CULL_FACE);
     } else {
@@ -2987,9 +3055,311 @@
     prayer_deepstambh: 'models/prayer_deepstambh.glb',
     basketball_rack: 'models/basketball_rack.glb'
   };
+  const CHAR_GLB_URLS = {
+    suit: 'models/char_male_suit.glb',
+    shirt: 'models/char_male_shirt.glb',
+    female: 'models/char_female.glb'
+  };
+  const CORE_BONES = [
+    'Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head',
+    'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand',
+    'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand',
+    'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'
+  ];
+  const CORE_PARENTS = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 0, 17, 18];
   const realAvatars = {};
   const realTextures = {};
   const glbModels = {};
+  const charGLBs = {};
+
+  function getFighterCharKey(def) {
+    if (!def) return 'suit';
+    if (def.female || def.styleType === 'saree') return 'female';
+    if (def.styleType === 'biology' || def.styleType === 'ncc') return 'shirt';
+    return 'suit';
+  }
+
+  function parseCharGLB(buf, key) {
+    if (!buf || buf.byteLength < 20) return null;
+    const dv = new DataView(buf);
+    if (dv.getUint32(0, true) !== 0x46546C67 || dv.getUint32(4, true) !== 2) return null;
+    let jsonChunk = null, binOff = 0, binLen = 0, off = 12;
+    while (off + 8 <= buf.byteLength) {
+      const cLen = dv.getUint32(off, true), cType = dv.getUint32(off + 4, true), dataOff = off + 8;
+      if (dataOff + cLen > buf.byteLength) break;
+      if (cType === 0x4E4F534A && !jsonChunk) {
+        const bytes = new Uint8Array(buf, dataOff, cLen);
+        jsonChunk = JSON.parse(typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8').decode(bytes) : String.fromCharCode.apply(null, Array.from(bytes)));
+      } else if (cType === 0x004E4942 && !binLen) {
+        binOff = dataOff; binLen = cLen;
+      }
+      off = dataOff + cLen;
+    }
+    if (!jsonChunk || !binLen || !jsonChunk.meshes || !jsonChunk.skins || !jsonChunk.skins.length) return null;
+
+    function readAcc(accIdx) {
+      const acc = jsonChunk.accessors[accIdx];
+      const bv = jsonChunk.bufferViews[acc.bufferView || 0];
+      const base = binOff + (bv.byteOffset || 0) + (acc.byteOffset || 0);
+      const compCount = acc.type === 'MAT4' ? 16 : (acc.type === 'VEC4' ? 4 : (acc.type === 'VEC3' ? 3 : (acc.type === 'VEC2' ? 2 : 1)));
+      const cSize = (acc.componentType === 5126 || acc.componentType === 5125) ? 4 : (acc.componentType === 5123 ? 2 : 1);
+      const stride = bv.byteStride || (compCount * cSize);
+      const out = new Float32Array(acc.count * compCount);
+      for (let i = 0; i < acc.count; i++) {
+        const row = base + i * stride;
+        for (let k = 0; k < compCount; k++) {
+          const p = row + k * cSize;
+          if (acc.componentType === 5126) out[i * compCount + k] = dv.getFloat32(p, true);
+          else if (acc.componentType === 5125) out[i * compCount + k] = dv.getUint32(p, true);
+          else if (acc.componentType === 5123) out[i * compCount + k] = dv.getUint16(p, true);
+          else out[i * compCount + k] = dv.getUint8(p);
+        }
+      }
+      return out;
+    }
+
+    const nodes = jsonChunk.nodes || [];
+    const parentOf = new Array(nodes.length).fill(-1);
+    for (let ni = 0; ni < nodes.length; ni++) {
+      const chs = nodes[ni].children || [];
+      for (let c = 0; c < chs.length; c++) parentOf[chs[c]] = ni;
+    }
+    const worldOf = new Array(nodes.length).fill(null);
+    function getWorld(ni) {
+      if (worldOf[ni]) return worldOf[ni];
+      const nd = nodes[ni] || {};
+      const locM = nd.matrix ? new Float32Array(nd.matrix) : M4.fromTRS(nd.translation, nd.rotation, nd.scale);
+      worldOf[ni] = parentOf[ni] >= 0 ? M4.mul(getWorld(parentOf[ni]), locM) : locM;
+      return worldOf[ni];
+    }
+
+    const skin0 = jsonChunk.skins[0];
+    const normBoneName = (s) => (s || '').replace(/^mixamorig:/, '');
+    const coreNodeIdx = new Array(20).fill(-1);
+    const jointToSlot = new Array(skin0.joints.length).fill(0);
+    for (let j = 0; j < skin0.joints.length; j++) {
+      const jni = skin0.joints[j];
+      const nm = normBoneName(nodes[jni] && nodes[jni].name);
+      const ci = CORE_BONES.indexOf(nm);
+      if (ci >= 0 && coreNodeIdx[ci] < 0) coreNodeIdx[ci] = jni;
+      let cur = jni, slot = 0;
+      while (cur >= 0) {
+        const sIdx = CORE_BONES.indexOf(normBoneName(nodes[cur] && nodes[cur].name));
+        if (sIdx >= 0) { slot = sIdx; break; }
+        cur = parentOf[cur];
+      }
+      jointToSlot[j] = slot;
+    }
+
+    const pivots = CORE_BONES.map((_, i) => {
+      const ni = coreNodeIdx[i] >= 0 ? coreNodeIdx[i] : skin0.joints[0];
+      const w = getWorld(ni);
+      return [w[12], w[13], w[14]];
+    });
+    const dLX = pivots[8][0] - pivots[7][0], dLY = pivots[8][1] - pivots[7][1];
+    const dRX = pivots[12][0] - pivots[11][0], dRY = pivots[12][1] - pivots[11][1];
+    const lRestZ = Math.atan2(dLX, -dLY);
+    const rRestZ = Math.atan2(-dRX, -dRY);
+
+    const rawImgs = [];
+    if (gl && jsonChunk.images && typeof Blob !== 'undefined' && typeof Image !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+      jsonChunk.images.forEach((imgInfo, idx) => {
+        if (imgInfo.bufferView === undefined) { rawImgs[idx] = null; return; }
+        const bv = jsonChunk.bufferViews[imgInfo.bufferView];
+        const slice = new Uint8Array(buf, binOff + (bv.byteOffset || 0), bv.byteLength);
+        const blobUrl = URL.createObjectURL(new Blob([slice], { type: imgInfo.mimeType || 'image/png' }));
+        const img = new Image();
+        img.onload = () => {
+          rawImgs[idx] = img;
+          flushTexByPrefixes(['cg_' + key + '_']);
+          try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+        };
+        img.onerror = () => { try { URL.revokeObjectURL(blobUrl); } catch (_) {} };
+        img.src = blobUrl;
+        rawImgs[idx] = img;
+      });
+    }
+
+    let minY = Infinity, maxY = -Infinity;
+    const parts = [];
+    for (const mDef of jsonChunk.meshes) {
+      const prim = mDef.primitives && mDef.primitives[0];
+      if (!prim || prim.attributes.POSITION === undefined || prim.attributes.JOINTS_0 === undefined) continue;
+      const mName = mDef.name || '';
+      if (mName === 'AvatarEyelashes') continue;
+      const pos = readAcc(prim.attributes.POSITION);
+      const vCount = pos.length / 3;
+      if (vCount <= 0 || vCount > 65535) continue;
+      for (let i = 1; i < pos.length; i += 3) {
+        if (pos[i] < minY) minY = pos[i];
+        if (pos[i] > maxY) maxY = pos[i];
+      }
+      const norm = prim.attributes.NORMAL !== undefined ? readAcc(prim.attributes.NORMAL) : new Float32Array(vCount * 3);
+      const uv = prim.attributes.TEXCOORD_0 !== undefined ? readAcc(prim.attributes.TEXCOORD_0) : new Float32Array(vCount * 2);
+      const rawJ = readAcc(prim.attributes.JOINTS_0);
+      const rawW = readAcc(prim.attributes.WEIGHTS_0);
+      const jMapped = new Float32Array(vCount * 4);
+      const wNorm = new Float32Array(vCount * 4);
+      for (let v = 0; v < vCount; v++) {
+        const b = v * 4;
+        const sum = rawW[b] + rawW[b + 1] + rawW[b + 2] + rawW[b + 3] || 1;
+        for (let k = 0; k < 4; k++) {
+          jMapped[b + k] = jointToSlot[rawJ[b + k] | 0] || 0;
+          wNorm[b + k] = rawW[b + k] / sum;
+        }
+      }
+      let idxArr;
+      if (prim.indices !== undefined) {
+        const ri = readAcc(prim.indices);
+        idxArr = new Uint16Array(ri.length);
+        for (let k = 0; k < ri.length; k++) idxArr[k] = ri[k];
+      } else {
+        idxArr = new Uint16Array(vCount);
+        for (let k = 0; k < vCount; k++) idxArr[k] = k;
+      }
+
+      let buffers = { count: idxArr.length, vtx: vCount };
+      if (gl) {
+        const mkB = (arr, isIdx) => {
+          const b = gl.createBuffer();
+          gl.bindBuffer(isIdx ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER, b);
+          gl.bufferData(isIdx ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+          return b;
+        };
+        buffers = { p: mkB(pos, false), n: mkB(norm, false), u: mkB(uv, false), j: mkB(jMapped, false), w: mkB(wNorm, false), i: mkB(idxArr, true), count: idxArr.length, vtx: vCount };
+      }
+
+      const mat = prim.material !== undefined && jsonChunk.materials ? jsonChunk.materials[prim.material] : {};
+      const pbr = mat.pbrMetallicRoughness || {};
+      const ti = pbr.baseColorTexture && pbr.baseColorTexture.index;
+      const imgIdx = ti !== undefined && jsonChunk.textures && jsonChunk.textures[ti] ? jsonChunk.textures[ti].source : -1;
+      const lnm = mName.toLowerCase();
+      let matType = 'cloth', spec = 0.28;
+      if (lnm.includes('hair')) { matType = 'hair'; spec = 0.62; }
+      else if (lnm.includes('look')) { matType = 'silk'; spec = 0.64; }
+      else if (lnm.includes('head') || lnm.includes('body')) { matType = 'skin'; spec = 0.30; }
+      else if (lnm.includes('shoe') || lnm.includes('footwear')) { matType = 'cloth'; spec = 0.72; }
+      else if (lnm.includes('eye')) { matType = 'cloth'; spec = 0.88; }
+      parts.push({ name: mName, mesh: buffers, imgIdx, matType, spec });
+    }
+
+    const entry = {
+      key, parts, pivots, lRestZ, rRestZ,
+      minY: isFinite(minY) ? minY : 0, maxY: isFinite(maxY) ? maxY : 1.84,
+      rawImgs, ready: parts.length > 0
+    };
+    if (key) charGLBs[key] = entry;
+    return entry;
+  }
+
+  function getCharSubmeshTex(def, mKey, partName, imgIdx, charObj) {
+    if (!gl || imgIdx < 0) return null;
+    const key = 'cg_' + mKey + '_' + def.id + '_' + imgIdx;
+    if (texCache[key]) return texCache[key];
+    const origImg = charObj.rawImgs && charObj.rawImgs[imgIdx];
+    const ready = !!(origImg && origImg.naturalWidth);
+    const lnm = partName.toLowerCase();
+    const keepRawAlpha = (lnm.includes('hair') || lnm.includes('lash') || lnm.includes('eye') || lnm.includes('teeth'));
+    const c = document.createElement('canvas');
+    const sz = ready && typeof c.getContext === 'function' ? 256 : 64;
+    c.width = sz; c.height = sz;
+    const g = c.getContext('2d');
+    if (g) {
+      if (ready) {
+        g.drawImage(origImg, 0, 0, sz, sz);
+        if (!keepRawAlpha && typeof g.getImageData === 'function') {
+          if (mKey === 'shirt' && lnm === 'outfit_top') {
+            // Patch out 'METAPERSON AVATARS' chest logo using surrounding back-shirt fabric weave
+            g.drawImage(origImg, origImg.naturalWidth * 0.04, origImg.naturalHeight * 0.50, origImg.naturalWidth * 0.30, origImg.naturalHeight * 0.28, sz * 0.44, sz * 0.50, sz * 0.35, sz * 0.28);
+          }
+          let sareeImgData = null;
+          if (mKey === 'female' && lnm.includes('look') && realTextures.saree_silk && realTextures.saree_silk.naturalWidth) {
+            const sc = document.createElement('canvas'); sc.width = sz; sc.height = sz;
+            const sg = sc.getContext('2d');
+            if (sg) { sg.drawImage(realTextures.saree_silk, 0, 0, sz, sz); sareeImgData = sg.getImageData(0, 0, sz, sz).data; }
+          }
+          const imgD = g.getImageData(0, 0, sz, sz);
+          const d = imgD.data;
+          const rgbOf = (hx) => hexToRgb(hx || '#ffffff').map(v => v * 255);
+          const skinC = rgbOf(def.skin), clothC = rgbOf(def.cloth), pantsC = rgbOf(def.pants), hairC = rgbOf(def.hair);
+          const blazerHex = def.styleType === 'principal' ? '#1e2430' : (def.styleType === 'brawler' ? '#7f1d1d' : (def.styleType === 'akhilesh' ? '#f1f5f9' : '#141822'));
+          const shirtHex = def.styleType === 'akhilesh' ? '#1d4ed8' : '#f8fafc';
+          const blazC = rgbOf(blazerHex), shrtC = rgbOf(shirtHex);
+          for (let y = 0; y < sz; y++) {
+            const v = y / sz;
+            for (let x = 0; x < sz; x++) {
+              const u = x / sz, p = (y * sz + x) * 4;
+              const r = d[p], gr = d[p + 1], b = d[p + 2];
+              const lum = (0.299 * r + 0.587 * gr + 0.114 * b) / 255;
+              if (mKey === 'suit' && lnm.includes('outfit_top')) {
+                const isCoat = (u < 0.37) || (u > 0.72 && v > 0.30);
+                const tc = isCoat ? blazC : shrtC;
+                const sh = 0.44 + 0.86 * lum;
+                d[p] = Math.min(255, tc[0] * sh); d[p + 1] = Math.min(255, tc[1] * sh); d[p + 2] = Math.min(255, tc[2] * sh);
+              } else if (lnm.includes('outfit_bottom')) {
+                const sh = 0.40 + 0.90 * lum;
+                d[p] = Math.min(255, pantsC[0] * sh); d[p + 1] = Math.min(255, pantsC[1] * sh); d[p + 2] = Math.min(255, pantsC[2] * sh);
+              } else if (lnm.includes('outfit_top')) {
+                const sh = 0.46 + 0.92 * lum;
+                d[p] = Math.min(255, clothC[0] * sh); d[p + 1] = Math.min(255, clothC[1] * sh); d[p + 2] = Math.min(255, clothC[2] * sh);
+              } else if (lnm.includes('shoe') || lnm.includes('footwear')) {
+                const sh = 0.25 + 0.50 * lum;
+                d[p] = Math.min(255, 42 * sh); d[p + 1] = Math.min(255, 34 * sh); d[p + 2] = Math.min(255, 30 * sh);
+              } else if (mKey === 'female' && lnm.includes('look')) {
+                const scR = sareeImgData ? sareeImgData[p] : (165 + 45 * Math.sin(u * 38));
+                const scG = sareeImgData ? sareeImgData[p + 1] : 22;
+                const scB = sareeImgData ? sareeImgData[p + 2] : 78;
+                const sh = 0.56 + 0.78 * lum;
+                d[p] = Math.min(255, scR * sh); d[p + 1] = Math.min(255, scG * sh); d[p + 2] = Math.min(255, scB * sh);
+              } else if (lnm.includes('head') || lnm.includes('body')) {
+                if (mKey === 'shirt' && lnm === 'avatarhead') {
+                  if (v < 0.28 || u < 0.27 || u > 0.73) {
+                    const hsh = 0.22 + 0.85 * lum;
+                    d[p] = Math.min(255, hairC[0] * hsh); d[p + 1] = Math.min(255, hairC[1] * hsh); d[p + 2] = Math.min(255, hairC[2] * hsh);
+                    continue;
+                  }
+                  // Smooth shaven cheeks & jaw over ginger beard region while preserving lips
+                  const mouthDist = Math.hypot((u - 0.50) / 0.055, (v - 0.575) / 0.036);
+                  const beardDist = Math.hypot((u - 0.50) / 0.165, (v - 0.61) / 0.13);
+                  if (beardDist < 1.0 && mouthDist > 1.0 && r > b * 1.18) {
+                    const fade = Math.max(0, 1 - beardDist);
+                    const tr = skinC[0] * 0.90, tg = skinC[1] * 0.88, tb = skinC[2] * 0.86;
+                    d[p] = r * (1 - fade * 0.82) + tr * fade * 0.82;
+                    d[p + 1] = gr * (1 - fade * 0.82) + tg * fade * 0.82;
+                    d[p + 2] = b * (1 - fade * 0.82) + tb * fade * 0.82;
+                    continue;
+                  }
+                }
+                const skSh = 0.55 + 0.62 * lum;
+                d[p] = Math.min(255, r * 0.58 + skinC[0] * skSh * 0.42);
+                d[p + 1] = Math.min(255, gr * 0.58 + skinC[1] * skSh * 0.42);
+                d[p + 2] = Math.min(255, b * 0.58 + skinC[2] * skSh * 0.42);
+              }
+            }
+          }
+          g.putImageData(imgD, 0, 0);
+          if (mKey === 'female' && lnm === 'head_mesh') {
+            g.fillStyle = '#e11d48';
+            g.beginPath(); g.arc(sz * 0.50, sz * 0.405, sz * 0.011, 0, Math.PI * 2); g.fill();
+          }
+        }
+      } else {
+        g.fillStyle = lnm.includes('head') || lnm.includes('body') ? def.skin : (lnm.includes('bottom') ? def.pants : def.cloth);
+        g.fillRect(0, 0, sz, sz);
+      }
+    }
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    texCache[key] = tex;
+    return tex;
+  }
 
   function parseGLB(buf, key) {
     if (!buf || buf.byteLength < 20) return null;
@@ -3111,9 +3481,23 @@
     return entry;
   }
 
+  function disableSkinAttribs() {
+    if (!gl) return;
+    if (loc.uSkinned) gl.uniform1f(loc.uSkinned, 0.0);
+    if (loc.aJoints >= 0 && gl.disableVertexAttribArray) {
+      gl.disableVertexAttribArray(loc.aJoints);
+      if (gl.vertexAttrib4f) gl.vertexAttrib4f(loc.aJoints, 0, 0, 0, 0);
+    }
+    if (loc.aWeights >= 0 && gl.disableVertexAttribArray) {
+      gl.disableVertexAttribArray(loc.aWeights);
+      if (gl.vertexAttrib4f) gl.vertexAttrib4f(loc.aWeights, 1, 0, 0, 0);
+    }
+  }
+
   function drawGLBProp(key, w, h, d, spec, fallbackFn) {
     const mObj = glbModels[key];
     if (gl && mObj && mObj.ready && mObj.mesh) {
+      disableSkinAttribs();
       const m = mObj.mesh;
       const model = M4.scale(topMat(), w, h, d);
       if (lastBoundMesh !== m) {
@@ -3179,7 +3563,7 @@
       img.onload = () => {
         if (!img.naturalWidth || !img.naturalHeight) return;
         realTextures[key] = img;
-        if (key === 'saree_silk') flushTexByPrefixes(['cloth_puja_']);
+        if (key === 'saree_silk') flushTexByPrefixes(['cloth_puja_', 'cg_female_puja_']);
         else if (key === 'court_wood') flushTexByPrefixes(['floor_bb']);
         else if (key === 'ground_turf') flushTexByPrefixes(['floor_pg']);
         else if (key === 'marble_hall') flushTexByPrefixes(['floor_ph', 'wall_marble', 'wall_ph_marble']);
@@ -3193,6 +3577,12 @@
         fetch(GLB_MODEL_URLS[key])
           .then(r => (r.ok ? r.arrayBuffer() : null))
           .then(buf => { if (buf) parseGLB(buf, key); })
+          .catch(() => null);
+      });
+      Object.keys(CHAR_GLB_URLS).forEach((key) => {
+        fetch(CHAR_GLB_URLS[key])
+          .then(r => (r.ok ? r.arrayBuffer() : null))
+          .then(buf => { if (buf) parseCharGLB(buf, key); })
           .catch(() => null);
       });
     }
@@ -4079,6 +4469,7 @@
   function drawPrim(type, w, h, d, colorHex, emissiveHex, spec, texObj, unlit, signLines, noOutline) {
     const model = M4.scale(topMat(), w, h, d);
     if (gl) {
+      disableSkinAttribs();
       const m = meshes[type] || meshes.cube;
       if (lastBoundMesh !== m) {
         gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
@@ -5026,6 +5417,291 @@
     popMat(); popMat(); popMat();
   }
 
+  function renderRiggedFighterGLB(f, def, charObj, mKey, animMeta, time, texCloth, texSaree, motionWave) {
+    const j = f.joints;
+    const isSaree = def.styleType === 'saree';
+    const pivots = charObj.pivots;
+    const sc = isSaree ? 0.96 : (def.styleType === 'principal' ? 1.03 : 1.01);
+    const hipOffY = (j.hipsY - 0.96) * 0.85;
+    const headY = -(j.torsoRy || 0) * 0.48;
+    const headX = -(j.torsoRx || 0) * 0.32;
+    const F = new Array(20), D = new Array(20), P = new Array(20);
+    const rotZYX = (rz, ry, rx) => {
+      let r = M4.ident();
+      if (rz) r = M4.rotZ(r, rz);
+      if (ry) r = M4.rotY(r, ry);
+      if (rx) r = M4.rotX(r, rx);
+      return r;
+    };
+
+    for (let si = 0; si < 20; si++) {
+      const psi = CORE_PARENTS[si];
+      let fLoc = M4.ident();
+      if (si === 0) fLoc = rotZYX(0, 0, j.hipsRx);
+      else if (si === 1) fLoc = rotZYX(0, j.torsoRy * 0.35, j.torsoRx * 0.35);
+      else if (si === 2) fLoc = rotZYX(0, j.torsoRy * 0.35, j.torsoRx * 0.35);
+      else if (si === 3) fLoc = rotZYX(0, j.torsoRy * 0.30, j.torsoRx * 0.30);
+      else if (si === 4) fLoc = rotZYX(0, headY * 0.30, headX * 0.30);
+      else if (si === 5) fLoc = rotZYX(0, headY * 0.70, headX * 0.70);
+      else if (si === 7) fLoc = rotZYX(j.shLz, 0, j.shLx);
+      else if (si === 8) fLoc = rotZYX(0, 0, j.elLx);
+      else if (si === 11) fLoc = rotZYX(j.shRz, 0, j.shRx);
+      else if (si === 12) fLoc = rotZYX(0, 0, j.elRx);
+      else if (si === 14) fLoc = rotZYX(0, 0, j.hipLx);
+      else if (si === 15) fLoc = rotZYX(0, 0, j.kneeLx);
+      else if (si === 17) fLoc = rotZYX(0, 0, j.hipRx);
+      else if (si === 18) fLoc = rotZYX(0, 0, j.kneeRx);
+      F[si] = psi >= 0 ? M4.mul(F[psi], fLoc) : fLoc;
+
+      let r2v = M4.ident();
+      if (si >= 7 && si <= 9) r2v = M4.rotZ(r2v, -charObj.lRestZ);
+      else if (si >= 11 && si <= 13) r2v = M4.rotZ(r2v, charObj.rRestZ);
+
+      const pr = pivots[si];
+      const po = psi >= 0 ? M4.tfPt(D[psi], pr) : [pr[0], pr[1] + hipOffY, pr[2]];
+      P[si] = po;
+      const fr = M4.mul(F[si], r2v);
+      let bm = M4.translate(M4.ident(), po[0], po[1], po[2]);
+      bm = M4.mul(bm, fr);
+      D[si] = M4.translate(bm, -pr[0], -pr[1], -pr[2]);
+    }
+
+    const baseModel = M4.scale(M4.translate(topMat(), 0, -charObj.minY * sc, 0), sc, sc, sc);
+    if (gl && loc.uSkinned && loc.uBones) {
+      gl.uniform1f(loc.uSkinned, 1.0);
+      for (let i = 0; i < 20; i++) {
+        if (loc.uBones[i]) gl.uniformMatrix4fv(loc.uBones[i], false, D[i]);
+      }
+      if (loc.uOutline) gl.uniform1f(loc.uOutline, 0.0);
+      gl.uniformMatrix4fv(loc.uModel, false, baseModel);
+      gl.uniformMatrix4fv(loc.uMVP, false, M4.mul(vpMat, baseModel));
+
+      const drawOrder = charObj.parts.slice().sort((a, b) => {
+        const oa = (a.name.toLowerCase().includes('hair') || a.name.toLowerCase().includes('lash')) ? 1 : 0;
+        const ob = (b.name.toLowerCase().includes('hair') || b.name.toLowerCase().includes('lash')) ? 1 : 0;
+        return oa - ob;
+      });
+      for (const part of drawOrder) {
+        const pm = part.mesh;
+        gl.bindBuffer(gl.ARRAY_BUFFER, pm.p); gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, pm.n); gl.enableVertexAttribArray(loc.aNorm); gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+        if (loc.aUV >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, pm.u); gl.enableVertexAttribArray(loc.aUV); gl.vertexAttribPointer(loc.aUV, 2, gl.FLOAT, false, 0, 0); }
+        if (loc.aJoints >= 0 && pm.j) { gl.bindBuffer(gl.ARRAY_BUFFER, pm.j); gl.enableVertexAttribArray(loc.aJoints); gl.vertexAttribPointer(loc.aJoints, 4, gl.FLOAT, false, 0, 0); }
+        if (loc.aWeights >= 0 && pm.w) { gl.bindBuffer(gl.ARRAY_BUFFER, pm.w); gl.enableVertexAttribArray(loc.aWeights); gl.vertexAttribPointer(loc.aWeights, 4, gl.FLOAT, false, 0, 0); }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pm.i);
+        lastBoundMesh = pm;
+
+        setMatType(part.matType);
+        const texObj = getCharSubmeshTex(def, mKey, part.name, part.imgIdx, charObj);
+        gl.uniform3f(loc.uColor, 1.0, 1.0, 1.0);
+        gl.uniform3f(loc.uEmissive, 0.02, 0.02, 0.02);
+        gl.uniform1f(loc.uSpec, part.spec || 0.28);
+        if (texObj) {
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, texObj);
+          gl.uniform1i(loc.uTex, 0);
+        }
+        if (loc.uFlags) gl.uniform4f(loc.uFlags, texObj ? 1.0 : 0.0, 0.0, matClass, 0.0);
+        gl.drawElements(gl.TRIANGLES, pm.count, gl.UNSIGNED_SHORT, 0);
+      }
+      disableSkinAttribs();
+    }
+
+    // Bone-Anchored Dress Code Signature Details & Accessories (rigidly following posed GLB bones)
+    const pushBone = (slot) => {
+      const mB = M4.mul(M4.translate(baseModel, P[slot][0], P[slot][1], P[slot][2]), F[slot]);
+      pushMat(mB);
+    };
+
+    // 1. Torso/Chest Dress Code Accents (exact measured per-model chest surface Z)
+    pushBone(3); // Spine2
+    const chestZ = mKey === 'suit' ? 0.172 : (mKey === 'shirt' ? 0.128 : 0.168);
+    const chestYOff = mKey === 'shirt' ? 0.065 : 0.0;
+    if (def.styleType === 'principal' || def.styleType === 'akhilesh' || def.styleType === 'biology' || def.styleType === 'it' || def.styleType === 'brawler') {
+      const tieCol = def.styleType === 'principal' ? '#991b1b' : (def.styleType === 'biology' ? '#059669' : (def.styleType === 'it' ? '#2563eb' : (def.styleType === 'akhilesh' ? '#0f172a' : '#7f1d1d')));
+      const clipCol = def.styleType === 'it' ? '#38bdf8' : '#ffd54a';
+      if (def.styleType !== 'brawler') {
+        setMatType('silk');
+        pushMat(M4.translate(topMat(), 0, 0.015 + chestYOff, chestZ)); drawTaper(0.056, 0.30, 0.026, tieCol, null, 0.68); popMat();
+        pushMat(M4.translate(topMat(), 0, 0.155 + chestYOff, chestZ + 0.004)); drawSphere(0.038, 0.036, 0.028, tieCol, null, 0.68); popMat();
+        setMatType('metal');
+        pushMat(M4.translate(topMat(), 0, 0.045 + chestYOff, chestZ + 0.016)); drawBevel(0.048, 0.013, 0.012, clipCol, def.styleType === 'it' ? '#7dd3fc' : null, 0.96, true); popMat();
+      } else {
+        setMatType('metal');
+        for (let b = 0; b < 4; b++) {
+          pushMat(M4.translate(topMat(), 0, 0.12 - b * 0.088, chestZ + 0.008)); drawSphere(0.024, 0.024, 0.016, def.accent, null, 0.96, true); popMat();
+        }
+      }
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0.112, 0.088 + chestYOff, chestZ + 0.006));
+      drawSchoolMedallion(0.095, 0.018, def.styleType === 'biology' ? '#10b981' : (def.styleType === 'it' ? '#38bdf8' : '#ffd54a'), true);
+      popMat();
+      if (def.styleType === 'biology' || def.styleType === 'akhilesh') {
+        pushMat(M4.translate(topMat(), -0.102, 0.108 + chestYOff, chestZ + 0.004)); drawCyl(0.011, 0.052, 0.011, def.styleType === 'biology' ? '#10b981' : '#38bdf8', '#ffffff', 0.95, true); popMat();
+        pushMat(M4.translate(topMat(), -0.082, 0.108 + chestYOff, chestZ + 0.004)); drawCyl(0.011, 0.052, 0.011, '#e2e8f0', null, 0.95, true); popMat();
+      }
+      setMatType('cloth');
+    } else if (def.styleType === 'ncc') {
+      setMatType('silk');
+      pushMat(M4.translate(topMat(), -0.118, 0.145, chestZ - 0.008)); drawCyl(0.036, 0.24, 0.036, '#b91c1c', null, 0.42); popMat();
+      setMatType('cloth');
+      pushMat(M4.rotZ(M4.translate(topMat(), 0.0, 0.085, chestZ + 0.002), -0.58)); drawBevel(0.052, 0.42, 0.024, '#451a03', null, 0.40); popMat();
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0.112, 0.148, chestZ + 0.012)); drawSchoolMedallion(0.10, 0.018, '#ffd54a', true); popMat();
+      setMatType('cloth');
+    } else if (isSaree) {
+      // Puja Mam: Draped Banarasi Gold-Bordered Crimson Pallu Sash + Gold Necklace
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0, 0.165, 0.025)); drawCyl(0.135, 0.028, 0.115, def.accent, null, 0.96); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.125, 0.095)); drawSphere(0.036, 0.040, 0.022, '#e11d48', null, 0.94, true); popMat();
+      setMatType('silk');
+      pushMat(M4.rotZ(M4.translate(topMat(), 0.01, -0.01, chestZ), 0.54));
+      drawBevel(0.16, 0.56, 0.028, def.cloth, null, 0.74, false, texSaree);
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0.068, 0, 0.008)); drawBevel(0.034, 0.56, 0.032, def.accent, null, 0.94); popMat();
+      popMat();
+      pushMat(M4.rotX(M4.translate(topMat(), -0.115, -0.08, -0.135), 0.22 + motionWave * 0.45));
+      drawTaper(0.18, 0.58, 0.032, def.cloth, null, 0.74, false, texSaree);
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0, -0.26, -0.006)); drawBevel(0.19, 0.056, 0.040, def.accent, null, 0.94); popMat();
+      popMat();
+      setMatType('cloth');
+    }
+    popMat(); // Spine2
+
+    // 2. Puja Mam Hips: Pleated Banarasi Silk Saree Wrap Skirt & Waist Kamarbandh
+    if (isSaree) {
+      pushBone(0); // Hips
+      setMatType('silk');
+      const stride = Math.max(-0.28, Math.min(0.36, (j.hipLx + j.hipRx) * 0.35 + motionWave * 0.3));
+      pushMat(M4.translate(topMat(), 0, 0.04, 0.01));
+      setMatType('metal');
+      drawCyl(0.38, 0.052, 0.30, def.accent, null, 0.92);
+      popMat();
+      setMatType('silk');
+      pushMat(M4.rotX(M4.translate(topMat(), 0, -0.44, 0.01), stride * 0.32));
+      drawSkirt(0.41, 0.86, 0.36, def.cloth, null, 0.72, false, texSaree);
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0, -0.40, 0)); drawCyl(0.46, 0.068, 0.38, def.accent, null, 0.94); popMat();
+      popMat();
+      setMatType('cloth');
+      popMat();
+    }
+
+    // 3. Head Bone Dress Code (exact measured eye/crown/ear coordinates per downloaded model)
+    pushBone(5); // Head
+    const hTop = Math.max(0.18, charObj.maxY - pivots[5][1]);
+    if (mKey === 'suit') {
+      setMatType('hair');
+      const hCol = def.styleType === 'principal' ? '#cbd5e1' : def.hair;
+      pushMat(M4.translate(topMat(), 0, hTop * 0.68, -0.015)); drawSphere(0.188, 0.132, 0.212, hCol, null, 0.62); popMat();
+      const crownLocks = [
+        [-0.062, hTop * 0.86, 0.036, 0.32, 0.35, 0.056, 0.11],
+        [ 0.000, hTop * 0.92, 0.042, 0.36, 0.02, 0.064, 0.125],
+        [ 0.062, hTop * 0.86, 0.036, 0.32,-0.35, 0.056, 0.11],
+        [-0.046, hTop * 0.72, 0.092,-2.15, 0.22, 0.048, 0.088],
+        [ 0.046, hTop * 0.72, 0.092,-2.18,-0.22, 0.048, 0.088]
+      ];
+      for (let li = 0; li < crownLocks.length; li++) {
+        const [lx, ly, lz, ax, az, lw, ll] = crownLocks[li];
+        const matL = li >= 3
+          ? M4.rotZ(M4.rotX(M4.rotY(M4.translate(topMat(), lx, ly, lz), Math.PI), ax), az)
+          : M4.rotZ(M4.rotX(M4.translate(topMat(), lx, ly, lz), ax), az);
+        pushMat(matL); drawAnimeLock(lw, ll, lw * 0.68, hCol, null, 0.60); popMat();
+      }
+      if (def.styleType === 'principal') {
+        pushMat(M4.translate(topMat(), 0, 0.048, 0.116)); drawSphere(0.068, 0.018, 0.022, '#cbd5e1', null, 0.32, true); popMat();
+      }
+    }
+    if (def.styleType === 'principal' || def.styleType === 'akhilesh' || def.styleType === 'biology') {
+      const fCol = def.styleType === 'principal' ? '#fbbf24' : '#e2e8f0';
+      const eGlow = def.styleType === 'biology' ? '#6ee7b7' : (def.styleType === 'akhilesh' ? '#38bdf8' : null);
+      const gz = mKey === 'shirt' ? 0.126 : 0.114;
+      const gy = mKey === 'shirt' ? 0.068 : 0.086;
+      setMatType('metal');
+      for (const sx of [-0.034, 0.034]) {
+        pushMat(M4.translate(topMat(), sx, gy, gz));
+        pushMat(M4.translate(topMat(), 0,  0.015, 0)); drawBevel(0.048, 0.006, 0.008, fCol, eGlow, 0.96, true); popMat();
+        pushMat(M4.translate(topMat(), 0, -0.015, 0)); drawBevel(0.048, 0.005, 0.008, fCol, null, 0.96, true); popMat();
+        pushMat(M4.translate(topMat(), -0.023, 0, 0)); drawBevel(0.006, 0.030, 0.008, fCol, null, 0.96, true); popMat();
+        pushMat(M4.translate(topMat(),  0.023, 0, 0)); drawBevel(0.006, 0.030, 0.008, fCol, null, 0.96, true); popMat();
+        popMat();
+      }
+      pushMat(M4.translate(topMat(), 0, gy + 0.003, gz)); drawBevel(0.020, 0.006, 0.008, fCol, null, 0.96, true); popMat();
+    } else if (def.styleType === 'it') {
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0.092, 0.072, 0.004));
+      drawBevel(0.018, 0.036, 0.026, '#0f172a', '#38bdf8', 0.96, true);
+      pushMat(M4.rotX(M4.translate(topMat(), -0.005, -0.010, 0.030), 0.25));
+      drawBevel(0.010, 0.012, 0.048, '#38bdf8', '#7dd3fc', 0.98, true);
+      popMat();
+      popMat();
+    } else if (def.styleType === 'ncc') {
+      setMatType('cloth');
+      pushMat(M4.rotZ(M4.translate(topMat(), 0.014, hTop * 0.72, 0.028), -0.18));
+      drawCyl(0.20, 0.032, 0.22, '#18181b', null, 0.48);
+      pushMat(M4.translate(topMat(), 0.012, 0.026, 0)); drawSphere(0.23, 0.095, 0.24, '#8b1e24', null, 0.26); popMat();
+      popMat();
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), -0.045, hTop * 0.76, 0.125)); drawSchoolMedallion(0.048, 0.010, '#ffd54a', true); popMat();
+    } else if (isSaree) {
+      setMatType('cloth');
+      pushMat(M4.translate(topMat(), 0, 0.142, 0.074)); drawBevel(0.014, 0.018, 0.052, '#ef4444', null, 0.5, true); popMat();
+      setMatType('hair');
+      pushMat(M4.translate(topMat(), 0, 0.082, -0.115)); drawSphere(0.13, 0.125, 0.105, def.hair, null, 0.62); popMat();
+      setMatType('cloth');
+      for (let gp = 0; gp < 7; gp++) {
+        const ga = (gp / 7) * Math.PI * 2;
+        pushMat(M4.translate(topMat(), Math.cos(ga) * 0.058, 0.082 + Math.sin(ga) * 0.056, -0.135));
+        drawSphere(0.028, 0.028, 0.028, '#fefce8', '#fef08a', 0.35, true);
+        popMat();
+      }
+      setMatType('metal');
+      for (const ex of [-0.084, 0.084]) {
+        pushMat(M4.translate(topMat(), ex, 0.052, 0.020)); drawSphere(0.020, 0.020, 0.020, def.accent, null, 0.96, true); popMat();
+        pushMat(M4.translate(topMat(), ex, 0.026, 0.020)); drawCone(0.036, 0.042, 0.036, def.accent, null, 0.96, true); popMat();
+      }
+    }
+    setMatType('cloth');
+    popMat(); // Head
+
+    // 4. Wrist & Hand Dress Gear (Principal Cane, Puja Bangles, Akhilesh Electrostatic Gloves, Vipin/Manoj Wrist Watch)
+    const armLenL = Math.hypot(pivots[9][0] - pivots[8][0], pivots[9][1] - pivots[8][1]) || 0.25;
+    if (isSaree) {
+      setMatType('metal');
+      for (const fSlot of [8, 12]) {
+        pushBone(fSlot);
+        for (let bg = 0; bg < 3; bg++) {
+          pushMat(M4.translate(topMat(), 0, -armLenL * 0.72 - bg * 0.024, 0));
+          drawCyl(0.092, 0.018, 0.092, bg === 1 ? def.cloth : def.accent, null, 0.96);
+          popMat();
+        }
+        popMat();
+      }
+    } else if (def.styleType === 'principal') {
+      pushBone(9); // LeftHand holding Rosewood/Gold Walking Cane
+      pushMat(M4.rotX(M4.translate(topMat(), 0, -0.34, 0.03), 0.32));
+      drawCyl(0.032, 0.86, 0.032, '#6b3e16', null, 0.52);
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0, 0.43, 0.015)); drawSphere(0.085, 0.056, 0.10, '#ffd54a', null, 0.96); popMat();
+      popMat(); popMat();
+    } else if (def.styleType === 'akhilesh') {
+      setMatType('metal');
+      pushBone(12);
+      pushMat(M4.translate(topMat(), 0, -armLenL * 0.76, 0)); drawCyl(0.098, 0.055, 0.098, '#94a3b8', null, 0.96); popMat();
+      pushMat(M4.translate(topMat(), 0, -armLenL * 0.76, 0.052)); drawBevel(0.048, 0.036, 0.022, '#38bdf8', '#7dd3fc', 0.96, true); popMat();
+      popMat();
+    } else if (def.styleType === 'it' || def.styleType === 'biology') {
+      setMatType('metal');
+      pushBone(def.styleType === 'it' ? 12 : 8);
+      pushMat(M4.translate(topMat(), 0, -armLenL * 0.76, 0)); drawCyl(0.094, 0.042, 0.094, '#1e293b', null, 0.90); popMat();
+      pushMat(M4.translate(topMat(), 0, -armLenL * 0.76, 0.048));
+      drawBevel(0.044, 0.038, 0.020, '#e2e8f0', def.styleType === 'it' ? '#38bdf8' : '#10b981', 0.96, true);
+      popMat(); popMat();
+    }
+    setMatType('cloth');
+  }
+
   function renderFighter3D(f, time, dtScale) {
     const target = getTargetPose(f, time);
     const isStrikeSnap = !!(f.move && f.moveTimer >= f.move.startup * 0.68 && f.moveTimer <= f.move.startup + f.move.active + 5);
@@ -5087,7 +5763,10 @@
 
     // Stylized 3D Anime Cel + Fresnel Lineart Shading on Fighter Meshes (Zero cel-outline draw pass)
     setToonStyle(false, 0);
-    if (gl && loc.uCharRim) gl.uniform1f(loc.uCharRim, 1.0);
+    const charKey = getFighterCharKey(def);
+    const charObj = charGLBs[charKey];
+    const useRiggedGLB = !!(gl && charObj && charObj.ready);
+    if (gl && loc.uCharRim) gl.uniform1f(loc.uCharRim, useRiggedGLB ? 0.0 : 1.0);
 
     // Fighter root (includes dynamic hop & 360-degree spin kicks / Rage tornado)
     let m = M4.translate(topMat(), f.x, f.y + animMeta.hopY, f.z);
@@ -5098,6 +5777,9 @@
     if (animMeta.rollZ) m = M4.rotZ(m, animMeta.rollZ);
     pushMat(m);
 
+    if (useRiggedGLB) {
+      renderRiggedFighterGLB(f, def, charObj, charKey, animMeta, time, texCloth, texSaree, motionWave);
+    } else {
     // Sculpted Pelvis & Leather/Gold Waist Belt
     let mh = M4.translate(topMat(), 0, j.hipsY, 0);
     mh = M4.rotX(mh, j.hipsRx);
@@ -5681,6 +6363,7 @@
 
     popMat(); // torso
     popMat(); // hips
+    } // end procedural body fallback
     // Signature NVIDIA TRELLIS 3D Victory Trophy & Class Rage Relics
     if (f.victory) {
       setMatType('metal');
