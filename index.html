@@ -3261,7 +3261,7 @@
     const lnm = partName.toLowerCase();
     const keepRawAlpha = (lnm.includes('hair') || lnm.includes('lash') || lnm.includes('eye') || lnm.includes('teeth'));
     const c = document.createElement('canvas');
-    const sz = ready && typeof c.getContext === 'function' ? 256 : 64;
+    const sz = ready && typeof c.getContext === 'function' ? 512 : 64;
     c.width = sz; c.height = sz;
     const g = c.getContext('2d');
     if (g) {
@@ -3291,19 +3291,20 @@
               const u = x / sz, p = (y * sz + x) * 4;
               const r = d[p], gr = d[p + 1], b = d[p + 2];
               const lum = (0.299 * r + 0.587 * gr + 0.114 * b) / 255;
+              const weave = 0.96 + 0.045 * Math.sin(u * 260) * Math.cos(v * 260);
               if (mKey === 'suit' && lnm.includes('outfit_top')) {
                 const isCoat = (u < 0.37) || (u > 0.72 && v > 0.30);
                 const tc = isCoat ? blazC : shrtC;
-                const sh = 0.44 + 0.86 * lum;
+                const sh = (0.44 + 0.88 * lum) * weave;
                 d[p] = Math.min(255, tc[0] * sh); d[p + 1] = Math.min(255, tc[1] * sh); d[p + 2] = Math.min(255, tc[2] * sh);
               } else if (lnm.includes('outfit_bottom')) {
-                const sh = 0.40 + 0.90 * lum;
+                const sh = (0.40 + 0.92 * lum) * weave;
                 d[p] = Math.min(255, pantsC[0] * sh); d[p + 1] = Math.min(255, pantsC[1] * sh); d[p + 2] = Math.min(255, pantsC[2] * sh);
               } else if (lnm.includes('outfit_top')) {
-                const sh = 0.46 + 0.92 * lum;
+                const sh = (0.46 + 0.94 * lum) * weave;
                 d[p] = Math.min(255, clothC[0] * sh); d[p + 1] = Math.min(255, clothC[1] * sh); d[p + 2] = Math.min(255, clothC[2] * sh);
               } else if (lnm.includes('shoe') || lnm.includes('footwear')) {
-                const sh = 0.25 + 0.50 * lum;
+                const sh = 0.25 + 0.54 * lum;
                 d[p] = Math.min(255, 42 * sh); d[p + 1] = Math.min(255, 34 * sh); d[p + 2] = Math.min(255, 30 * sh);
               } else if (mKey === 'female' && lnm.includes('look')) {
                 const scR = sareeImgData ? sareeImgData[p] : (165 + 45 * Math.sin(u * 38));
@@ -5421,7 +5422,7 @@
     const j = f.joints;
     const isSaree = def.styleType === 'saree';
     const pivots = charObj.pivots;
-    const sc = isSaree ? 0.96 : (def.styleType === 'principal' ? 1.03 : 1.01);
+    const sc = isSaree ? 1.15 : (def.styleType === 'principal' ? 1.24 : 1.21);
     const hipOffY = (j.hipsY - 0.96) * 0.85;
     const headY = -(j.torsoRy || 0) * 0.48;
     const headX = -(j.torsoRx || 0) * 0.32;
@@ -5513,104 +5514,176 @@
       pushMat(mB);
     };
 
-    // 1. Torso/Chest Dress Code Accents (exact measured per-model chest surface Z)
+    // 1. Torso/Chest & Shoulder Dress Code Detailing (Lapels, Pocket Squares, Epaulettes, Ribbons, Ties, Saree Pallu)
+    if (def.styleType === 'ncc' || def.styleType === 'principal' || def.styleType === 'brawler' || def.styleType === 'it' || def.styleType === 'akhilesh') {
+      for (const sSlot of [6, 10]) {
+        const sSide = sSlot === 6 ? 1 : -1;
+        pushBone(sSlot);
+        if (def.styleType === 'ncc') {
+          setMatType('cloth');
+          pushMat(M4.rotZ(M4.translate(topMat(), sSide * 0.08, 0.025, 0.01), sSide * -0.14));
+          drawBevel(0.11, 0.026, 0.088, '#8b1e24', null, 0.34);
+          setMatType('metal');
+          pushMat(M4.translate(topMat(), sSide * -0.028, 0.016, 0)); drawSphere(0.018, 0.012, 0.018, '#ffd54a', null, 0.96, true); popMat();
+          pushMat(M4.translate(topMat(), sSide *  0.018, 0.016, 0)); drawSphere(0.018, 0.012, 0.018, '#ffd54a', null, 0.96, true); popMat();
+          popMat();
+        } else {
+          setMatType('metal');
+          pushMat(M4.translate(topMat(), sSide * 0.06, 0.022, 0.008)); drawSphere(0.020, 0.012, 0.020, def.styleType === 'it' ? '#38bdf8' : '#ffd54a', null, 0.95, true); popMat();
+        }
+        setMatType('cloth');
+        popMat();
+      }
+    }
     pushBone(3); // Spine2
     const chestZ = mKey === 'suit' ? 0.172 : (mKey === 'shirt' ? 0.128 : 0.168);
     const chestYOff = mKey === 'shirt' ? 0.065 : 0.0;
     if (def.styleType === 'principal' || def.styleType === 'akhilesh' || def.styleType === 'biology' || def.styleType === 'it' || def.styleType === 'brawler') {
       const tieCol = def.styleType === 'principal' ? '#991b1b' : (def.styleType === 'biology' ? '#059669' : (def.styleType === 'it' ? '#2563eb' : (def.styleType === 'akhilesh' ? '#0f172a' : '#7f1d1d')));
       const clipCol = def.styleType === 'it' ? '#38bdf8' : '#ffd54a';
+      const coatTrimCol = def.styleType === 'principal' ? '#1e2430' : (def.styleType === 'brawler' ? '#7f1d1d' : (def.styleType === 'akhilesh' ? '#f8fafc' : '#141822'));
       if (def.styleType !== 'brawler') {
         setMatType('silk');
-        pushMat(M4.translate(topMat(), 0, 0.015 + chestYOff, chestZ)); drawTaper(0.056, 0.30, 0.026, tieCol, null, 0.68); popMat();
-        pushMat(M4.translate(topMat(), 0, 0.155 + chestYOff, chestZ + 0.004)); drawSphere(0.038, 0.036, 0.028, tieCol, null, 0.68); popMat();
+        pushMat(M4.translate(topMat(), 0, 0.015 + chestYOff, chestZ)); drawTaper(0.058, 0.30, 0.026, tieCol, null, 0.68); popMat();
+        pushMat(M4.translate(topMat(), 0, 0.155 + chestYOff, chestZ + 0.004)); drawSphere(0.040, 0.038, 0.028, tieCol, null, 0.68); popMat();
         setMatType('metal');
-        pushMat(M4.translate(topMat(), 0, 0.045 + chestYOff, chestZ + 0.016)); drawBevel(0.048, 0.013, 0.012, clipCol, def.styleType === 'it' ? '#7dd3fc' : null, 0.96, true); popMat();
+        pushMat(M4.translate(topMat(), 0, 0.045 + chestYOff, chestZ + 0.016)); drawBevel(0.050, 0.013, 0.012, clipCol, def.styleType === 'it' ? '#7dd3fc' : null, 0.96, true); popMat();
       } else {
         setMatType('metal');
-        for (let b = 0; b < 4; b++) {
-          pushMat(M4.translate(topMat(), 0, 0.12 - b * 0.088, chestZ + 0.008)); drawSphere(0.024, 0.024, 0.016, def.accent, null, 0.96, true); popMat();
+        pushMat(M4.translate(topMat(), 0, 0.175, 0.025)); drawCyl(0.145, 0.018, 0.145, '#ffd54a', null, 0.94); popMat();
+        for (let b = 0; b < 5; b++) {
+          pushMat(M4.translate(topMat(), 0, 0.135 - b * 0.072, chestZ + 0.008)); drawSphere(0.025, 0.025, 0.016, def.accent, null, 0.96, true); popMat();
         }
+      }
+      if (mKey === 'suit') {
+        setMatType('cloth');
+        pushMat(M4.rotZ(M4.translate(topMat(), -0.078, 0.04, chestZ - 0.010), -0.22)); drawBevel(0.052, 0.32, 0.024, coatTrimCol, null, 0.32, false, texCloth); popMat();
+        pushMat(M4.rotZ(M4.translate(topMat(),  0.078, 0.04, chestZ - 0.010),  0.22)); drawBevel(0.052, 0.32, 0.024, coatTrimCol, null, 0.32, false, texCloth); popMat();
+        setMatType('silk');
+        const psCol = def.styleType === 'principal' ? '#dc2626' : (def.styleType === 'it' ? '#38bdf8' : (def.styleType === 'akhilesh' ? '#1d4ed8' : '#fef3c7'));
+        pushMat(M4.translate(topMat(), -0.105, 0.068, chestZ + 0.005)); drawBevel(0.062, 0.032, 0.016, psCol, null, 0.65); popMat();
       }
       setMatType('metal');
       pushMat(M4.translate(topMat(), 0.112, 0.088 + chestYOff, chestZ + 0.006));
-      drawSchoolMedallion(0.095, 0.018, def.styleType === 'biology' ? '#10b981' : (def.styleType === 'it' ? '#38bdf8' : '#ffd54a'), true);
+      drawSchoolMedallion(0.100, 0.018, def.styleType === 'biology' ? '#10b981' : (def.styleType === 'it' ? '#38bdf8' : '#ffd54a'), true);
       popMat();
       if (def.styleType === 'biology' || def.styleType === 'akhilesh') {
-        pushMat(M4.translate(topMat(), -0.102, 0.108 + chestYOff, chestZ + 0.004)); drawCyl(0.011, 0.052, 0.011, def.styleType === 'biology' ? '#10b981' : '#38bdf8', '#ffffff', 0.95, true); popMat();
-        pushMat(M4.translate(topMat(), -0.082, 0.108 + chestYOff, chestZ + 0.004)); drawCyl(0.011, 0.052, 0.011, '#e2e8f0', null, 0.95, true); popMat();
+        pushMat(M4.translate(topMat(), -0.102, 0.108 + chestYOff, chestZ + 0.004)); drawCyl(0.011, 0.054, 0.011, def.styleType === 'biology' ? '#10b981' : '#38bdf8', '#ffffff', 0.95, true); popMat();
+        pushMat(M4.translate(topMat(), -0.082, 0.108 + chestYOff, chestZ + 0.004)); drawCyl(0.011, 0.054, 0.011, '#e2e8f0', null, 0.95, true); popMat();
+      }
+      if (def.styleType === 'biology') {
+        setMatType('metal');
+        for (let b = 0; b < 3; b++) {
+          pushMat(M4.translate(topMat(), 0.025, 0.05 - b * 0.085, chestZ + 0.004)); drawSphere(0.014, 0.014, 0.010, '#f8fafc', null, 0.85, true); popMat();
+        }
+        pushMat(M4.translate(topMat(), 0.112, 0.022 + chestYOff, chestZ + 0.008));
+        pushMat(M4.rotZ(topMat(), 0.65)); drawBevel(0.068, 0.013, 0.010, '#34d399', '#a7f3d0', 0.96, true); popMat();
+        pushMat(M4.rotZ(topMat(), -0.65)); drawBevel(0.068, 0.013, 0.010, '#34d399', '#a7f3d0', 0.96, true); popMat();
+        popMat();
       }
       setMatType('cloth');
     } else if (def.styleType === 'ncc') {
       setMatType('silk');
       pushMat(M4.translate(topMat(), -0.118, 0.145, chestZ - 0.008)); drawCyl(0.036, 0.24, 0.036, '#b91c1c', null, 0.42); popMat();
       setMatType('cloth');
-      pushMat(M4.rotZ(M4.translate(topMat(), 0.0, 0.085, chestZ + 0.002), -0.58)); drawBevel(0.052, 0.42, 0.024, '#451a03', null, 0.40); popMat();
+      pushMat(M4.translate(topMat(), -0.105, 0.105, chestZ + 0.004)); drawBevel(0.095, 0.080, 0.022, '#8b734b', null, 0.28); popMat();
+      pushMat(M4.translate(topMat(),  0.105, 0.105, chestZ + 0.004)); drawBevel(0.095, 0.080, 0.022, '#8b734b', null, 0.28); popMat();
+      pushMat(M4.rotZ(M4.translate(topMat(), 0.0, 0.085, chestZ + 0.006), -0.58)); drawBevel(0.054, 0.44, 0.024, '#451a03', null, 0.40); popMat();
       setMatType('metal');
-      pushMat(M4.translate(topMat(), 0.112, 0.148, chestZ + 0.012)); drawSchoolMedallion(0.10, 0.018, '#ffd54a', true); popMat();
+      pushMat(M4.translate(topMat(), -0.105, 0.165, chestZ + 0.010)); drawBevel(0.095, 0.024, 0.020, '#dc2626', '#fbbf24', 0.72); popMat();
+      pushMat(M4.translate(topMat(), 0.112, 0.148, chestZ + 0.014)); drawSchoolMedallion(0.105, 0.018, '#ffd54a', true); popMat();
       setMatType('cloth');
     } else if (isSaree) {
-      // Puja Mam: Draped Banarasi Gold-Bordered Crimson Pallu Sash + Gold Necklace
+      // Puja Mam: Double-Tiered Gold Haar Necklace + Detailed Embroidered Gold Zari Pallu Sash
       setMatType('metal');
-      pushMat(M4.translate(topMat(), 0, 0.165, 0.025)); drawCyl(0.135, 0.028, 0.115, def.accent, null, 0.96); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.125, 0.095)); drawSphere(0.036, 0.040, 0.022, '#e11d48', null, 0.94, true); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.172, 0.024)); drawCyl(0.132, 0.024, 0.112, def.accent, null, 0.96); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.145, 0.030)); drawCyl(0.150, 0.018, 0.128, def.accent, '#f59e0b', 0.96); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.116, 0.106)); drawSphere(0.036, 0.042, 0.022, '#e11d48', null, 0.94, true); popMat();
       setMatType('silk');
       pushMat(M4.rotZ(M4.translate(topMat(), 0.01, -0.01, chestZ), 0.54));
-      drawBevel(0.16, 0.56, 0.028, def.cloth, null, 0.74, false, texSaree);
+      drawBevel(0.17, 0.58, 0.028, def.cloth, null, 0.74, false, texSaree);
       setMatType('metal');
-      pushMat(M4.translate(topMat(), 0.068, 0, 0.008)); drawBevel(0.034, 0.56, 0.032, def.accent, null, 0.94); popMat();
+      pushMat(M4.translate(topMat(),  0.072, 0, 0.008)); drawBevel(0.034, 0.58, 0.032, def.accent, null, 0.94); popMat();
+      pushMat(M4.translate(topMat(), -0.072, 0, 0.008)); drawBevel(0.022, 0.58, 0.032, def.accent, null, 0.94); popMat();
       popMat();
+      pushMat(M4.translate(topMat(), 0.105, 0.078, chestZ + 0.012)); drawSchoolMedallion(0.092, 0.018, '#ffd54a', true); popMat();
+      setMatType('silk');
       pushMat(M4.rotX(M4.translate(topMat(), -0.115, -0.08, -0.135), 0.22 + motionWave * 0.45));
-      drawTaper(0.18, 0.58, 0.032, def.cloth, null, 0.74, false, texSaree);
+      drawTaper(0.19, 0.62, 0.034, def.cloth, null, 0.74, false, texSaree);
       setMatType('metal');
-      pushMat(M4.translate(topMat(), 0, -0.26, -0.006)); drawBevel(0.19, 0.056, 0.040, def.accent, null, 0.94); popMat();
+      pushMat(M4.translate(topMat(), 0, -0.27, -0.006)); drawBevel(0.20, 0.060, 0.042, def.accent, null, 0.94); popMat();
       popMat();
       setMatType('cloth');
     }
     popMat(); // Spine2
 
-    // 2. Puja Mam Hips: Pleated Banarasi Silk Saree Wrap Skirt & Waist Kamarbandh
+    // 2. Hips Dress Code Details (Puja Mam Layered Saree Skirt + Front Pleats; Men's Formal Belts & Buckles)
+    pushBone(0); // Hips
     if (isSaree) {
-      pushBone(0); // Hips
       setMatType('silk');
       const stride = Math.max(-0.28, Math.min(0.36, (j.hipLx + j.hipRx) * 0.35 + motionWave * 0.3));
-      pushMat(M4.translate(topMat(), 0, 0.04, 0.01));
+      pushMat(M4.translate(topMat(), 0, 0.045, 0.01));
       setMatType('metal');
-      drawCyl(0.38, 0.052, 0.30, def.accent, null, 0.92);
+      drawCyl(0.39, 0.056, 0.31, def.accent, null, 0.94);
       popMat();
       setMatType('silk');
       pushMat(M4.rotX(M4.translate(topMat(), 0, -0.44, 0.01), stride * 0.32));
       drawSkirt(0.41, 0.86, 0.36, def.cloth, null, 0.72, false, texSaree);
       setMatType('metal');
-      pushMat(M4.translate(topMat(), 0, -0.40, 0)); drawCyl(0.46, 0.068, 0.38, def.accent, null, 0.94); popMat();
+      pushMat(M4.translate(topMat(), 0, -0.40, 0)); drawCyl(0.46, 0.072, 0.38, def.accent, null, 0.94); popMat();
       popMat();
+      setMatType('silk');
+      pushMat(M4.rotX(M4.translate(topMat(), 0, -0.42, 0.145), Math.min(j.hipLx, j.hipRx) * 0.32));
+      for (const pxOff of [-0.062, 0, 0.062]) {
+        pushMat(M4.translate(topMat(), pxOff, 0, pxOff === 0 ? 0.014 : 0));
+        drawTaper(0.088, 0.82, 0.065, def.cloth, null, 0.72, false, texSaree);
+        popMat();
+      }
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0, -0.39, 0.01)); drawBevel(0.24, 0.062, 0.080, def.accent, null, 0.94); popMat();
+      popMat();
+    } else {
+      const bY = mKey === 'shirt' ? 0.02 : -0.02;
+      const bZ = mKey === 'shirt' ? 0.135 : 0.145;
       setMatType('cloth');
+      pushMat(M4.translate(topMat(), 0, bY, 0.005)); drawCyl(0.36, 0.046, 0.28, def.styleType === 'ncc' ? '#451a03' : '#111827', null, 0.55); popMat();
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0, bY, bZ));
+      drawBevel(0.075, 0.048, 0.022, def.styleType === 'akhilesh' || def.styleType === 'biology' ? '#e2e8f0' : '#ffd54a', null, 0.96, true);
       popMat();
     }
+    setMatType('cloth');
+    popMat(); // Hips
 
-    // 3. Head Bone Dress Code (exact measured eye/crown/ear coordinates per downloaded model)
+    // 3. Head Bone Dress Code (exact measured eye/crown/ear coordinates + layered anime hair/glasses/jewelry/cyber visor)
     pushBone(5); // Head
     const hTop = Math.max(0.18, charObj.maxY - pivots[5][1]);
     if (mKey === 'suit') {
       setMatType('hair');
       const hCol = def.styleType === 'principal' ? '#cbd5e1' : def.hair;
-      pushMat(M4.translate(topMat(), 0, hTop * 0.68, -0.015)); drawSphere(0.188, 0.132, 0.212, hCol, null, 0.62); popMat();
+      pushMat(M4.translate(topMat(), 0, hTop * 0.68, -0.015)); drawSphere(0.194, 0.136, 0.216, hCol, null, 0.62); popMat();
       const crownLocks = [
-        [-0.062, hTop * 0.86, 0.036, 0.32, 0.35, 0.056, 0.11],
-        [ 0.000, hTop * 0.92, 0.042, 0.36, 0.02, 0.064, 0.125],
-        [ 0.062, hTop * 0.86, 0.036, 0.32,-0.35, 0.056, 0.11],
-        [-0.046, hTop * 0.72, 0.092,-2.15, 0.22, 0.048, 0.088],
-        [ 0.046, hTop * 0.72, 0.092,-2.18,-0.22, 0.048, 0.088]
+        [-0.072, hTop * 0.85, 0.036, 0.32, 0.38, 0.058, 0.118],
+        [-0.022, hTop * 0.92, 0.044, 0.38, 0.12, 0.066, 0.132],
+        [ 0.026, hTop * 0.92, 0.044, 0.36,-0.12, 0.066, 0.132],
+        [ 0.074, hTop * 0.85, 0.036, 0.32,-0.38, 0.058, 0.118],
+        [-0.050, hTop * 0.72, 0.092,-2.14, 0.24, 0.050, 0.092],
+        [ 0.050, hTop * 0.72, 0.092,-2.18,-0.24, 0.050, 0.092]
       ];
       for (let li = 0; li < crownLocks.length; li++) {
         const [lx, ly, lz, ax, az, lw, ll] = crownLocks[li];
-        const matL = li >= 3
+        const matL = li >= 4
           ? M4.rotZ(M4.rotX(M4.rotY(M4.translate(topMat(), lx, ly, lz), Math.PI), ax), az)
           : M4.rotZ(M4.rotX(M4.translate(topMat(), lx, ly, lz), ax), az);
         pushMat(matL); drawAnimeLock(lw, ll, lw * 0.68, hCol, null, 0.60); popMat();
       }
+      for (const sx of [-0.088, 0.088]) {
+        pushMat(M4.translate(topMat(), sx, 0.072, -0.004)); drawBevel(0.016, 0.068, 0.036, hCol, null, 0.55); popMat();
+      }
       if (def.styleType === 'principal') {
-        pushMat(M4.translate(topMat(), 0, 0.048, 0.116)); drawSphere(0.068, 0.018, 0.022, '#cbd5e1', null, 0.32, true); popMat();
+        pushMat(M4.translate(topMat(), 0, 0.048, 0.116)); drawSphere(0.074, 0.020, 0.024, '#cbd5e1', null, 0.34, true); popMat();
+        pushMat(M4.rotZ(M4.translate(topMat(), -0.026, 0.044, 0.122),  0.22)); drawTaper(0.016, 0.038, 0.014, '#e2e8f0', null, 0.34, true); popMat();
+        pushMat(M4.rotZ(M4.translate(topMat(),  0.026, 0.044, 0.122), -0.22)); drawTaper(0.016, 0.038, 0.014, '#e2e8f0', null, 0.34, true); popMat();
       }
     }
     if (def.styleType === 'principal' || def.styleType === 'akhilesh' || def.styleType === 'biology') {
@@ -5625,15 +5698,24 @@
         pushMat(M4.translate(topMat(), 0, -0.015, 0)); drawBevel(0.048, 0.005, 0.008, fCol, null, 0.96, true); popMat();
         pushMat(M4.translate(topMat(), -0.023, 0, 0)); drawBevel(0.006, 0.030, 0.008, fCol, null, 0.96, true); popMat();
         pushMat(M4.translate(topMat(),  0.023, 0, 0)); drawBevel(0.006, 0.030, 0.008, fCol, null, 0.96, true); popMat();
+        pushMat(M4.rotZ(M4.translate(topMat(), (sx < 0 ? -0.012 : 0.012), 0.006, 0.002), -0.45));
+        drawBevel(0.012, 0.004, 0.005, '#f8fafc', '#ffffff', 0.98, true);
+        popMat();
         popMat();
       }
       pushMat(M4.translate(topMat(), 0, gy + 0.003, gz)); drawBevel(0.020, 0.006, 0.008, fCol, null, 0.96, true); popMat();
+      pushMat(M4.translate(topMat(), -0.066, gy + 0.002, gz - 0.054)); drawBevel(0.006, 0.006, 0.105, fCol, null, 0.94, true); popMat();
+      pushMat(M4.translate(topMat(),  0.066, gy + 0.002, gz - 0.054)); drawBevel(0.006, 0.006, 0.105, fCol, null, 0.94, true); popMat();
     } else if (def.styleType === 'it') {
       setMatType('metal');
       pushMat(M4.translate(topMat(), 0.092, 0.072, 0.004));
       drawBevel(0.018, 0.036, 0.026, '#0f172a', '#38bdf8', 0.96, true);
-      pushMat(M4.rotX(M4.translate(topMat(), -0.005, -0.010, 0.030), 0.25));
-      drawBevel(0.010, 0.012, 0.048, '#38bdf8', '#7dd3fc', 0.98, true);
+      pushMat(M4.translate(topMat(), 0.010, 0.010, 0.0)); drawSphere(0.010, 0.010, 0.010, '#38bdf8', '#7dd3fc', 0.98, true); popMat();
+      pushMat(M4.rotX(M4.translate(topMat(), -0.005, -0.010, 0.032), 0.25));
+      drawBevel(0.010, 0.012, 0.052, '#38bdf8', '#7dd3fc', 0.98, true);
+      popMat();
+      pushMat(M4.translate(topMat(), -0.052, 0.012, 0.105));
+      drawBevel(0.044, 0.020, 0.006, '#0284c7', '#38bdf8', 0.96, true);
       popMat();
       popMat();
     } else if (def.styleType === 'ncc') {
@@ -5643,61 +5725,102 @@
       pushMat(M4.translate(topMat(), 0.012, 0.026, 0)); drawSphere(0.23, 0.095, 0.24, '#8b1e24', null, 0.26); popMat();
       popMat();
       setMatType('metal');
-      pushMat(M4.translate(topMat(), -0.045, hTop * 0.76, 0.125)); drawSchoolMedallion(0.048, 0.010, '#ffd54a', true); popMat();
+      pushMat(M4.translate(topMat(), -0.045, hTop * 0.76, 0.125)); drawSchoolMedallion(0.052, 0.010, '#ffd54a', true); popMat();
     } else if (isSaree) {
       setMatType('cloth');
       pushMat(M4.translate(topMat(), 0, 0.142, 0.074)); drawBevel(0.014, 0.018, 0.052, '#ef4444', null, 0.5, true); popMat();
       setMatType('hair');
-      pushMat(M4.translate(topMat(), 0, 0.082, -0.115)); drawSphere(0.13, 0.125, 0.105, def.hair, null, 0.62); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.082, -0.115)); drawSphere(0.135, 0.130, 0.110, def.hair, null, 0.62); popMat();
       setMatType('cloth');
-      for (let gp = 0; gp < 7; gp++) {
-        const ga = (gp / 7) * Math.PI * 2;
-        pushMat(M4.translate(topMat(), Math.cos(ga) * 0.058, 0.082 + Math.sin(ga) * 0.056, -0.135));
-        drawSphere(0.028, 0.028, 0.028, '#fefce8', '#fef08a', 0.35, true);
+      for (let gp = 0; gp < 9; gp++) {
+        const ga = (gp / 9) * Math.PI * 2;
+        pushMat(M4.translate(topMat(), Math.cos(ga) * 0.062, 0.082 + Math.sin(ga) * 0.060, -0.136));
+        drawSphere(0.026, 0.026, 0.026, gp % 3 === 0 ? '#fde047' : '#fefce8', '#fef08a', 0.35, true);
         popMat();
       }
       setMatType('metal');
       for (const ex of [-0.084, 0.084]) {
-        pushMat(M4.translate(topMat(), ex, 0.052, 0.020)); drawSphere(0.020, 0.020, 0.020, def.accent, null, 0.96, true); popMat();
-        pushMat(M4.translate(topMat(), ex, 0.026, 0.020)); drawCone(0.036, 0.042, 0.036, def.accent, null, 0.96, true); popMat();
+        pushMat(M4.translate(topMat(), ex, 0.054, 0.020)); drawSphere(0.020, 0.020, 0.020, def.accent, null, 0.96, true); popMat();
+        pushMat(M4.translate(topMat(), ex, 0.028, 0.020)); drawCone(0.036, 0.038, 0.036, def.accent, null, 0.96, true); popMat();
+        pushMat(M4.translate(topMat(), ex, 0.005, 0.020)); drawSphere(0.014, 0.014, 0.014, '#e11d48', null, 0.96, true); popMat();
       }
     }
     setMatType('cloth');
     popMat(); // Head
 
-    // 4. Wrist & Hand Dress Gear (Principal Cane, Puja Bangles, Akhilesh Electrostatic Gloves, Vipin/Manoj Wrist Watch)
+    // 4. Upper Arms, Wrists, Hands & Ankles Dress Code Gear
     const armLenL = Math.hypot(pivots[9][0] - pivots[8][0], pivots[9][1] - pivots[8][1]) || 0.25;
+    if (def.styleType === 'biology') {
+      const upLen = Math.hypot(pivots[8][0] - pivots[7][0], pivots[8][1] - pivots[7][1]) || 0.26;
+      setMatType('cloth');
+      for (const aSlot of [7, 11]) {
+        pushBone(aSlot);
+        pushMat(M4.translate(topMat(), 0, -upLen * 0.85, 0)); drawCyl(0.118, 0.032, 0.118, '#dcfce7', null, 0.26); popMat();
+        popMat();
+      }
+    }
     if (isSaree) {
       setMatType('metal');
       for (const fSlot of [8, 12]) {
         pushBone(fSlot);
-        for (let bg = 0; bg < 3; bg++) {
-          pushMat(M4.translate(topMat(), 0, -armLenL * 0.72 - bg * 0.024, 0));
-          drawCyl(0.092, 0.018, 0.092, bg === 1 ? def.cloth : def.accent, null, 0.96);
+        for (let bg = 0; bg < 4; bg++) {
+          pushMat(M4.translate(topMat(), 0, -armLenL * 0.68 - bg * 0.022, 0));
+          drawCyl(0.092, 0.016, 0.092, bg % 2 ? def.cloth : def.accent, null, 0.96);
           popMat();
         }
         popMat();
       }
     } else if (def.styleType === 'principal') {
-      pushBone(9); // LeftHand holding Rosewood/Gold Walking Cane
-      pushMat(M4.rotX(M4.translate(topMat(), 0, -0.34, 0.03), 0.32));
-      drawCyl(0.032, 0.86, 0.032, '#6b3e16', null, 0.52);
       setMatType('metal');
-      pushMat(M4.translate(topMat(), 0, 0.43, 0.015)); drawSphere(0.085, 0.056, 0.10, '#ffd54a', null, 0.96); popMat();
+      pushBone(12);
+      pushMat(M4.translate(topMat(), 0, -armLenL * 0.78, 0)); drawCyl(0.098, 0.042, 0.098, '#1e2430', null, 0.45); popMat();
+      pushMat(M4.translate(topMat(), 0, -armLenL * 0.76, 0.048)); drawBevel(0.046, 0.036, 0.018, '#ffd54a', null, 0.96, true); popMat();
+      popMat();
+      pushBone(9); // LeftHand holding Rosewood & Brass Ferrule Walking Cane
+      pushMat(M4.rotX(M4.translate(topMat(), 0, -0.34, 0.03), 0.32));
+      drawCyl(0.032, 0.88, 0.032, '#6b3e16', null, 0.52);
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0, 0.38, 0)); drawCyl(0.036, 0.06, 0.036, '#ffd54a', null, 0.96); popMat();
+      pushMat(M4.translate(topMat(), 0, -0.42, 0)); drawCyl(0.034, 0.05, 0.034, '#cbd5e1', null, 0.92); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.44, 0.015)); drawSphere(0.088, 0.058, 0.104, '#ffd54a', null, 0.96); popMat();
       popMat(); popMat();
     } else if (def.styleType === 'akhilesh') {
       setMatType('metal');
-      pushBone(12);
-      pushMat(M4.translate(topMat(), 0, -armLenL * 0.76, 0)); drawCyl(0.098, 0.055, 0.098, '#94a3b8', null, 0.96); popMat();
-      pushMat(M4.translate(topMat(), 0, -armLenL * 0.76, 0.052)); drawBevel(0.048, 0.036, 0.022, '#38bdf8', '#7dd3fc', 0.96, true); popMat();
-      popMat();
-    } else if (def.styleType === 'it' || def.styleType === 'biology') {
+      for (const fSlot of [8, 12]) {
+        pushBone(fSlot);
+        pushMat(M4.translate(topMat(), 0, -armLenL * 0.76, 0)); drawCyl(0.100, 0.058, 0.100, '#1d4ed8', null, 0.65); popMat();
+        if (fSlot === 12) {
+          pushMat(M4.translate(topMat(), 0, -armLenL * 0.76, 0.054)); drawBevel(0.052, 0.040, 0.024, '#38bdf8', '#7dd3fc', 0.96, true); popMat();
+        }
+        popMat();
+      }
+    } else if (def.styleType === 'it' || def.styleType === 'biology' || def.styleType === 'ncc') {
+      if (def.styleType === 'it') {
+        setMatType('cloth');
+        for (const fSlot of [8, 12]) {
+          pushBone(fSlot);
+          pushMat(M4.translate(topMat(), 0, -armLenL * 0.80, 0)); drawCyl(0.104, 0.038, 0.104, '#f8fafc', null, 0.30); popMat();
+          popMat();
+        }
+      }
       setMatType('metal');
       pushBone(def.styleType === 'it' ? 12 : 8);
-      pushMat(M4.translate(topMat(), 0, -armLenL * 0.76, 0)); drawCyl(0.094, 0.042, 0.094, '#1e293b', null, 0.90); popMat();
-      pushMat(M4.translate(topMat(), 0, -armLenL * 0.76, 0.048));
-      drawBevel(0.044, 0.038, 0.020, '#e2e8f0', def.styleType === 'it' ? '#38bdf8' : '#10b981', 0.96, true);
+      pushMat(M4.translate(topMat(), 0, -armLenL * 0.74, 0)); drawCyl(0.096, 0.042, 0.096, def.styleType === 'ncc' ? '#451a03' : '#1e293b', null, 0.90); popMat();
+      pushMat(M4.translate(topMat(), 0, -armLenL * 0.74, 0.050));
+      drawBevel(0.046, 0.040, 0.022, '#e2e8f0', def.styleType === 'it' ? '#38bdf8' : (def.styleType === 'biology' ? '#10b981' : '#ffd54a'), 0.96, true);
       popMat(); popMat();
+      if (def.styleType === 'ncc') {
+        const legLen = Math.hypot(pivots[16][0] - pivots[15][0], pivots[16][1] - pivots[15][1]) || 0.42;
+        setMatType('cloth');
+        for (const lSlot of [15, 18]) {
+          pushBone(lSlot);
+          pushMat(M4.translate(topMat(), 0, -legLen * 0.78, 0)); drawCyl(0.138, 0.12, 0.138, '#e2d7c1', null, 0.30); popMat();
+          setMatType('metal');
+          pushMat(M4.translate(topMat(), 0, -legLen * 0.78, 0.072)); drawBevel(0.046, 0.034, 0.018, '#ffd54a', null, 0.92, true); popMat();
+          setMatType('cloth');
+          popMat();
+        }
+      }
     }
     setMatType('cloth');
   }
@@ -5729,33 +5852,33 @@
     // Soft realistic contact shadows + Aura Rings (NO cartoon black outlines)
     setToonStyle(false, 0);
     setMatType('cloth');
-    const shScale = Math.max(0.45, 1.0 - f.y * 0.22);
+    const shScale = Math.max(0.48, 1.18 - f.y * 0.22);
     pushMat(M4.translate(topMat(), f.x, 0.022, f.z));
     if (gfxUltra) {
-      drawCyl(1.18 * shScale, 0.008, 1.02 * shScale, '#161b28', null, 0.02, true);
+      drawCyl(1.36 * shScale, 0.008, 1.18 * shScale, '#161b28', null, 0.02, true);
       pushMat(M4.translate(topMat(), 0, 0.004, 0));
-      drawCyl(0.84 * shScale, 0.008, 0.72 * shScale, '#06080e', null, 0.02, true);
+      drawCyl(0.96 * shScale, 0.008, 0.84 * shScale, '#06080e', null, 0.02, true);
       popMat();
     } else {
-      drawCyl(1.02 * shScale, 0.012, 0.90 * shScale, '#090b12', null, 0.02, true);
+      drawCyl(1.18 * shScale, 0.012, 1.04 * shScale, '#090b12', null, 0.02, true);
     }
     if (f.y < 0.3) {
-      pushMat(M4.translate(topMat(), 0, 0.006, -0.20)); drawCyl(0.38 * shScale, 0.010, 0.44 * shScale, '#05060a', null, 0.02, true); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.006,  0.20)); drawCyl(0.38 * shScale, 0.010, 0.44 * shScale, '#05060a', null, 0.02, true); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.006, -0.24)); drawCyl(0.44 * shScale, 0.010, 0.50 * shScale, '#05060a', null, 0.02, true); popMat();
+      pushMat(M4.translate(topMat(), 0, 0.006,  0.24)); drawCyl(0.44 * shScale, 0.010, 0.50 * shScale, '#05060a', null, 0.02, true); popMat();
     }
     if (f.ganjaCharge >= 100 && !f.ganjaUsed && !f.ko) {
-      const gp = 1.15 + Math.sin(time * 8) * 0.12;
-      drawCyl(gp, 0.025, gp, '#10b981', '#eab308', 0.7, true);
+      const gp = 1.38 + Math.sin(time * 8) * 0.14;
+      drawCyl(gp, 0.028, gp, '#10b981', '#eab308', 0.7, true);
     }
     if (f.rage && !f.ko) {
-      const pulse = 1.28 + Math.sin(time * 10) * 0.15;
-      drawCyl(pulse, 0.035, pulse, '#ff1e38', '#f97316', 0.65, true);
+      const pulse = 1.54 + Math.sin(time * 10) * 0.16;
+      drawCyl(pulse, 0.038, pulse, '#ff1e38', '#f97316', 0.65, true);
       for (let a = 0; a < 6; a++) {
         const ang = time * 4.2 + a * (Math.PI / 3);
-        const rx = Math.cos(ang) * 0.62, rz = Math.sin(ang) * 0.62;
-        const hFlame = 0.72 + 0.24 * Math.sin(time * 11 + a * 1.4);
+        const rx = Math.cos(ang) * 0.76, rz = Math.sin(ang) * 0.76;
+        const hFlame = 0.88 + 0.28 * Math.sin(time * 11 + a * 1.4);
         pushMat(M4.rotZ(M4.rotY(M4.translate(topMat(), rx, hFlame * 0.55, rz), -ang), -0.18));
-        drawCone(0.16, hFlame, 0.07, a % 2 ? '#ffd54a' : '#ff2a40', '#ff7b00', 0.9, true);
+        drawCone(0.18, hFlame, 0.08, a % 2 ? '#ffd54a' : '#ff2a40', '#ff7b00', 0.9, true);
         popMat();
       }
     }
@@ -5780,6 +5903,7 @@
     if (useRiggedGLB) {
       renderRiggedFighterGLB(f, def, charObj, charKey, animMeta, time, texCloth, texSaree, motionWave);
     } else {
+    pushMat(M4.scale(topMat(), 1.18, 1.18, 1.18));
     // Sculpted Pelvis & Leather/Gold Waist Belt
     let mh = M4.translate(topMat(), 0, j.hipsY, 0);
     mh = M4.rotX(mh, j.hipsRx);
@@ -6363,24 +6487,25 @@
 
     popMat(); // torso
     popMat(); // hips
+    popMat(); // fallback scale
     } // end procedural body fallback
     // Signature NVIDIA TRELLIS 3D Victory Trophy & Class Rage Relics
     if (f.victory) {
       setMatType('metal');
-      pushMat(M4.rotY(M4.translate(topMat(), -0.56, 1.50 + Math.sin(time * 3.8) * 0.06, -0.08), time * 1.4));
-      drawGLBProp('ksvm_trophy', 0.44, 0.44, 0.44, 0.94, () => {
-        drawSchoolMedallion(0.24, 0.04, '#ffd54a', true);
+      pushMat(M4.rotY(M4.translate(topMat(), -0.68, 1.82 + Math.sin(time * 3.8) * 0.07, -0.08), time * 1.4));
+      drawGLBProp('ksvm_trophy', 0.50, 0.50, 0.50, 0.94, () => {
+        drawSchoolMedallion(0.28, 0.045, '#ffd54a', true);
       });
       popMat();
       setMatType('cloth');
     } else if (f.rage && (def.styleType === 'biology' || def.styleType === 'it' || def.styleType === 'akhilesh')) {
       const relicKey = def.styleType === 'biology' ? 'bio_microscope' : (def.styleType === 'it' ? 'it_cyber_drone' : 'physics_gyro');
       setMatType('metal');
-      let relicMat = M4.rotY(M4.translate(topMat(), 0.56, 1.62 + Math.sin(time * 4.5) * 0.07, -0.18), time * 1.8);
+      let relicMat = M4.rotY(M4.translate(topMat(), 0.68, 1.94 + Math.sin(time * 4.5) * 0.08, -0.18), time * 1.8);
       if (relicKey === 'it_cyber_drone') relicMat = M4.rotX(relicMat, 0.36);
       pushMat(relicMat);
-      drawGLBProp(relicKey, 0.42, 0.42, 0.42, 0.92, () => {
-        drawSphere(0.18, 0.18, 0.18, def.accent, '#ffffff', 0.94, true);
+      drawGLBProp(relicKey, 0.48, 0.48, 0.48, 0.92, () => {
+        drawSphere(0.20, 0.20, 0.20, def.accent, '#ffffff', 0.94, true);
       });
       popMat();
       setMatType('cloth');
@@ -7365,8 +7490,8 @@
   function separateFighters() {
     const dx = f2.x - f1.x, dz = f2.z - f1.z;
     const d = Math.hypot(dx, dz) || 0.001;
-    if (d < 1.05) {
-      const push = (1.05 - d) * 0.5, nx = dx / d, nz = dz / d;
+    if (d < 1.18) {
+      const push = (1.18 - d) * 0.5, nx = dx / d, nz = dz / d;
       f1.x -= nx * push; f1.z -= nz * push;
       f2.x += nx * push; f2.z += nz * push;
     }
@@ -7576,9 +7701,9 @@
 
       for (const k in justPressed) justPressed[k] = false;
 
-      // Dynamic Tekken camera
+      // Dynamic Tekken camera (tuned for larger heroic 1.22x fighters)
       const midX = (f1.x + f2.x) * 0.5;
-      const midY = 1.15 + Math.max(f1.y, f2.y) * 0.35;
+      const midY = 1.32 + Math.max(f1.y, f2.y) * 0.35;
       const midZ = (f1.z + f2.z) * 0.5;
       const dx = f2.x - f1.x, dz = f2.z - f1.z, dist = Math.hypot(dx, dz) || 1;
       let px = -dz / dist, pz = dx / dist;
@@ -7586,19 +7711,19 @@
       const curZ = state.camPos[2] - state.camTarget[2];
       if (px * curX + pz * curZ < 0) { px = -px; pz = -pz; }
 
-      let camDist = Math.max(5.0, Math.min(8.2, 3.5 + dist * 0.95));
-      let camH = 2.3;
+      let camDist = Math.max(4.7, Math.min(8.0, 3.25 + dist * 0.94));
+      let camH = 2.42;
       if (state.xrayTimer > 0 && state.xrayTarget) {
         const xt = state.xrayTarget;
-        camDist = 3.2; camH = 1.75;
+        camDist = 3.4; camH = 1.95;
         state.camTarget[0] += (xt.x - state.camTarget[0]) * 0.30;
-        state.camTarget[1] += ((xt.y || 0) + 1.25 - state.camTarget[1]) * 0.30;
+        state.camTarget[1] += ((xt.y || 0) + 1.42 - state.camTarget[1]) * 0.30;
         state.camTarget[2] += (xt.z - state.camTarget[2]) * 0.30;
       } else if (state.rageCutscene > 0 && state.rageAttacker) {
         const ra = state.rageAttacker;
-        camDist = 3.4; camH = 1.8;
+        camDist = 3.6; camH = 2.02;
         state.camTarget[0] += (ra.x - state.camTarget[0]) * 0.25;
-        state.camTarget[1] += (1.35 - state.camTarget[1]) * 0.25;
+        state.camTarget[1] += (1.52 - state.camTarget[1]) * 0.25;
         state.camTarget[2] += (ra.z - state.camTarget[2]) * 0.25;
       } else {
         state.camTarget[0] += (midX - state.camTarget[0]) * 0.14;
@@ -7619,8 +7744,8 @@
 
       renderScene3D(timeSec, dtScale);
     } else {
-      state.camPos = [Math.sin(timeSec * 0.25) * 8.2, 3.2, Math.cos(timeSec * 0.25) * 8.2];
-      state.camTarget = [0, 1.4, 0];
+      state.camPos = [Math.sin(timeSec * 0.25) * 7.6, 3.1, Math.cos(timeSec * 0.25) * 7.6];
+      state.camTarget = [0, 1.58, 0];
       renderScene3D(timeSec, 1);
     }
   }
