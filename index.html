@@ -1425,33 +1425,70 @@
   Object.keys(MOVES).forEach((k) => { MOVES[k]._key = k; });
 
   /* ============================================================
-     2. WEB AUDIO SYNTHESIZER
+     2. WEB AUDIO FOLEY & IMPACT SYNTHESIZER
      ============================================================ */
   let audioCtx = null;
   let masterBus = null;
   let sfxEnabled = true;
-
   let audioOut = null;
+  let noiseBufWhite = null;
+  let noiseBufPink = null;
+  let satCurve = null;
+
+  function buildAudioBuffers(ac) {
+    if (!ac || noiseBufWhite) return;
+    const len = Math.floor(ac.sampleRate * 1.5);
+    noiseBufWhite = ac.createBuffer(1, len, ac.sampleRate);
+    noiseBufPink = ac.createBuffer(1, len, ac.sampleRate);
+    const dw = noiseBufWhite.getChannelData(0);
+    const dp = noiseBufPink.getChannelData(0);
+    // Voss/Kellet warm pink noise for organic flesh, cloth, wood, and crowd textures
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      dw[i] = w;
+      b0 = 0.99886 * b0 + w * 0.0555179;
+      b1 = 0.99332 * b1 + w * 0.0750759;
+      b2 = 0.96900 * b2 + w * 0.1538520;
+      b3 = 0.86650 * b3 + w * 0.3104856;
+      b4 = 0.55000 * b4 + w * 0.5329522;
+      b5 = -0.7616 * b5 - w * 0.0168980;
+      dp[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.12));
+      b6 = w * 0.115926;
+    }
+    satCurve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const x = (i * 2) / 255 - 1;
+      satCurve[i] = Math.tanh(x * 2.5);
+    }
+  }
+
   function getAC() {
     if (!sfxEnabled) return null;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     if (!audioCtx) {
       audioCtx = new AC();
+      buildAudioBuffers(audioCtx);
       if (audioCtx.createDynamicsCompressor) {
         masterBus = audioCtx.createDynamicsCompressor();
-        masterBus.threshold.setValueAtTime(-12, audioCtx.currentTime);
-        masterBus.knee.setValueAtTime(14, audioCtx.currentTime);
-        masterBus.ratio.setValueAtTime(8, audioCtx.currentTime);
+        masterBus.threshold.setValueAtTime(-13, audioCtx.currentTime);
+        masterBus.knee.setValueAtTime(16, audioCtx.currentTime);
+        masterBus.ratio.setValueAtTime(7, audioCtx.currentTime);
         masterBus.attack.setValueAtTime(0.002, audioCtx.currentTime);
-        masterBus.release.setValueAtTime(0.14, audioCtx.currentTime);
+        masterBus.release.setValueAtTime(0.15, audioCtx.currentTime);
         masterBus.connect(audioCtx.destination);
         if (audioCtx.createBiquadFilter) {
           const bassEQ = audioCtx.createBiquadFilter();
           bassEQ.type = 'lowshelf';
-          bassEQ.frequency.setValueAtTime(105, audioCtx.currentTime);
-          bassEQ.gain.setValueAtTime(4.5, audioCtx.currentTime);
-          bassEQ.connect(masterBus);
+          bassEQ.frequency.setValueAtTime(115, audioCtx.currentTime);
+          bassEQ.gain.setValueAtTime(4.8, audioCtx.currentTime);
+          const airCut = audioCtx.createBiquadFilter();
+          airCut.type = 'highshelf';
+          airCut.frequency.setValueAtTime(6200, audioCtx.currentTime);
+          airCut.gain.setValueAtTime(-2.2, audioCtx.currentTime);
+          bassEQ.connect(airCut);
+          airCut.connect(masterBus);
           audioOut = bassEQ;
         } else {
           audioOut = masterBus;
@@ -1465,6 +1502,7 @@
     return audioCtx;
   }
   const panOf = (x) => Math.max(-0.75, Math.min(0.75, (x || 0) / 5.5));
+  const jitter = (amt) => 1 + (Math.random() * 2 - 1) * (amt || 0.06);
   function connectAudioNode(ac, node, pan) {
     const dest = audioOut || masterBus || ac.destination;
     if (pan && Math.abs(pan) > 0.04 && ac.createStereoPanner) {
@@ -1487,139 +1525,257 @@
     if (endFreq) o.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(vol || 0.14, t + Math.min(0.005, dur * 0.2));
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
     o.connect(g); connectAudioNode(ac, g, pan);
     o.start(t); o.stop(t + dur + 0.015);
   }
-  function playNoise(dur, vol, filterFreq, delay, filterType, endFreq, pan) {
+  function playPunchBody(freqStart, freqEnd, dur, vol, delay, pan, drive) {
     const ac = getAC(); if (!ac) return;
     const t = ac.currentTime + (delay || 0);
-    const len = Math.max(1, Math.floor(ac.sampleRate * dur));
-    const buf = ac.createBuffer(1, len, ac.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.35);
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(freqStart, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(22, freqEnd || 32), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol || 0.36, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    let tail = o;
+    if (drive && ac.createWaveShaper && satCurve) {
+      const ws = ac.createWaveShaper();
+      ws.curve = satCurve;
+      ws.oversample = '2x';
+      tail.connect(ws);
+      tail = ws;
+    }
+    if (ac.createBiquadFilter) {
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(680, t);
+      lp.frequency.exponentialRampToValueAtTime(160, t + dur);
+      tail.connect(lp);
+      tail = lp;
+    }
+    tail.connect(g);
+    connectAudioNode(ac, g, pan);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function playNoise(dur, vol, filterFreq, delay, filterType, endFreq, pan, qVal, usePink) {
+    const ac = getAC(); if (!ac) return;
+    buildAudioBuffers(ac);
+    const t = ac.currentTime + (delay || 0);
     const src = ac.createBufferSource();
+    src.buffer = usePink === false ? noiseBufWhite : noiseBufPink;
+    src.loop = true;
     const g = ac.createGain();
-    g.gain.setValueAtTime(vol || 0.25, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    const atk = Math.min(0.014, dur * 0.16);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol || 0.25, t + atk);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
     if (ac.createBiquadFilter) {
       const filt = ac.createBiquadFilter();
       filt.type = filterType || 'lowpass';
+      filt.Q.setValueAtTime(qVal || (filt.type === 'bandpass' ? 2.4 : 0.9), t);
       filt.frequency.setValueAtTime(filterFreq || 1200, t);
       if (endFreq && filt.frequency.exponentialRampToValueAtTime) {
-        filt.frequency.exponentialRampToValueAtTime(Math.max(60, endFreq), t + dur);
+        filt.frequency.exponentialRampToValueAtTime(Math.max(55, endFreq), t + dur);
       }
-      src.buffer = buf; src.connect(filt); filt.connect(g);
+      src.connect(filt); filt.connect(g);
     } else {
-      src.buffer = buf; src.connect(g);
+      src.connect(g);
     }
     connectAudioNode(ac, g, pan);
-    src.start(t);
+    const off = Math.random() * 0.95;
+    src.start(t, off);
+    src.stop(t + dur + 0.02);
   }
   const SFX = {
-    uiClick: () => { playTone(820, 0.04, 'triangle', 0.10, 1220); playTone(440, 0.03, 'sine', 0.06, 620); },
+    uiClick: () => {
+      playNoise(0.018, 0.12, 2400, 0, 'bandpass', 1200, 0, 3.2, false);
+      playTone(680 * jitter(0.04), 0.032, 'triangle', 0.08, 980);
+    },
+    clothSwish: (pan) => {
+      const p = jitter(0.08);
+      playNoise(0.075, 0.11, 950 * p, 0, 'bandpass', 480 * p, pan, 2.2, true);
+    },
     whoosh: (heavy, pan) => {
-      playNoise(heavy ? 0.16 : 0.09, heavy ? 0.25 : 0.17, heavy ? 2200 : 3100, 0, 'bandpass', heavy ? 340 : 780, pan);
-      playNoise(heavy ? 0.14 : 0.08, heavy ? 0.18 : 0.10, heavy ? 900 : 1200, 0.01, 'lowpass', 240, pan);
-      if (heavy) playTone(185, 0.12, 'sine', 0.13, 52, 0, pan);
+      const p = jitter(0.08);
+      if (heavy) {
+        // Bamboo-whip dual-stage air tear + fabric snap
+        playNoise(0.17, 0.28, 380 * p, 0, 'bandpass', 1650 * p, pan, 3.6, true);
+        playNoise(0.13, 0.20, 1450 * p, 0.04, 'bandpass', 320 * p, pan, 2.4, true);
+        playPunchBody(145 * p, 44, 0.13, 0.16, 0.02, pan, false);
+      } else {
+        // Crisp jab cuff air cut
+        playNoise(0.09, 0.21, 980 * p, 0, 'bandpass', 2400 * p, pan, 3.8, true);
+        playNoise(0.07, 0.13, 2100 * p, 0.02, 'bandpass', 620 * p, pan, 2.2, true);
+      }
+    },
+    footstep: (pan, stageId, styleType) => {
+      const p = jitter(0.09);
+      if (stageId === 'prayerhall') {
+        // Crisp marble hall step + subtle 35ms hall reflection
+        playNoise(0.032, 0.065, 1180 * p, 0, 'bandpass', 520, pan, 3.0, true);
+        playPunchBody(118 * p, 52, 0.045, 0.055, 0, pan, false);
+        playNoise(0.026, 0.022, 920 * p, 0.036, 'bandpass', 460, pan * 0.7, 2.5, true);
+      } else if (stageId === 'playground') {
+        // Soft soil / grass crunch + earth thud
+        playNoise(0.055, 0.070, 920 * p, 0, 'bandpass', 380, pan, 1.8, false);
+        playPunchBody(88 * p, 40, 0.050, 0.060, 0, pan, false);
+      } else {
+        // Polished hardwood court sole tap + very soft shoe squeak
+        playPunchBody(132 * p, 56, 0.048, 0.062, 0, pan, false);
+        playNoise(0.028, 0.058, 1480 * p, 0, 'bandpass', 640, pan, 3.2, true);
+        if (Math.random() < 0.34) playTone(2180 * p, 0.026, 'sine', 0.022, 1860 * p, 0.005, pan);
+      }
+      if (styleType === 'principal' && Math.random() < 0.5) {
+        // Distinct light ferrule cane tap alongside Principal's limp stride
+        playNoise(0.020, 0.055, 1950 * p, 0.035, 'bandpass', 980, pan, 4.5, false);
+      }
     },
     jump: (pan) => {
-      playNoise(0.12, 0.14, 580, 0, 'bandpass', 2400, pan);
-      playTone(220, 0.12, 'triangle', 0.09, 520, 0, pan);
+      playNoise(0.08, 0.14, 720, 0, 'bandpass', 1800, pan, 2.0, true);
+      playPunchBody(155, 78, 0.075, 0.12, 0, pan, false);
+      playNoise(0.11, 0.10, 1200, 0.02, 'highpass', 520, pan, 1.0, true);
     },
     land: (pan) => {
-      playNoise(0.08, 0.19, 380, 0, 'lowpass', 120, pan);
-      playTone(102, 0.09, 'sine', 0.16, 36, 0, pan);
+      // Two-heel realistic athletic landing
+      const p = jitter(0.07);
+      playPunchBody(112 * p, 34, 0.095, 0.22, 0, pan, true);
+      playNoise(0.075, 0.18, 620, 0, 'lowpass', 160, pan, 1.1, true);
+      playPunchBody(94 * p, 30, 0.085, 0.16, 0.042, pan, false);
+      playNoise(0.055, 0.11, 480, 0.042, 'lowpass', 140, pan, 1.0, true);
     },
     hitLight: (pan) => {
-      playTone(170, 0.10, 'sine', 0.34, 40, 0, pan);
-      playNoise(0.055, 0.44, 3400, 0, 'highpass', 1200, pan);
-      playNoise(0.085, 0.36, 1800, 0.005, 'bandpass', 520, pan);
-      playTone(360, 0.045, 'triangle', 0.18, 105, 0, pan);
+      const p = jitter(0.08);
+      // Leather/flesh crack + chest cavity thump + fabric snap
+      playNoise(0.020, 0.42, 2350 * p, 0, 'bandpass', 1100, pan, 2.8, false);
+      playNoise(0.065, 0.34, 1250 * p, 0.003, 'bandpass', 420, pan, 2.0, true);
+      playPunchBody(158 * p, 42, 0.11, 0.36, 0, pan, true);
     },
     hitHeavy: (pan) => {
-      playTone(130, 0.24, 'sine', 0.48, 22, 0, pan);
-      playTone(190, 0.17, 'sawtooth', 0.24, 38, 0, pan);
-      playNoise(0.08, 0.52, 3600, 0, 'bandpass', 950, pan);
-      playNoise(0.24, 0.36, 820, 0.015, 'lowpass', 140, pan);
-      playTone(72, 0.26, 'sine', 0.26, 20, 0.02, pan);
+      const p = jitter(0.07);
+      // Bone/knuckle snap + deep saturated ribcage boom + reverberant tail
+      playNoise(0.026, 0.56, 2650 * p, 0, 'bandpass', 980, pan, 2.6, false);
+      playNoise(0.095, 0.44, 960 * p, 0.005, 'bandpass', 260, pan, 1.9, true);
+      playPunchBody(136 * p, 24, 0.24, 0.52, 0, pan, true);
+      playPunchBody(76 * p, 20, 0.28, 0.32, 0.022, pan, true);
+      playNoise(0.22, 0.26, 620, 0.02, 'lowpass', 120, pan, 0.9, true);
+    },
+    kickHeavy: (pan) => {
+      const p = jitter(0.07);
+      // Heavy Muay Thai shin slap + thick air-sac thump
+      playNoise(0.030, 0.54, 1850 * p, 0, 'bandpass', 720, pan, 3.0, false);
+      playNoise(0.12, 0.42, 740 * p, 0.006, 'bandpass', 210, pan, 2.2, true);
+      playPunchBody(118 * p, 24, 0.25, 0.52, 0, pan, true);
+      playNoise(0.20, 0.24, 520, 0.018, 'lowpass', 130, pan, 0.8, true);
+    },
+    lowHit: (pan) => {
+      const p = jitter(0.08);
+      // Tight calf/shin sweep crack + sole scrape
+      playNoise(0.024, 0.44, 1480 * p, 0, 'bandpass', 640, pan, 3.2, false);
+      playNoise(0.085, 0.28, 920 * p, 0.01, 'bandpass', 290, pan, 2.1, true);
+      playPunchBody(128 * p, 34, 0.14, 0.38, 0, pan, true);
+    },
+    caneHit: (pan) => {
+      const p = jitter(0.06);
+      // Lacquered hardwood cane + brass ferrule crack
+      playNoise(0.022, 0.48, 2850 * p, 0, 'bandpass', 1420, pan, 4.2, false);
+      playTone(690 * p, 0.055, 'triangle', 0.20, 320, 0, pan);
+      playPunchBody(165 * p, 44, 0.12, 0.34, 0, pan, true);
     },
     throwSlam: (pan) => {
-      playTone(540, 0.05, 'square', 0.14, 240, 0, pan);
-      playTone(98, 0.30, 'sine', 0.50, 22, 0.04, pan);
-      playNoise(0.26, 0.50, 1150, 0.04, 'lowpass', 180, pan);
+      // Gi/coat grab + airborne hoist + earth-shaking two-stage body slam
+      playNoise(0.07, 0.24, 1450, 0, 'bandpass', 580, pan, 2.2, true);
+      playPunchBody(104, 21, 0.34, 0.56, 0.045, pan, true);
+      playNoise(0.28, 0.50, 920, 0.045, 'lowpass', 140, pan, 1.0, true);
+      playNoise(0.14, 0.32, 1800, 0.05, 'bandpass', 540, pan, 2.4, false);
     },
     counter: (pan) => {
-      playTone(1480, 0.10, 'triangle', 0.18, 920, 0, pan);
-      playTone(1980, 0.16, 'sine', 0.14, 1180, 0.02, pan);
-      playNoise(0.09, 0.28, 4200, 0, 'highpass', 1600, pan);
+      // Tekken-style heavy counter-hit shockwave bass + crisp whip crack
+      playPunchBody(88, 22, 0.32, 0.46, 0, pan, true);
+      playNoise(0.045, 0.48, 3200, 0, 'bandpass', 960, pan, 3.0, false);
+      playTone(880, 0.14, 'triangle', 0.14, 420, 0.01, pan);
     },
     electric: (pan) => {
-      playTone(620, 0.20, 'sawtooth', 0.24, 130, 0, pan);
-      playTone(655, 0.21, 'square', 0.14, 145, 0.01, pan);
-      playTone(1240, 0.12, 'triangle', 0.12, 340, 0.02, pan);
-      playNoise(0.20, 0.48, 4600, 0, 'bandpass', 950, pan);
-      playTone(130, 0.22, 'sine', 0.36, 30, 0, pan);
+      // High-voltage arc crackle + deep uppercut launch thump
+      playNoise(0.20, 0.48, 3400, 0, 'bandpass', 880, pan, 3.2, false);
+      playTone(480, 0.18, 'sawtooth', 0.18, 120, 0, pan);
+      playTone(960, 0.12, 'triangle', 0.12, 260, 0.02, pan);
+      playPunchBody(128, 26, 0.24, 0.44, 0, pan, true);
     },
     block: (pan) => {
-      playTone(1220, 0.075, 'square', 0.15, 520, 0, pan);
-      playTone(840, 0.10, 'triangle', 0.20, 360, 0.01, pan);
-      playNoise(0.07, 0.28, 2800, 0, 'bandpass', 880, pan);
-      playTone(140, 0.08, 'sine', 0.20, 44, 0, pan);
+      const p = jitter(0.08);
+      // Heavy forearm/bone guard impact + coat leather compression (zero arcade beep)
+      playNoise(0.032, 0.36, 980 * p, 0, 'bandpass', 360, pan, 2.6, true);
+      playNoise(0.075, 0.22, 1850 * p, 0.004, 'bandpass', 620, pan, 2.2, true);
+      playPunchBody(142 * p, 40, 0.10, 0.30, 0, pan, true);
+    },
+    armorAbsorb: (pan) => {
+      // Heavy chest brace thud + dense steel-guard chime
+      playPunchBody(98, 28, 0.18, 0.42, 0, pan, true);
+      playNoise(0.06, 0.30, 1200, 0, 'bandpass', 420, pan, 3.4, true);
+      playTone(540, 0.11, 'triangle', 0.14, 310, 0.01, pan);
     },
     wallSplat: (pan) => {
-      playTone(98, 0.30, 'sine', 0.48, 22, 0, pan);
-      playNoise(0.24, 0.52, 1100, 0, 'lowpass', 190, pan);
-      playNoise(0.14, 0.32, 3400, 0.03, 'highpass', 1400, pan);
-      playTone(230, 0.14, 'sawtooth', 0.20, 48, 0, pan);
+      playPunchBody(94, 21, 0.32, 0.52, 0, pan, true);
+      playNoise(0.24, 0.50, 960, 0, 'lowpass', 160, pan, 1.0, true);
+      playNoise(0.11, 0.30, 2600, 0.025, 'bandpass', 840, pan, 2.5, false);
+    },
+    bodyFall: (pan, stageId) => {
+      const p = jitter(0.06);
+      const colFreq = stageId === 'prayerhall' ? 1150 : (stageId === 'playground' ? 620 : 880);
+      playPunchBody(92 * p, 24, 0.24, 0.46, 0, pan, true);
+      playNoise(0.18, 0.36, colFreq, 0.01, 'lowpass', 140, pan, 1.1, true);
+      playPunchBody(78 * p, 22, 0.16, 0.22, 0.08, pan, false);
     },
     gong: () => {
-      playTone(92, 0.48, 'sine', 0.36, 32);
-      [146.83, 220.0, 293.66, 440.0, 587.33].forEach((f, i) => {
-        playTone(f, 1.4 - i * 0.15, i % 2 ? 'sine' : 'triangle', 0.15 / (i + 1), f * 0.96, i * 0.01);
+      playPunchBody(88, 30, 0.52, 0.38, 0, 0, false);
+      [[146.83, 0.14], [221.4, 0.09], [295.8, 0.065], [442.0, 0.04], [590.5, 0.025]].forEach(([f, v], i) => {
+        playTone(f, 1.45 - i * 0.14, i % 2 ? 'sine' : 'triangle', v, f * 0.97, i * 0.012);
       });
-      playNoise(0.20, 0.26, 1800, 0, 'bandpass', 580);
+      playNoise(0.22, 0.22, 1350, 0, 'bandpass', 480, 0, 2.0, true);
     },
     fightCall: () => {
-      playTone(146.83, 0.24, 'sawtooth', 0.18, 293.66);
-      playTone(293.66, 0.32, 'triangle', 0.20, 440, 0.03);
-      playTone(95, 0.26, 'sine', 0.34, 34);
-      playNoise(0.18, 0.28, 2200, 0, 'bandpass', 720);
+      playTone(146.83, 0.24, 'sawtooth', 0.16, 293.66);
+      playTone(293.66, 0.32, 'triangle', 0.18, 440, 0.03);
+      playPunchBody(95, 32, 0.26, 0.36, 0, 0, true);
+      playNoise(0.18, 0.24, 1900, 0, 'bandpass', 640, 0, 2.2, true);
     },
     crowdRoar: () => {
-      playNoise(0.95, 0.20, 1400, 0.04, 'bandpass', 780);
-      playNoise(0.75, 0.16, 2400, 0.12, 'bandpass', 1100);
+      playNoise(1.05, 0.22, 520, 0.02, 'bandpass', 920, -0.25, 1.4, true);
+      playNoise(0.95, 0.18, 1280, 0.08, 'bandpass', 1650, 0.25, 1.6, true);
+      playNoise(0.80, 0.12, 2200, 0.16, 'bandpass', 1100, 0, 1.5, true);
     },
     ko: () => {
-      playTone(108, 0.90, 'sine', 0.52, 20);
-      playTone(150, 0.70, 'sawtooth', 0.26, 26);
-      playNoise(0.60, 0.58, 980, 0, 'lowpass', 130);
-      playNoise(0.28, 0.32, 760, 0.16, 'lowpass', 180);
+      playPunchBody(102, 19, 0.85, 0.56, 0, 0, true);
+      playNoise(0.55, 0.54, 880, 0, 'lowpass', 120, 0, 1.0, true);
+      playNoise(0.26, 0.34, 2100, 0.01, 'bandpass', 420, 0, 2.2, false);
       SFX.crowdRoar();
     },
     rage: (pan) => {
-      playTone(110, 0.44, 'sine', 0.36, 48, 0, pan);
-      playTone(220, 0.44, 'sawtooth', 0.20, 660, 0, pan);
-      playTone(330, 0.44, 'triangle', 0.18, 880, 0.05, pan);
-      playNoise(0.32, 0.32, 2600, 0, 'bandpass', 4600, pan);
+      playPunchBody(108, 36, 0.44, 0.40, 0, pan, true);
+      playTone(220, 0.42, 'sawtooth', 0.16, 660, 0, pan);
+      playTone(330, 0.42, 'triangle', 0.15, 880, 0.05, pan);
+      playNoise(0.32, 0.30, 1400, 0, 'bandpass', 3600, pan, 2.5, true);
       SFX.crowdRoar();
     },
     ganjaBooster: (pan) => {
-      playTone(90, 0.38, 'sine', 0.38, 38, 0, pan);
-      [196, 293.66, 440, 659.25, 880].forEach((f, i) => playTone(f, 0.18, 'sawtooth', 0.14, f * 1.48, i * 0.05, pan));
-      playNoise(0.26, 0.32, 1200, 0, 'bandpass', 4000, pan);
+      playPunchBody(92, 34, 0.38, 0.42, 0, pan, true);
+      [196, 293.66, 440, 659.25, 880].forEach((f, i) => playTone(f, 0.18, 'sawtooth', 0.12, f * 1.48, i * 0.05, pan));
+      playNoise(0.26, 0.30, 1100, 0, 'bandpass', 3600, pan, 2.4, true);
     },
     xrayCrack: (pan) => {
-      playNoise(0.11, 0.58, 2700, 0.00, 'bandpass', 620, pan);
-      playNoise(0.10, 0.54, 3200, 0.05, 'bandpass', 740, pan);
-      playNoise(0.15, 0.52, 2200, 0.11, 'bandpass', 440, pan);
-      playTone(1760, 0.12, 'square', 0.20, 340, 0, pan);
-      playTone(86, 0.58, 'sine', 0.52, 20, 0.02, pan);
-      playTone(135, 0.44, 'sawtooth', 0.26, 28, 0.03, pan);
+      // Bone-snap triple crunch + sub-bass vertebrae shockwave
+      playNoise(0.05, 0.60, 2400, 0.00, 'bandpass', 920, pan, 3.6, false);
+      playNoise(0.05, 0.56, 2900, 0.055, 'bandpass', 1050, pan, 3.8, false);
+      playNoise(0.08, 0.54, 1950, 0.115, 'bandpass', 680, pan, 3.2, false);
+      playTone(1380, 0.08, 'triangle', 0.18, 360, 0, pan);
+      playPunchBody(84, 19, 0.58, 0.56, 0.015, pan, true);
     },
     sidestep: (pan) => {
-      playNoise(0.10, 0.17, 3400, 0, 'bandpass', 1200, pan);
-      playTone(260, 0.07, 'sine', 0.07, 420, 0, pan);
+      const p = jitter(0.08);
+      playNoise(0.085, 0.16, 1900 * p, 0, 'bandpass', 780, pan, 2.8, true);
+      playPunchBody(140 * p, 62, 0.055, 0.10, 0, pan, false);
     },
     winFanfare: () => {
       // Celebratory brass/synth round win fanfare (D major arpeggio + chord)
@@ -4984,64 +5140,75 @@
     const out = { spinYaw: 0, hopY: 0, lungeZ: 0, pitchX: 0, rollZ: 0 };
     if (!f) return out;
     if (f.sidestepTimer > 0) {
-      const s = Math.sin((1 - Math.min(15, f.sidestepTimer) / 15) * Math.PI);
-      out.hopY = s * 0.12;
-      out.rollZ = -f.sidestepDir * s * 0.28;
+      const p = 1 - Math.min(15, f.sidestepTimer) / 15;
+      const s = Math.sin(p * Math.PI);
+      out.hopY = s * 0.14;
+      out.rollZ = -f.sidestepDir * s * 0.32;
+      out.pitchX = s * 0.10;
       return out;
     }
     if (f.y > 0.18 && f.hitstun > 0) {
-      out.pitchX = -Math.min(1.05, f.y * 0.65);
-      out.rollZ = Math.sin(f.hitstun * 0.45) * 0.22;
+      out.pitchX = -Math.min(1.08, f.y * 0.68);
+      out.rollZ = Math.sin(f.hitstun * 0.45) * 0.24;
       return out;
     }
     if (!f.move) {
-      if (f.walking !== 0 && !f.ko && !f.hitstun) out.pitchX = 0.07;
+      if (f.walking !== 0 && !f.ko && !f.hitstun) {
+        out.pitchX = f.def.styleType === 'principal' ? 0.10 : 0.08;
+      }
       return out;
     }
     const m = f.move;
     const total = m.startup + m.active + m.recovery;
     const p = Math.max(0, Math.min(1, f.moveTimer / Math.max(1, total)));
     const smooth = (t) => t * t * (3 - 2 * t);
+    const snapCurve = (t, stFrac) => {
+      if (t < stFrac) return -(Math.sin((t / stFrac) * Math.PI * 0.5)) * 0.22;
+      const u = Math.min(1, (t - stFrac) / (1 - stFrac));
+      return Math.sin(Math.pow(u, 0.72) * Math.PI);
+    };
     if (m.pose === 'lp' || m.pose === 'rp') {
-      const s = Math.sin(Math.min(1, p / 0.85) * Math.PI);
-      out.lungeZ = (f.moveTimer < m.startup * 0.55) ? -0.06 : s * (m.pose === 'rp' ? 0.28 : 0.20);
-      out.pitchX = s * 0.12;
+      const stFrac = m.startup / Math.max(1, total);
+      const s = snapCurve(p, stFrac * 0.65);
+      out.lungeZ = s * (m.pose === 'rp' ? 0.30 : 0.22);
+      out.pitchX = Math.max(0, s) * 0.14;
       return out;
     }
     if (m.pose === 'midkick') {
-      const s = Math.sin(Math.min(1, p / 0.88) * Math.PI);
-      out.lungeZ = s * 0.28;
-      out.hopY = s * 0.08;
-      out.rollZ = s * 0.18;
+      const s = snapCurve(p, (m.startup * 0.65) / Math.max(1, total));
+      out.lungeZ = Math.max(-0.06, s) * 0.32;
+      out.hopY = Math.max(0, s) * 0.10;
+      out.rollZ = Math.max(0, s) * 0.20;
       return out;
     }
     if (m.pose === 'highkick') {
-      const s = smooth(Math.min(1, p / 0.82));
-      const arc = Math.sin(Math.min(1, p / 0.85) * Math.PI);
+      const s = smooth(Math.min(1, p / 0.80));
+      const arc = Math.sin(Math.min(1, p / 0.86) * Math.PI);
       out.spinYaw = s * Math.PI * 2;
-      out.hopY = arc * 0.30;
-      out.lungeZ = arc * 0.32;
-      out.rollZ = arc * 0.26;
+      out.hopY = arc * 0.32;
+      out.lungeZ = arc * 0.34;
+      out.rollZ = arc * 0.24;
       return out;
     }
     if (m.pose === 'lowkick') {
       const s = smooth(Math.min(1, p / 0.82));
       const arc = Math.sin(Math.min(1, p / 0.85) * Math.PI);
       out.spinYaw = -s * Math.PI * 2;
-      out.lungeZ = arc * 0.26;
-      out.rollZ = arc * -0.20;
+      out.lungeZ = arc * 0.28;
+      out.rollZ = arc * -0.22;
       return out;
     }
     if (m.pose === 'uppercut') {
-      if (f.moveTimer < m.startup * 0.65) {
-        out.lungeZ = -0.10; out.pitchX = 0.16;
+      if (f.moveTimer < m.startup * 0.62) {
+        const w = f.moveTimer / Math.max(1, m.startup * 0.62);
+        out.lungeZ = -0.12 * w; out.pitchX = 0.18 * w;
       } else {
-        const w = Math.max(0, Math.min(1, (f.moveTimer - m.startup * 0.65) / (m.active + 10)));
-        const arc = Math.sin(w * Math.PI);
-        out.spinYaw = arc * 0.78;
-        out.hopY = arc * 0.42;
-        out.lungeZ = arc * 0.28;
-        out.pitchX = -arc * 0.18;
+        const w = Math.max(0, Math.min(1, (f.moveTimer - m.startup * 0.62) / (m.active + 11)));
+        const arc = Math.sin(Math.pow(w, 0.78) * Math.PI);
+        out.spinYaw = arc * 0.72;
+        out.hopY = arc * 0.44;
+        out.lungeZ = arc * 0.30;
+        out.pitchX = -arc * 0.20;
       }
       return out;
     }
@@ -5050,234 +5217,445 @@
       const arc = Math.sin(Math.min(1, p / 0.82) * Math.PI);
       out.spinYaw = s * Math.PI * 4;
       out.hopY = arc * 0.44;
-      out.lungeZ = arc * 0.42;
+      out.lungeZ = arc * 0.44;
       return out;
     }
     if (m.pose === 'power') {
-      if (f.moveTimer < m.startup * 0.5) {
-        out.lungeZ = -0.15; out.pitchX = -0.10;
+      if (f.moveTimer < m.startup * 0.50) {
+        const w = f.moveTimer / Math.max(1, m.startup * 0.50);
+        out.lungeZ = -0.16 * w; out.pitchX = -0.12 * w;
       } else {
-        const w = Math.max(0, Math.min(1, (f.moveTimer - m.startup * 0.5) / (m.active + 8)));
-        const arc = Math.sin(w * Math.PI);
-        out.spinYaw = arc * -0.56;
-        out.hopY = arc * 0.15;
-        out.lungeZ = arc * 0.50;
-        out.pitchX = arc * 0.24;
+        const w = Math.max(0, Math.min(1, (f.moveTimer - m.startup * 0.50) / (m.active + 9)));
+        const arc = Math.sin(Math.pow(w, 0.72) * Math.PI);
+        out.spinYaw = arc * -0.52;
+        out.hopY = arc * 0.16;
+        out.lungeZ = arc * 0.52;
+        out.pitchX = arc * 0.26;
       }
       return out;
     }
     if (m.pose === 'throw') {
       const arc = Math.sin(Math.min(1, p / 0.88) * Math.PI);
-      out.lungeZ = arc * 0.38;
+      out.lungeZ = arc * 0.40;
       out.hopY = arc * 0.12;
       out.pitchX = -arc * 0.18;
       return out;
     }
     if (m.pose === 'ganja') {
       const t = f.moveTimer;
-      if (t < 8) { out.lungeZ = -0.12; out.pitchX = 0.14; return out; }
-      if (t < 20) { const s = Math.sin(((t - 8) / 12) * Math.PI); out.lungeZ = s * 0.34; out.rollZ = Math.sin(t * 1.4) * 0.10; return out; }
+      if (t < 8) { out.lungeZ = -0.12; out.pitchX = 0.16; return out; }
+      if (t < 20) { const s = Math.sin(((t - 8) / 12) * Math.PI); out.lungeZ = s * 0.36; out.rollZ = Math.sin(t * 1.4) * 0.12; return out; }
       if (t < 34) {
         const s = smooth((t - 20) / 14), arc = Math.sin(s * Math.PI);
-        out.spinYaw = s * Math.PI * 2; out.hopY = arc * 0.28; out.lungeZ = arc * 0.30; out.rollZ = arc * 0.24;
+        out.spinYaw = s * Math.PI * 2; out.hopY = arc * 0.30; out.lungeZ = arc * 0.32; out.rollZ = arc * 0.24;
         return out;
       }
       if (t < 48) {
         const s = (t - 34) / 14, arc = Math.sin(s * Math.PI);
-        out.spinYaw = arc * 0.72; out.hopY = arc * 0.44; out.lungeZ = arc * 0.26; out.pitchX = -arc * 0.16;
+        out.spinYaw = arc * 0.72; out.hopY = arc * 0.44; out.lungeZ = arc * 0.28; out.pitchX = -arc * 0.18;
         return out;
       }
       if (t < 60) {
         const s = smooth((t - 48) / 12), arc = Math.sin(s * Math.PI);
-        out.spinYaw = -s * Math.PI * 2; out.hopY = arc * 0.36; out.lungeZ = arc * 0.24;
+        out.spinYaw = -s * Math.PI * 2; out.hopY = arc * 0.36; out.lungeZ = arc * 0.26;
         return out;
       }
       if (t < 74) {
         const s = Math.min(1, (t - 60) / 14), arc = Math.sin(s * Math.PI);
-        out.hopY = arc * 0.22; out.lungeZ = arc * 0.48; out.pitchX = arc * 0.20;
+        out.hopY = arc * 0.24; out.lungeZ = arc * 0.50; out.pitchX = arc * 0.22;
         return out;
       }
     }
     return out;
   }
 
+  const ZERO_JOINTS = {
+    hipsY: 0.98, hipsRx: 0, hipsRy: 0, hipsRz: 0,
+    torsoRx: 0, torsoRy: 0, torsoRz: 0,
+    headRx: 0, headRy: 0, headRz: 0,
+    clavLy: 0, clavLz: 0, clavRy: 0, clavRz: 0,
+    shLx: -0.75, shLy: 0, shLz: 0.18, elLx: -1.35, wristLx: 0, wristLz: 0,
+    shRx: -0.65, shRy: 0, shRz: -0.18, elRx: -1.45, wristRx: 0, wristRz: 0,
+    hipLx: -0.28, hipLy: 0, hipLz: 0, kneeLx: 0.42, footLx: 0,
+    hipRx: 0.32, hipRy: 0, hipRz: 0, kneeRx: 0.28, footRx: 0
+  };
+  function mixPose(a, b, t) {
+    const u = Math.max(0, Math.min(1, t));
+    const o = {};
+    for (const k in ZERO_JOINTS) {
+      const av = a[k] !== undefined ? a[k] : ZERO_JOINTS[k];
+      const bv = b[k] !== undefined ? b[k] : av;
+      o[k] = av + (bv - av) * u;
+    }
+    return o;
+  }
+
   function getStyleIdlePose(def, time, side) {
     const st = def ? def.styleType : 'akhilesh';
     const ph = side || 1;
-    const bob = Math.sin(time * 5.2 + ph) * 0.032;
+    const breath = Math.sin(time * 2.8 + ph) * 0.025;
+    const bob = Math.sin(time * 5.2 + ph) * 0.030;
     const sway = Math.sin(time * 3.8 + ph) * 0.08;
     if (st === 'akhilesh') {
+      // Physics Teacher: Energetic Taekwondo bounce & high upright guard
       const bounce = Math.abs(Math.sin(time * 9.0 + ph)) * 0.042;
       return {
-        hipsY: 0.96 + bounce, hipsRx: 0.05, torsoRx: 0.08, torsoRy: 0.46 + sway * 0.45,
-        shLx: -0.96 + sway * 0.6, shLz: 0.16, elLx: -1.18,
-        shRx: -0.82 - sway * 0.6, shRz: -0.18, elRx: -1.48,
-        hipLx: -0.44, kneeLx: 0.62, hipRx: 0.42, kneeRx: 0.42
+        ...ZERO_JOINTS,
+        hipsY: 0.96 + bounce, hipsRx: 0.04, hipsRy: 0.38,
+        torsoRx: 0.06, torsoRy: 0.22 + sway * 0.45,
+        headRx: 0.06, clavLy: -0.10, clavRy: 0.08,
+        shLx: -1.04 + sway * 0.5, shLy: -0.12, shLz: 0.14, elLx: -1.38,
+        shRx: -0.90 - sway * 0.5, shRy: 0.12, shRz: -0.16, elRx: -1.58,
+        hipLx: -0.44, kneeLx: 0.62, footLx: -0.06, hipRx: 0.42, kneeRx: 0.44, footRx: 0.10
       };
     }
     if (st === 'biology') {
-      // Manoj (Biology Teacher): Balanced precision karate/kickboxer guard
+      // Manoj (Biology): Shotokan Karate / Precision kickboxer guard
       return {
-        hipsY: 0.98 + bob * 0.7, hipsRx: 0.03, torsoRx: 0.06, torsoRy: 0.34 + sway * 0.35,
-        shLx: -1.04 + sway * 0.45, shLz: 0.16, elLx: -1.32,
-        shRx: -0.76 - sway * 0.35, shRz: -0.18, elRx: -1.52,
-        hipLx: -0.36, kneeLx: 0.50, hipRx: 0.36, kneeRx: 0.40
+        ...ZERO_JOINTS,
+        hipsY: 0.98 + bob * 0.65, hipsRx: 0.03, hipsRy: 0.26,
+        torsoRx: 0.06, torsoRy: 0.22 + sway * 0.30,
+        headRx: 0.08, clavLy: -0.08, clavRy: 0.06,
+        shLx: -1.06 + sway * 0.4, shLy: -0.10, shLz: 0.15, elLx: -1.42,
+        shRx: -0.82 - sway * 0.35, shRy: 0.10, shRz: -0.16, elRx: -1.58,
+        hipLx: -0.36, kneeLx: 0.50, hipRx: 0.36, kneeRx: 0.40, footRx: 0.08
       };
     }
     if (st === 'it') {
-      // Vipin (IT Teacher): Fast-footwork agile tech striker bounce
-      const pulse = Math.abs(Math.sin(time * 9.8 + ph)) * 0.044;
+      // Vipin (IT): Jeet Kune Do rapid pendulum bounce
+      const pulse = Math.abs(Math.sin(time * 10.2 + ph)) * 0.045;
+      const flick = Math.sin(time * 6.5 + ph) * 0.12;
       return {
-        hipsY: 0.95 + pulse, hipsRx: 0.06, torsoRx: 0.10, torsoRy: 0.48 + sway * 0.50,
-        shLx: -1.08 + sway * 0.60, shLz: 0.18, elLx: -1.36,
-        shRx: -0.88 - sway * 0.60, shRz: -0.20, elRx: -1.56,
-        hipLx: -0.46, kneeLx: 0.64, hipRx: 0.44, kneeRx: 0.44
+        ...ZERO_JOINTS,
+        hipsY: 0.95 + pulse, hipsRx: 0.05, hipsRy: 0.46 + sway * 0.25,
+        torsoRx: 0.08, torsoRy: 0.20 + sway * 0.35, headRx: 0.10,
+        clavLy: -0.12, clavRy: 0.10,
+        shLx: -1.14 + flick, shLy: -0.18, shLz: 0.12, elLx: -1.32 - Math.abs(flick) * 0.2, wristLx: -0.15,
+        shRx: -0.96 - sway * 0.4, shRy: 0.16, shRz: -0.16, elRx: -1.68,
+        hipLx: -0.46, kneeLx: 0.64, footLx: -0.08, hipRx: 0.44, kneeRx: 0.46, footRx: 0.12
       };
     }
     if (st === 'principal') {
+      // Langda Principal: Cane-ready Wing Chun / elder master guard
       return {
-        hipsY: 0.99 + bob * 0.65, hipsRx: 0.02, torsoRx: 0.05, torsoRy: 0.30 + sway * 0.3,
-        shLx: -1.06 + sway * 0.4, shLz: 0.18, elLx: -1.08,
-        shRx: -0.58 - sway * 0.3, shRz: -0.22, elRx: -1.32,
-        hipLx: -0.32, kneeLx: 0.42, hipRx: 0.32, kneeRx: 0.36
+        ...ZERO_JOINTS,
+        hipsY: 0.99 + breath * 0.8, hipsRx: 0.03, hipsRy: 0.22,
+        torsoRx: 0.06, torsoRy: 0.20 + sway * 0.25, headRx: 0.04,
+        clavLy: -0.06, clavRy: 0.04,
+        shLx: -1.04 + sway * 0.35, shLz: 0.14, elLx: -1.12, wristLx: -0.28,
+        shRx: -0.66 - sway * 0.25, shRy: 0.14, shRz: -0.18, elRx: -1.48,
+        hipLx: -0.30, kneeLx: 0.38, hipRx: 0.30, kneeRx: 0.42
       };
     }
     if (st === 'brawler') {
-      const weave = Math.sin(time * 4.8 + ph) * 0.15;
+      // Ranjan Gop (Vice Principal): Peek-a-Boo slipping boxer stance
+      const weave = Math.sin(time * 5.0 + ph) * 0.17;
       return {
-        hipsY: 0.92 + Math.abs(weave) * 0.12, hipsRx: 0.08, torsoRx: 0.18, torsoRy: 0.24 + weave,
-        shLx: -1.24 + weave * 0.5, shLz: 0.14, elLx: -1.86,
-        shRx: -1.20 - weave * 0.5, shRz: -0.14, elRx: -1.86,
-        hipLx: -0.44, kneeLx: 0.66, hipRx: 0.44, kneeRx: 0.52
+        ...ZERO_JOINTS,
+        hipsY: 0.91 + Math.abs(weave) * 0.14, hipsRx: 0.08, hipsRy: 0.18 + weave * 0.35, hipsRz: weave * 0.35,
+        torsoRx: 0.18, torsoRy: 0.14 + weave * 0.65, torsoRz: weave * 0.55,
+        headRx: 0.22, clavLy: -0.10, clavRy: 0.10,
+        shLx: -1.32 + weave * 0.4, shLy: -0.16, shLz: 0.08, elLx: -1.96, wristLx: 0.12,
+        shRx: -1.28 - weave * 0.4, shRy: 0.16, shRz: -0.08, elRx: -1.96, wristRx: 0.12,
+        hipLx: -0.46, kneeLx: 0.68, hipRx: 0.44, kneeRx: 0.54, footRx: 0.10
       };
     }
     if (st === 'ncc') {
+      // Bhaku NCC: Crisp Commando Krav Maga upright discipline
       return {
-        hipsY: 0.98 + bob * 0.5, hipsRx: 0.02, torsoRx: 0.04, torsoRy: 0.22 + sway * 0.25,
-        shLx: -1.12, shLz: 0.14, elLx: -1.55,
-        shRx: -0.96, shRz: -0.14, elRx: -1.62,
-        hipLx: -0.30, kneeLx: 0.42, hipRx: 0.32, kneeRx: 0.34
+        ...ZERO_JOINTS,
+        hipsY: 0.99 + breath * 0.6, hipsRx: 0.02, hipsRy: 0.18,
+        torsoRx: 0.03, torsoRy: 0.16 + sway * 0.2, headRx: 0.04,
+        clavLz: 0.04, clavRz: -0.04,
+        shLx: -1.16, shLy: -0.12, shLz: 0.12, elLx: -1.62, wristLx: -0.18, wristLz: 0.12,
+        shRx: -1.04, shRy: 0.14, shRz: -0.12, elRx: -1.70, wristRx: -0.18, wristRz: -0.12,
+        hipLx: -0.32, kneeLx: 0.44, hipRx: 0.32, kneeRx: 0.36
       };
     }
-    // Puja Mam: graceful flowing Wushu / Silat open-palm stance
+    // Puja Mam: Graceful Wushu / Pencak Silat flowing silk-palm guard
     const flow = Math.sin(time * 4.2 + ph) * 0.10;
     return {
-      hipsY: 0.98 + bob * 0.85, hipsRx: 0.03, torsoRx: 0.06, torsoRy: 0.34 + flow * 0.5,
-      shLx: -0.92 + flow * 0.5, shLz: 0.34, elLx: -1.08,
-      shRx: -1.05 - flow * 0.5, shRz: -0.32, elRx: -1.18,
+      ...ZERO_JOINTS,
+      hipsY: 0.98 + bob * 0.75, hipsRx: 0.03, hipsRy: 0.26, hipsRz: flow * 0.20,
+      torsoRx: 0.05, torsoRy: 0.20 + flow * 0.45, torsoRz: -flow * 0.25,
+      headRx: 0.02,
+      shLx: -0.94 + flow * 0.45, shLy: -0.08, shLz: 0.34, elLx: -1.12, wristLx: -0.44, wristLz: 0.22,
+      shRx: -1.06 - flow * 0.45, shRy: 0.08, shRz: -0.32, elRx: -1.24, wristRx: -0.40, wristRz: -0.22,
       hipLx: -0.34, kneeLx: 0.48, hipRx: 0.34, kneeRx: 0.38
     };
   }
 
   function getTargetPose(f, time) {
     const base = getStyleIdlePose(f.def, time, f.side);
+    const stype = f.def ? f.def.styleType : 'akhilesh';
     if (f.ko) {
-      return {
-        hipsY: 0.22, hipsRx: -1.48, torsoRx: -0.1, torsoRy: 0,
-        shLx: -0.3, shLz: 0.9, elLx: -0.2, shRx: -0.3, shRz: -0.9, elRx: -0.2,
-        hipLx: 0.1, kneeLx: 0.1, hipRx: -0.1, kneeRx: 0.2
+      // Dynamic multi-phase K.O. crumple -> flat mat sprawl
+      const tKo = Math.min(1, (f.koTimer !== undefined ? f.koTimer : 18) / 16);
+      const buckle = {
+        ...base, hipsY: 0.62, hipsRx: -0.58, hipsRy: (f.hitDir || 1) * 0.35, hipsRz: 0.18,
+        torsoRx: -0.48, headRx: -0.52, headRz: 0.30,
+        shLx: -0.45, shLz: 0.85, elLx: -0.45, shRx: -0.45, shRz: -0.85, elRx: -0.45,
+        hipLx: -0.45, kneeLx: 1.25, hipRx: 0.20, kneeRx: 0.85
       };
+      const flat = {
+        ...base, hipsY: 0.22, hipsRx: -1.48, hipsRy: (f.hitDir || 1) * 0.18, torsoRx: -0.10, torsoRy: 0,
+        headRx: 0.22, headRz: (f.hitDir || 1) * 0.28,
+        shLx: -0.28, shLz: 0.96, elLx: -0.18, shRx: -0.28, shRz: -0.96, elRx: -0.18,
+        hipLx: 0.08, hipLz: 0.16, kneeLx: 0.12, hipRx: -0.08, hipRz: -0.16, kneeRx: 0.22, footLx: 0.35, footRx: 0.30
+      };
+      return tKo < 0.42 ? mixPose(base, buckle, tKo / 0.42) : mixPose(buckle, flat, (tKo - 0.42) / 0.58);
     }
     if (f.wallSplat > 0) {
-      return { ...base, hipsY: 1.06, hipsRx: -0.35, torsoRx: -0.25, shLx: -1.2, shLz: 0.8, elLx: -0.4, shRx: -1.2, shRz: -0.8, elRx: -0.4 };
+      return {
+        ...base, hipsY: 1.04, hipsRx: -0.34, torsoRx: -0.28, headRx: -0.42,
+        shLx: -1.25, shLz: 0.86, elLx: -0.35, shRx: -1.25, shRz: -0.86, elRx: -0.35,
+        hipLx: -0.25, kneeLx: 0.45, hipRx: -0.20, kneeRx: 0.52
+      };
     }
     if (f.y > 0.15 && f.hitstun > 0) {
-      return { ...base, hipsY: 0.92, hipsRx: -0.95, torsoRx: -0.2, shLx: -1.6, shLz: 0.6, elLx: -0.3, shRx: -1.4, shRz: -0.6, elRx: -0.3 };
+      return {
+        ...base, hipsY: 0.94, hipsRx: -0.96, torsoRx: -0.24, headRx: -0.45,
+        shLx: -1.65, shLz: 0.65, elLx: -0.32, shRx: -1.45, shRz: -0.65, elRx: -0.32,
+        hipLx: -0.52, kneeLx: 0.95, hipRx: -0.25, kneeRx: 0.65, footLx: 0.35, footRx: 0.35
+      };
     }
     if (f.hitstun > 0) {
-      const recoil = Math.min(0.45, f.hitstun * 0.025);
-      return { ...base, hipsY: 0.92, hipsRx: -0.24 - recoil * 0.4, torsoRx: -0.34 - recoil * 0.5, torsoRy: -0.32, shLx: -0.4, shLz: 0.55, shRx: -0.4, shRz: -0.55 };
+      const recoil = Math.min(0.45, f.hitstun * 0.028);
+      const dir = f.hitDir || 1;
+      const lvl = f.lastHitLevel || 'mid';
+      if (lvl === 'high') {
+        return {
+          ...base, hipsY: 0.93, hipsRx: -0.22 - recoil * 0.35, torsoRx: -0.36 - recoil * 0.45, torsoRy: -0.32 * dir, torsoRz: 0.16 * dir,
+          headRx: -0.58 - recoil * 0.3, headRy: 0.42 * dir, headRz: 0.28 * dir,
+          shLx: -0.52, shLz: 0.58, elLx: -0.95, shRx: -0.52, shRz: -0.58, elRx: -0.95
+        };
+      }
+      if (lvl === 'low') {
+        return {
+          ...base, hipsY: 0.78, hipsRx: 0.14, hipsRz: -0.24 * dir, torsoRx: 0.34, torsoRz: 0.28 * dir,
+          headRx: 0.28, hipRx: -0.86, kneeRx: 1.72, hipLx: -0.52, kneeLx: 1.02,
+          shLx: -0.85, shLz: 0.42, shRx: -0.85, shRz: -0.42
+        };
+      }
+      // Mid gut/ribs fold
+      return {
+        ...base, hipsY: 0.84, hipsRx: 0.22 + recoil * 0.2, torsoRx: 0.54 + recoil * 0.3, torsoRy: -0.18 * dir,
+        headRx: 0.38, shLx: -1.05, shLz: -0.30, elLx: -1.94, shRx: -1.05, shRz: 0.30, elRx: -1.94,
+        hipLx: -0.58, kneeLx: 0.88
+      };
     }
     if (f.blockstun > 0 || f.guarding) {
+      const shock = f.blockstun > 0 ? Math.min(0.18, f.blockstun * 0.018) : 0;
+      const caneBlk = stype === 'principal';
       return {
-        ...base, hipsY: f.crouching ? 0.66 : 0.90, torsoRx: 0.24, torsoRy: 0.12,
-        shLx: -1.42, shLz: -0.28, elLx: -1.62, shRx: -1.42, shRz: 0.28, elRx: -1.62,
-        hipLx: f.crouching ? -1.15 : -0.40, kneeLx: f.crouching ? 1.55 : 0.56,
-        hipRx: f.crouching ? -0.92 : 0.40, kneeRx: f.crouching ? 1.35 : 0.50
+        ...base, hipsY: f.crouching ? 0.66 : 0.89 - shock * 0.25, hipsRx: -shock * 0.4, hipsRy: 0.18,
+        torsoRx: 0.22 - shock * 0.5, torsoRy: 0.14, headRx: 0.26,
+        clavLy: -0.12, clavRy: 0.12,
+        shLx: caneBlk ? -1.36 : -1.46, shLz: caneBlk ? -0.34 : -0.32, elLx: caneBlk ? -1.52 : -1.72, wristLx: caneBlk ? -0.55 : 0.1,
+        shRx: -1.46, shRz: 0.32, elRx: -1.72,
+        hipLx: f.crouching ? -1.16 : -0.44, kneeLx: f.crouching ? 1.56 : 0.60,
+        hipRx: f.crouching ? -0.94 : 0.46, kneeRx: f.crouching ? 1.36 : 0.56
       };
     }
     if (state.roundPhase === 'intro') {
-      if (f.def.styleType === 'saree') return { ...base, hipsY: 0.99, torsoRx: 0.04, shLx: -1.15, shLz: -0.32, elLx: -1.65, shRx: -1.15, shRz: 0.32, elRx: -1.65 };
-      if (f.def.styleType === 'ncc') return { ...base, hipsY: 1.00, torsoRy: 0, shRx: -2.05, shRz: -0.15, elRx: -2.05, hipLx: -0.1, kneeLx: 0.12, hipRx: 0.1, kneeRx: 0.12 };
+      if (stype === 'saree') return { ...base, hipsY: 0.99, torsoRx: 0.04, shLx: -1.18, shLz: -0.34, elLx: -1.68, wristLx: -0.25, shRx: -1.18, shRz: 0.34, elRx: -1.68, wristRx: -0.25 };
+      if (stype === 'ncc') return { ...base, hipsY: 1.00, torsoRy: 0, shRx: -2.08, shRz: -0.15, elRx: -2.08, hipLx: -0.10, kneeLx: 0.12, hipRx: 0.10, kneeRx: 0.12 };
       return { ...base, hipsY: 0.94, torsoRy: -0.35, shLx: -1.45, shLz: 0.25, elLx: -0.65, shRx: -1.15, shRz: -0.4, elRx: -1.25 };
     }
     if (f.move) {
-      const p = f.move.pose;
-      const st = f.move.startup, actEnd = st + f.move.active + 5;
-      const strike = f.moveTimer >= st * 0.68 && f.moveTimer <= actEnd;
-      const recover = f.moveTimer > actEnd;
-      if (p === 'lp') return strike
-        ? { ...base, hipsY: 0.94, torsoRy: -0.80, torsoRx: 0.22, shLx: -1.68, shLz: 0.05, elLx: -0.04, shRx: -1.18, elRx: -1.78, hipLx: -0.52, kneeLx: 0.66, hipRx: 0.48, kneeRx: 0.34 }
-        : recover ? base : { ...base, torsoRy: 0.58, shLx: -0.48, elLx: -1.72, hipLx: -0.2, kneeLx: 0.5 };
-      if (p === 'rp') return strike
-        ? { ...base, hipsY: 0.92, torsoRy: 0.88, torsoRx: 0.28, shRx: -1.72, shRz: -0.04, elRx: -0.04, shLx: -1.12, elLx: -1.72, hipLx: -0.46, kneeLx: 0.68, hipRx: 0.58, kneeRx: 0.24 }
-        : recover ? base : { ...base, hipsY: 0.90, torsoRy: -0.68, shRx: -0.25, shRz: -0.45, elRx: -1.78 };
-      if (p === 'uppercut') return strike
-        ? { ...base, hipsY: 1.20, torsoRy: 0.82, torsoRx: -0.28, shRx: -2.84, shRz: -0.12, elRx: -0.10, shLx: -0.35, elLx: -1.35, hipLx: -0.58, kneeLx: 0.98, hipRx: 0.25, kneeRx: 0.32 }
-        : recover ? { ...base, hipsY: 1.02, shRx: -1.9, elRx: -0.8 } : { ...base, hipsY: 0.68, torsoRx: 0.40, torsoRy: -0.52, shRx: 0.42, elRx: -1.45, hipLx: -0.70, kneeLx: 1.22, hipRx: -0.50, kneeRx: 1.05 };
-      if (p === 'power') return strike
-        ? { ...base, hipsY: 0.98, torsoRy: 1.02, torsoRx: 0.34, shRx: -1.82, shRz: -0.04, elRx: -0.04, shLx: -1.48, shLz: 0.28, elLx: -0.22, hipLx: -0.58, kneeLx: 0.74, hipRx: 0.65, kneeRx: 0.20 }
-        : recover ? base : { ...base, hipsY: 0.80, torsoRy: -0.92, torsoRx: 0.20, shRx: 0.62, shRz: -0.45, elRx: -1.25 };
-      if (p === 'rage') return strike
-        ? { ...base, hipsY: 1.15, torsoRy: 0.96, torsoRx: 0.24, shRx: -2.18, shRz: -0.10, elRx: -0.04, shLx: -1.82, shLz: 0.14, elLx: -0.06, hipLx: -0.68, kneeLx: 0.82, hipRx: 0.54, kneeRx: 0.28 }
-        : recover ? { ...base, torsoRy: 0.35, shRx: -1.5 } : { ...base, hipsY: 0.76, torsoRx: 0.36, torsoRy: -0.90, shRx: 0.55, shLx: 0.45, hipLx: -0.65, kneeLx: 1.05 };
-      if (p === 'throw') return strike
-        ? { ...base, hipsY: 1.06, torsoRx: -0.38, torsoRy: 0.28, shLx: -2.32, shLz: -0.18, elLx: -0.20, shRx: -2.32, shRz: 0.18, elRx: -0.20, hipLx: -0.38, kneeLx: 0.52 }
-        : { ...base, torsoRx: 0.38, shLx: -1.62, shLz: -0.25, elLx: -0.16, shRx: -1.62, shRz: 0.25, elRx: -0.16 };
-      if (p === 'midkick') return strike
-        ? { ...base, hipsY: 1.03, torsoRy: -0.92, torsoRx: -0.34, hipLx: -1.78, kneeLx: 0.04, hipRx: 0.22, kneeRx: 0.26, shLz: 0.72, shRz: -0.82, elLx: -0.75, elRx: -1.25 }
-        : recover ? base : { ...base, hipsY: 0.96, torsoRy: 0.24, hipLx: -1.18, kneeLx: 1.98 };
-      if (p === 'highkick') return strike
-        ? { ...base, hipsY: 1.08, torsoRy: -0.82, torsoRx: -0.44, hipRx: -2.20, kneeRx: 0.04, hipLx: 0.16, kneeLx: 0.24, shLx: -0.58, shLz: 0.84, elLx: -0.65, shRx: -1.25, shRz: -0.60, elRx: -0.80 }
-        : recover ? base : { ...base, hipsY: 0.95, torsoRy: 0.72, hipRx: -1.22, kneeRx: 1.92 };
-      if (p === 'lowkick') return strike
-        ? { ...base, hipsY: 0.52, torsoRy: 0.74, torsoRx: 0.42, hipRx: -1.24, kneeRx: 0.04, hipLx: -0.82, kneeLx: 1.44, shLz: 0.90, shRz: -0.68, elLx: -0.36, elRx: -1.15 }
-        : recover ? base : { ...base, hipsY: 0.64, hipRx: -0.68, kneeRx: 1.42, hipLx: -0.64, kneeLx: 1.25 };
-      if (p === 'ganja') {
-        const t = f.moveTimer;
-        if (t < 8) return { ...base, hipsY: 0.70, torsoRx: 0.36, shLx: -0.28, shRx: -0.28, elLx: -1.55, elRx: -1.55, hipLx: -0.68, kneeLx: 1.20 };
-        if (t < 20) {
-          const fl = Math.sin(t * 2.1);
-          return { ...base, hipsY: 0.94, torsoRy: fl * 0.82, torsoRx: 0.26, shLx: fl > 0 ? -1.72 : -1.05, elLx: fl > 0 ? -0.04 : -1.70, shRx: fl < 0 ? -1.72 : -1.05, elRx: fl < 0 ? -0.04 : -1.70, hipLx: -0.50, kneeLx: 0.64 };
+      const m = f.move;
+      const p = m.pose;
+      const st = m.startup, act = m.active, actEnd = st + act + 4;
+      const mt = f.moveTimer;
+      const smooth = (t) => t * t * (3 - 2 * t);
+      const tWind = smooth(Math.min(1, mt / Math.max(1, st * 0.72)));
+      const tStrike = mt < st * 0.65 ? 0 : Math.min(1, (mt - st * 0.65) / Math.max(1, st * 0.38));
+      const tRec = mt <= actEnd ? 0 : smooth(Math.min(1, (mt - actEnd) / Math.max(1, m.recovery)));
+
+      const applyPhase = (windP, strikeP, recP) => {
+        if (mt <= actEnd) {
+          const pre = mixPose(base, windP, tWind);
+          return mixPose(pre, strikeP, tStrike);
         }
-        if (t < 34) return { ...base, hipsY: 1.08, torsoRy: -0.84, torsoRx: -0.42, hipRx: -2.18, kneeRx: 0.04, hipLx: 0.18, kneeLx: 0.26, shLz: 0.86, shRz: -0.65 };
-        if (t < 48) return { ...base, hipsY: 1.24, torsoRy: 0.84, torsoRx: -0.30, shRx: -2.84, elRx: -0.10, shLx: -0.45, elLx: -1.40, hipLx: -0.62, kneeLx: 1.05 };
-        if (t < 60) return { ...base, hipsY: 1.10, torsoRy: -0.90, torsoRx: -0.36, hipLx: -1.94, kneeLx: 0.04, hipRx: 0.30, kneeRx: 0.45, shLz: 0.75, shRz: -0.75 };
-        if (t < 75) return { ...base, hipsY: 1.05, torsoRx: 0.38, torsoRy: 0.12, shLx: -1.72, shLz: -0.15, elLx: -0.04, shRx: -1.72, shRz: 0.15, elRx: -0.04, hipLx: -0.60, kneeLx: 0.78, hipRx: 0.56, kneeRx: 0.28 };
+        return mixPose(strikeP, recP || base, tRec);
+      };
+
+      if (p === 'lp') {
+        const isCane = stype === 'principal';
+        const isPalm = stype === 'saree';
+        const wind = { ...base, hipsRy: 0.18, torsoRy: 0.44, shLx: -0.58, elLx: -1.82, clavLy: 0.10, hipLx: -0.28, kneeLx: 0.52 };
+        const strk = {
+          ...base, hipsY: 0.94, hipsRy: -0.26, torsoRy: -0.64, torsoRx: 0.24, torsoRz: 0.10, headRx: 0.12,
+          clavLy: -0.26, clavLz: 0.08, shLx: -1.66, shLz: 0.04, elLx: isCane ? -0.18 : -0.04,
+          wristLx: isCane ? -0.95 : (isPalm ? -0.52 : 0.08),
+          shRx: stype === 'biology' ? -0.22 : -1.22, shRz: -0.16, elRx: stype === 'biology' ? -1.86 : -1.94,
+          hipLx: -0.54, kneeLx: 0.68, hipRx: 0.50, kneeRx: 0.32, footRx: 0.24
+        };
+        return applyPhase(wind, strk, base);
+      }
+      if (p === 'rp') {
+        const isChop = stype === 'ncc';
+        const bMul = stype === 'brawler' ? 1.24 : 1.0;
+        const wind = { ...base, hipsY: 0.91, hipsRy: -0.28, torsoRy: -0.58 * bMul, clavRy: -0.12, shRx: -0.30, shRz: -0.44, elRx: -1.82 };
+        const strk = {
+          ...base, hipsY: 0.91, hipsRy: 0.34 * bMul, torsoRy: 0.68 * bMul, torsoRx: 0.28, torsoRz: -0.14, headRx: 0.14,
+          clavRy: 0.28 * bMul, clavRz: -0.08, shRx: -1.72, shRz: -0.04, elRx: -0.04,
+          wristRx: isChop ? -0.28 : (stype === 'saree' ? -0.48 : 0.12), wristRz: isChop ? 0.30 : 0,
+          shLx: stype === 'biology' ? -0.20 : -1.20, shLz: 0.16, elLx: -1.90,
+          hipLx: -0.48, kneeLx: 0.70, hipRx: 0.60, kneeRx: 0.24, footRx: 0.28
+        };
+        return applyPhase(wind, strk, base);
+      }
+      if (p === 'uppercut') {
+        const bMul = stype === 'brawler' ? 1.2 : 1.0;
+        const wind = {
+          ...base, hipsY: 0.68, hipsRx: 0.12, hipsRy: -0.32, torsoRx: 0.42, torsoRy: -0.52 * bMul, torsoRz: -0.14, headRx: 0.18,
+          shRx: 0.46, shRz: -0.24, elRx: -1.52, hipLx: -0.72, kneeLx: 1.24, hipRx: -0.52, kneeRx: 1.08
+        };
+        const strk = {
+          ...base, hipsY: 1.22, hipsRx: -0.08, hipsRy: 0.42 * bMul, torsoRy: 0.74 * bMul, torsoRx: -0.28, torsoRz: -0.20, headRx: -0.20,
+          clavRy: 0.28, clavRz: -0.18, shRx: -2.86, shRz: -0.10, elRx: -0.12, wristRx: 0.15,
+          shLx: -0.45, shLz: 0.24, elLx: -1.55,
+          hipLx: -0.56, kneeLx: 0.96, hipRx: 0.26, kneeRx: 0.30, footRx: 0.32
+        };
+        const rec = { ...base, hipsY: 1.02, shRx: -1.9, elRx: -0.8 };
+        return applyPhase(wind, strk, rec);
+      }
+      if (p === 'power') {
+        const wind = {
+          ...base, hipsY: 0.80, hipsRy: -0.46, torsoRy: -0.78, torsoRx: 0.22, torsoRz: 0.18,
+          clavRy: -0.18, shRx: 0.64, shRz: -0.46, elRx: -1.25, hipLx: -0.54, kneeLx: 0.84
+        };
+        const strk = {
+          ...base, hipsY: 0.96, hipsRy: 0.48, torsoRy: 0.88, torsoRx: 0.36, torsoRz: -0.24, headRx: 0.18,
+          clavRy: 0.32, shRx: -1.84, shRz: -0.18, elRx: -0.05, wristRx: stype === 'ncc' ? -0.32 : 0.14,
+          shLx: -1.44, shLz: 0.24, elLx: -0.95,
+          hipLx: -0.60, kneeLx: 0.76, hipRx: 0.66, kneeRx: 0.20, footRx: 0.30
+        };
+        return applyPhase(wind, strk, base);
+      }
+      if (p === 'rage') {
+        const wind = { ...base, hipsY: 0.74, hipsRx: 0.14, hipsRy: -0.52, torsoRx: 0.38, torsoRy: -0.76, shRx: 0.56, shLx: 0.48, hipLx: -0.66, kneeLx: 1.08 };
+        const strk = {
+          ...base, hipsY: 1.15, hipsRy: 0.46, torsoRy: 0.82, torsoRx: 0.26, torsoRz: -0.22,
+          clavLy: -0.22, clavRy: 0.28, shRx: -2.18, shRz: -0.10, elRx: -0.04,
+          shLx: -1.84, shLz: 0.14, elLx: -0.06, hipLx: -0.68, kneeLx: 0.82, hipRx: 0.54, kneeRx: 0.28
+        };
+        return applyPhase(wind, strk, { ...base, torsoRy: 0.35, shRx: -1.5 });
+      }
+      if (p === 'throw') {
+        const grab = { ...base, torsoRx: 0.38, clavLy: -0.22, clavRy: 0.22, shLx: -1.62, shLz: -0.25, elLx: -0.18, shRx: -1.62, shRz: 0.25, elRx: -0.18 };
+        const slam = { ...base, hipsY: 1.06, torsoRx: -0.38, torsoRy: 0.28, headRx: -0.18, shLx: -2.32, shLz: -0.18, elLx: -0.20, shRx: -2.32, shRz: 0.18, elRx: -0.20, hipLx: -0.38, kneeLx: 0.52 };
+        return applyPhase(grab, slam, base);
+      }
+      if (p === 'midkick') {
+        // True chambered side / front thrust kick
+        const ch = {
+          ...base, hipsY: 0.96, hipsRy: 0.38, hipsRz: 0.20, torsoRy: 0.10, torsoRz: 0.22,
+          hipLx: -1.56, hipLz: 0.22, kneeLx: 2.10, footLx: -0.28,
+          hipRx: 0.14, kneeRx: 0.36, shLx: -1.15, elLx: -1.55, shRx: -1.15, elRx: -1.65
+        };
+        const strk = {
+          ...base, hipsY: 1.03, hipsRy: 0.56, hipsRz: 0.28, torsoRy: -0.68, torsoRx: -0.32, torsoRz: 0.30, headRx: 0.10,
+          hipLx: -1.78, hipLz: 0.34, kneeLx: 0.05, footLx: -0.44,
+          hipRx: 0.20, kneeRx: 0.28, shLx: -0.96, shLz: 0.68, elLx: -0.82, shRx: -1.24, shRz: -0.65, elRx: -1.44
+        };
+        return applyPhase(ch, strk, { ...ch, hipLx: -1.05, kneeLx: 1.55 });
+      }
+      if (p === 'highkick') {
+        // Muay Thai / Taekwondo chambered Roundhouse with pelvis pivot, torso counterweight & pointed instep
+        const ext = stype === 'akhilesh' ? -2.28 : -2.18;
+        const ch = {
+          ...base, hipsY: 0.96, hipsRy: -0.52, hipsRz: -0.22, torsoRy: 0.44, torsoRz: -0.24,
+          hipRx: -1.52, hipRz: -0.44, kneeRx: 2.02, footRx: 0.38,
+          hipLx: 0.14, kneeLx: 0.34, shLx: -1.15, elLx: -1.52, shRx: -1.18, elRx: -1.60
+        };
+        const strk = {
+          ...base, hipsY: 1.08, hipsRy: -0.76, hipsRz: -0.30, torsoRy: -0.48, torsoRx: -0.38, torsoRz: -0.36, headRx: 0.12,
+          hipRx: ext, hipRz: -0.46, hipRy: 0.22, kneeRx: 0.04, footRx: 0.56,
+          hipLx: 0.16, kneeLx: 0.24,
+          shLx: -0.64, shLz: 0.82, elLx: -0.72, shRx: -1.24, shRz: -0.54, elRx: -1.24,
+          wristLx: stype === 'saree' ? -0.45 : 0
+        };
+        return applyPhase(ch, strk, { ...ch, hipRx: -1.02, kneeRx: 1.48 });
+      }
+      if (p === 'lowkick') {
+        const wind = {
+          ...base, hipsY: 0.64, hipsRy: -0.38, torsoRx: 0.24, torsoRy: -0.40,
+          hipRx: -0.74, hipRz: -0.28, kneeRx: 1.48, hipLx: -0.68, kneeLx: 1.32
+        };
+        const strk = {
+          ...base, hipsY: 0.52, hipsRy: 0.48, hipsRz: -0.18, torsoRy: 0.46, torsoRx: 0.38, torsoRz: -0.22, headRx: 0.16,
+          hipRx: -1.22, hipRz: -0.46, kneeRx: 0.06, footRx: 0.42,
+          hipLx: -0.94, kneeLx: 1.62, shLz: 0.84, shRz: -0.64, elLx: -0.65, elRx: -1.38
+        };
+        return applyPhase(wind, strk, wind);
+      }
+      if (p === 'ganja') {
+        if (mt < 8) return { ...base, hipsY: 0.68, torsoRx: 0.38, clavLy: 0.08, clavRy: -0.08, shLx: -0.28, shRx: -0.28, elLx: -1.62, elRx: -1.62, hipLx: -0.70, kneeLx: 1.24 };
+        if (mt < 20) {
+          const fl = Math.sin(mt * 2.1);
+          return {
+            ...base, hipsY: 0.94, hipsRy: fl * 0.28, torsoRy: fl * 0.68, torsoRx: 0.26, torsoRz: -fl * 0.12,
+            clavLy: fl > 0 ? -0.22 : 0.06, clavRy: fl < 0 ? 0.22 : -0.06,
+            shLx: fl > 0 ? -1.72 : -1.08, elLx: fl > 0 ? -0.04 : -1.76,
+            shRx: fl < 0 ? -1.72 : -1.08, elRx: fl < 0 ? -0.04 : -1.76, hipLx: -0.50, kneeLx: 0.64
+          };
+        }
+        if (mt < 34) return { ...base, hipsY: 1.08, hipsRy: -0.72, hipsRz: -0.28, torsoRy: -0.52, torsoRx: -0.40, torsoRz: -0.34, hipRx: -2.20, hipRz: -0.44, kneeRx: 0.04, footRx: 0.54, hipLx: 0.18, kneeLx: 0.26, shLz: 0.86, shRz: -0.65 };
+        if (mt < 48) return { ...base, hipsY: 1.24, hipsRy: 0.40, torsoRy: 0.72, torsoRx: -0.30, torsoRz: -0.20, clavRy: 0.28, shRx: -2.86, elRx: -0.08, shLx: -0.45, elLx: -1.40, hipLx: -0.62, kneeLx: 1.05 };
+        if (mt < 60) return { ...base, hipsY: 1.10, hipsRy: 0.58, hipsRz: 0.26, torsoRy: -0.74, torsoRx: -0.36, torsoRz: 0.30, hipLx: -1.96, hipLz: 0.36, kneeLx: 0.04, footLx: -0.40, hipRx: 0.30, kneeRx: 0.45, shLz: 0.75, shRz: -0.75 };
+        if (mt < 75) return { ...base, hipsY: 1.05, torsoRx: 0.38, torsoRy: 0.12, clavLy: -0.26, clavRy: 0.26, shLx: -1.72, shLz: -0.15, elLx: -0.04, wristLx: -0.45, shRx: -1.72, shRz: 0.15, elRx: -0.04, wristRx: -0.45, hipLx: -0.60, kneeLx: 0.78, hipRx: 0.56, kneeRx: 0.28 };
         return base;
       }
     }
-    if (f.crouching) return { ...base, hipsY: 0.68, torsoRx: 0.28, hipLx: -1.1, kneeLx: 1.55, hipRx: -0.85, kneeRx: 1.35 };
-    if (f.y > 0.12) return { ...base, hipsY: 0.94, torsoRx: 0.18, hipLx: -0.88, kneeLx: 1.35, hipRx: 0.40, kneeRx: 0.68, shLx: -1.25, elLx: -1.2, shRx: -1.15, elRx: -1.2 };
-    if (f.sidestepTimer > 0) return { ...base, hipsY: 0.90, torsoRx: 0.24, hipLx: -0.58, kneeLx: 0.82, hipRx: 0.44, kneeRx: 0.66 };
+    if (f.crouching) return { ...base, hipsY: 0.66, torsoRx: 0.30, headRx: 0.18, hipLx: -1.14, kneeLx: 1.58, hipRx: -0.88, kneeRx: 1.38 };
+    if (f.y > 0.12) {
+      return {
+        ...base, hipsY: 0.94, hipsRx: -0.08, torsoRx: 0.18, headRx: 0.14,
+        hipLx: -0.92, kneeLx: 1.42, footLx: 0.38, hipRx: 0.36, kneeRx: 0.74, footRx: 0.42,
+        shLx: -1.32, shLz: 0.26, elLx: -1.25, shRx: -1.22, shRz: -0.26, elRx: -1.25
+      };
+    }
+    if (f.sidestepTimer > 0) return { ...base, hipsY: 0.89, hipsRz: -f.sidestepDir * 0.18, torsoRx: 0.24, torsoRz: f.sidestepDir * 0.24, hipLx: -0.58, kneeLx: 0.84, hipRx: 0.44, kneeRx: 0.68 };
     if (f.walking !== 0) {
-      const w = Math.sin(time * 11) * 0.52;
-      if (f.def.styleType === 'principal') {
-        const limpBob = Math.max(0, Math.sin(time * 11)) * 0.08;
+      const wc = f.walkCycle !== undefined ? f.walkCycle : (time * 10.5);
+      const w = Math.sin(wc) * 0.56;
+      const bounce = Math.abs(Math.cos(wc)) * 0.036;
+      if (stype === 'principal') {
+        const limpBob = Math.max(0, Math.sin(wc)) * 0.085;
         return {
-          ...base, hipsY: 0.94 - limpBob, torsoRx: 0.14 + limpBob * 0.6,
-          hipLx: w * 0.55, kneeLx: 0.45,
-          hipRx: -w * 0.95, kneeRx: Math.max(0.15, w * 0.8 + 0.3),
-          shLx: -0.75 - w * 0.25, shRx: -0.65 + w * 0.35
+          ...base, hipsY: 0.94 - limpBob, hipsRy: Math.sin(wc) * 0.10, hipsRz: limpBob * 0.85,
+          torsoRx: 0.14 + limpBob * 0.6, torsoRy: base.torsoRy - Math.sin(wc) * 0.10,
+          hipLx: w * 0.55, kneeLx: 0.46, footLx: Math.max(-0.25, -w * 0.35),
+          hipRx: -w * 0.95, kneeRx: Math.max(0.15, w * 0.8 + 0.3), footRx: Math.max(-0.25, w * 0.35),
+          shLx: -0.82 - w * 0.22, shRx: -0.68 + w * 0.32
         };
       }
-      return { ...base, hipLx: w, kneeLx: Math.max(0.1, -w*0.7+0.25), hipRx: -w, kneeRx: Math.max(0.1, w*0.7+0.25), shLx: -0.75-w*0.35, shRx: -0.65+w*0.35 };
+      return {
+        ...base,
+        hipsY: base.hipsY + bounce * 0.7, hipsRy: base.hipsRy + Math.sin(wc) * 0.13, hipsRz: Math.sin(wc) * 0.05,
+        torsoRx: base.torsoRx + 0.06, torsoRy: base.torsoRy - Math.sin(wc) * 0.14,
+        hipLx: w, kneeLx: Math.max(0.12, -w * 0.72 + 0.28), footLx: Math.sin(wc - 0.5) * 0.34,
+        hipRx: -w, kneeRx: Math.max(0.12, w * 0.72 + 0.28), footRx: -Math.sin(wc - 0.5) * 0.34,
+        shLx: base.shLx - w * 0.32, shRx: base.shRx + w * 0.32
+      };
     }
     if (f.victory) {
       const sway = Math.sin(time * 5.0) * 0.14;
-      if (f.def.styleType === 'ncc') {
-        return { ...base, hipsY: 1.02, torsoRy: 0, torsoRx: 0, shRx: -2.08, shRz: -0.15, elRx: -2.05, shLx: -0.20, elLx: -0.18, hipLx: -0.08, kneeLx: 0.08, hipRx: 0.08, kneeRx: 0.08 };
+      if (stype === 'ncc') {
+        return { ...base, hipsY: 1.02, hipsRy: 0, torsoRy: 0, torsoRx: 0, shRx: -2.08, shRz: -0.15, elRx: -2.05, shLx: -0.20, elLx: -0.18, hipLx: -0.08, kneeLx: 0.08, hipRx: 0.08, kneeRx: 0.08 };
       }
-      if (f.def.styleType === 'brawler') {
+      if (stype === 'brawler') {
         return { ...base, hipsY: 1.03 + Math.abs(sway) * 0.1, torsoRy: sway * 0.5, torsoRx: -0.10, shLx: -2.35, shLz: 0.55, elLx: -1.75, shRx: -2.35, shRz: -0.55, elRx: -1.75, hipLx: -0.22, kneeLx: 0.22, hipRx: 0.22, kneeRx: 0.22 };
       }
-      if (f.def.styleType === 'saree') {
-        return { ...base, hipsY: 1.02 + Math.abs(sway) * 0.08, torsoRy: sway * 0.6, shRx: -1.45, shRz: -0.28, elRx: -1.85, shLx: -1.35, shLz: 0.35, elLx: -1.55, hipLx: -0.14, kneeLx: 0.18, hipRx: 0.14, kneeRx: 0.14 };
+      if (stype === 'saree') {
+        return { ...base, hipsY: 1.02 + Math.abs(sway) * 0.08, torsoRy: sway * 0.6, shRx: -1.45, shRz: -0.28, elRx: -1.85, wristRx: -0.35, shLx: -1.35, shLz: 0.35, elLx: -1.55, wristLx: -0.35, hipLx: -0.14, kneeLx: 0.18, hipRx: 0.14, kneeRx: 0.14 };
       }
-      if (f.def.styleType === 'biology') {
+      if (stype === 'biology') {
         return { ...base, hipsY: 1.03 + Math.abs(sway) * 0.08, torsoRy: sway * 0.45, shRx: -1.78, shRz: -0.14, elRx: -1.92, shLx: -0.34, shLz: 0.22, elLx: -0.58, hipLx: -0.14, kneeLx: 0.14, hipRx: 0.14, kneeRx: 0.14 };
       }
-      if (f.def.styleType === 'it') {
+      if (stype === 'it') {
         return { ...base, hipsY: 1.04 + Math.abs(sway) * 0.14, torsoRy: sway * 0.7, torsoRx: -0.06, shRx: -2.42 + sway * 0.4, shRz: -0.30, elRx: -1.35, shLx: -0.95, shLz: 0.24, elLx: -1.55, hipLx: -0.18, kneeLx: 0.20, hipRx: 0.18, kneeRx: 0.18 };
       }
       return { ...base, hipsY: 1.03 + Math.abs(sway) * 0.15, torsoRy: sway, shRx: -2.75 + sway * 0.5, shRz: -0.25, elRx: -0.15, shLx: -0.45, shLz: 0.35, elLx: -0.85, hipLx: -0.16, kneeLx: 0.16, hipRx: 0.16, kneeRx: 0.16 };
@@ -5289,60 +5667,57 @@
     const m = f.move;
     if (!m) return;
     const st = m.startup, endT = st + m.active + 5;
-    if (f.moveTimer < st * 0.60 || f.moveTimer > endT) return;
-    const frac = 1 - Math.max(0, (f.moveTimer - st) / Math.max(1, endT - st));
+    if (f.moveTimer < st * 0.62 || f.moveTimer > endT) return;
+    const frac = Math.max(0.05, 1 - Math.max(0, (f.moveTimer - st) / Math.max(1, endT - st)));
     const col = m.spark || '#ffd54a';
     setToonStyle(false, 0);
     if (m.pose === 'lp' || m.pose === 'rp' || m.pose === 'power' || m.pose === 'rage') {
-      const sideX = m.pose === 'lp' ? -0.26 : 0.26;
+      const sideX = m.pose === 'lp' ? 0.26 : -0.26;
       for (let i = 0; i < 3; i++) {
-        pushMat(M4.rotX(M4.translate(topMat(), sideX * (1 - i * 0.25), 1.48 + (i - 1) * 0.10, 0.85 + i * 0.22), Math.PI * 0.5));
-        drawCone(0.16 * (0.6 + frac * 0.65), 0.78 + frac * 0.38, 0.16, col, col, 0.9, true);
-        popMat();
-        pushMat(M4.translate(topMat(), sideX + (i - 1) * 0.14, 1.38 + i * 0.12, 0.72 + i * 0.18));
-        drawBox(0.032, 0.032, 0.65 + frac * 0.45, '#ffffff', col, 0.95, true);
+        pushMat(M4.rotX(M4.translate(topMat(), sideX * (1 - i * 0.22), 1.56 + (i - 1) * 0.08, 0.88 + i * 0.20), Math.PI * 0.5));
+        drawCone(0.095 * (0.55 + frac * 0.55), 0.72 + frac * 0.34, 0.04, col, '#ffffff', 0.95, true);
         popMat();
       }
       if (m.pose === 'power' || m.pose === 'rage') {
-        pushMat(M4.rotX(M4.translate(topMat(), 0, 1.48, 1.05), Math.PI * 0.5));
-        drawCyl(0.95 * frac + 0.28, 0.045, 0.95 * frac + 0.28, col, '#ffffff', 0.95, true);
+        pushMat(M4.rotX(M4.translate(topMat(), 0, 1.56, 1.08), Math.PI * 0.5));
+        drawCyl(0.88 * frac + 0.24, 0.028, 0.88 * frac + 0.24, col, '#ffffff', 0.95, true);
         popMat();
       }
     } else if (m.pose === 'uppercut') {
-      for (let i = 0; i < 6; i++) {
-        const ang = i * 1.047 + f.moveTimer * 0.48;
-        pushMat(M4.rotZ(M4.translate(topMat(), Math.cos(ang) * 0.30, 1.25 + i * 0.20, 0.52 + Math.sin(ang) * 0.14), -0.26));
-        drawCone(0.14, 0.76, 0.14, col, '#ffffff', 0.95, true);
+      for (let i = 0; i < 5; i++) {
+        const ang = i * 1.25 + f.moveTimer * 0.48;
+        pushMat(M4.rotZ(M4.translate(topMat(), Math.cos(ang) * 0.28, 1.32 + i * 0.22, 0.56 + Math.sin(ang) * 0.14), -0.24));
+        drawCone(0.085, 0.78, 0.04, col, '#ffffff', 0.95, true);
         popMat();
       }
-      pushMat(M4.translate(topMat(), 0.20, 1.85, 0.55));
-      drawCyl(0.75 * frac + 0.25, 0.04, 0.75 * frac + 0.25, col, col, 0.95, true);
+      pushMat(M4.translate(topMat(), -0.18, 1.98, 0.58));
+      drawCyl(0.72 * frac + 0.22, 0.026, 0.72 * frac + 0.22, col, '#ffffff', 0.95, true);
       popMat();
     } else if (m.pose === 'midkick' || m.pose === 'highkick' || m.pose === 'lowkick') {
-      const arcY = m.pose === 'lowkick' ? 0.42 : (m.pose === 'highkick' ? 1.66 : 1.18);
-      const rad = m.pose === 'lowkick' ? 1.02 : (m.pose === 'highkick' ? 1.06 : 0.94);
-      for (let i = -2; i <= 3; i++) {
-        const ang = i * 0.32;
-        const wSz = Math.max(0.05, 0.18 * (1 - Math.abs(i) * 0.15) * (0.4 + frac * 0.65));
-        pushMat(M4.rotZ(M4.rotY(M4.translate(topMat(), Math.sin(ang) * rad, arcY + i * 0.055, Math.cos(ang) * rad), ang), Math.PI * 0.5));
-        drawCone(wSz, 0.68, 0.06, col, '#ffffff', 0.95, true);
+      const arcY = m.pose === 'lowkick' ? 0.44 : (m.pose === 'highkick' ? 1.82 : 1.32);
+      const rad = m.pose === 'lowkick' ? 1.12 : (m.pose === 'highkick' ? 1.18 : 1.05);
+      for (let i = -3; i <= 3; i++) {
+        const ang = i * 0.28;
+        const wSz = Math.max(0.032, 0.11 * (1 - Math.abs(i) * 0.14) * (0.45 + frac * 0.60));
+        pushMat(M4.rotZ(M4.rotY(M4.translate(topMat(), Math.sin(ang) * rad, arcY + i * 0.048, Math.cos(ang) * rad), ang), Math.PI * 0.5));
+        drawCone(wSz, 0.74, 0.025, col, '#ffffff', 0.96, true);
         popMat();
       }
     } else if (m.pose === 'throw') {
-      pushMat(M4.translate(topMat(), 0, 1.38, 0.78));
-      drawCyl(0.82 * frac + 0.26, 0.05, 0.82 * frac + 0.26, col, '#ffffff', 0.95, true);
+      pushMat(M4.translate(topMat(), 0, 1.48, 0.82));
+      drawCyl(0.78 * frac + 0.24, 0.032, 0.78 * frac + 0.24, col, '#ffffff', 0.95, true);
       popMat();
     } else if (m.pose === 'ganja') {
       const t = f.moveTimer;
       const gCol = t < 20 ? '#10b981' : (t < 34 ? '#ffd54a' : (t < 48 ? '#c084fc' : (t < 60 ? '#38bdf8' : '#ff1e38')));
       for (let i = 0; i < 5; i++) {
         const a = t * 0.52 + i * 1.256;
-        pushMat(M4.rotX(M4.translate(topMat(), Math.cos(a) * 0.50, 1.32 + Math.sin(a * 2) * 0.34, 0.80), Math.PI * 0.5));
-        drawCone(0.18, 0.94, 0.18, gCol, '#ffffff', 0.95, true);
+        pushMat(M4.rotX(M4.translate(topMat(), Math.cos(a) * 0.52, 1.44 + Math.sin(a * 2) * 0.36, 0.84), Math.PI * 0.5));
+        drawCone(0.11, 0.92, 0.04, gCol, '#ffffff', 0.96, true);
         popMat();
       }
-      pushMat(M4.rotX(M4.translate(topMat(), 0, 1.35, 0.98), Math.PI * 0.5));
-      drawCyl(1.10, 0.048, 1.10, gCol, '#e0f2fe', 0.95, true);
+      pushMat(M4.rotX(M4.translate(topMat(), 0, 1.46, 1.02), Math.PI * 0.5));
+      drawCyl(1.06, 0.032, 1.06, gCol, '#e0f2fe', 0.95, true);
       popMat();
     }
   }
@@ -5424,8 +5799,9 @@
     const pivots = charObj.pivots;
     const sc = isSaree ? 1.15 : (def.styleType === 'principal' ? 1.24 : 1.21);
     const hipOffY = (j.hipsY - 0.96) * 0.85;
-    const headY = -(j.torsoRy || 0) * 0.48;
-    const headX = -(j.torsoRx || 0) * 0.32;
+    const headY = -((j.torsoRy || 0) + (j.hipsRy || 0) * 0.55) * 0.45 + (j.headRy || 0);
+    const headX = -(j.torsoRx || 0) * 0.28 + (j.headRx || 0);
+    const headZ = j.headRz || 0;
     const F = new Array(20), D = new Array(20), P = new Array(20);
     const rotZYX = (rz, ry, rx) => {
       let r = M4.ident();
@@ -5438,20 +5814,26 @@
     for (let si = 0; si < 20; si++) {
       const psi = CORE_PARENTS[si];
       let fLoc = M4.ident();
-      if (si === 0) fLoc = rotZYX(0, 0, j.hipsRx);
-      else if (si === 1) fLoc = rotZYX(0, j.torsoRy * 0.35, j.torsoRx * 0.35);
-      else if (si === 2) fLoc = rotZYX(0, j.torsoRy * 0.35, j.torsoRx * 0.35);
-      else if (si === 3) fLoc = rotZYX(0, j.torsoRy * 0.30, j.torsoRx * 0.30);
-      else if (si === 4) fLoc = rotZYX(0, headY * 0.30, headX * 0.30);
-      else if (si === 5) fLoc = rotZYX(0, headY * 0.70, headX * 0.70);
-      else if (si === 7) fLoc = rotZYX(j.shLz, 0, j.shLx);
+      if (si === 0) fLoc = rotZYX(j.hipsRz || 0, j.hipsRy || 0, j.hipsRx);
+      else if (si === 1) fLoc = rotZYX((j.torsoRz || 0) * 0.32, j.torsoRy * 0.34, j.torsoRx * 0.34);
+      else if (si === 2) fLoc = rotZYX((j.torsoRz || 0) * 0.34, j.torsoRy * 0.34, j.torsoRx * 0.34);
+      else if (si === 3) fLoc = rotZYX((j.torsoRz || 0) * 0.34, j.torsoRy * 0.32, j.torsoRx * 0.32);
+      else if (si === 4) fLoc = rotZYX(headZ * 0.35, headY * 0.32, headX * 0.32);
+      else if (si === 5) fLoc = rotZYX(headZ * 0.65, headY * 0.68, headX * 0.68);
+      else if (si === 6) fLoc = rotZYX(j.clavLz || 0, j.clavLy || 0, 0);
+      else if (si === 7) fLoc = rotZYX(j.shLz, j.shLy || 0, j.shLx);
       else if (si === 8) fLoc = rotZYX(0, 0, j.elLx);
-      else if (si === 11) fLoc = rotZYX(j.shRz, 0, j.shRx);
+      else if (si === 9) fLoc = rotZYX(j.wristLz || 0, 0, j.wristLx || 0);
+      else if (si === 10) fLoc = rotZYX(j.clavRz || 0, j.clavRy || 0, 0);
+      else if (si === 11) fLoc = rotZYX(j.shRz, j.shRy || 0, j.shRx);
       else if (si === 12) fLoc = rotZYX(0, 0, j.elRx);
-      else if (si === 14) fLoc = rotZYX(0, 0, j.hipLx);
+      else if (si === 13) fLoc = rotZYX(j.wristRz || 0, 0, j.wristRx || 0);
+      else if (si === 14) fLoc = rotZYX(j.hipLz || 0, j.hipLy || 0, j.hipLx);
       else if (si === 15) fLoc = rotZYX(0, 0, j.kneeLx);
-      else if (si === 17) fLoc = rotZYX(0, 0, j.hipRx);
+      else if (si === 16) fLoc = rotZYX(0, 0, j.footLx || 0);
+      else if (si === 17) fLoc = rotZYX(j.hipRz || 0, j.hipRy || 0, j.hipRx);
       else if (si === 18) fLoc = rotZYX(0, 0, j.kneeRx);
+      else if (si === 19) fLoc = rotZYX(0, 0, j.footRx || 0);
       F[si] = psi >= 0 ? M4.mul(F[psi], fLoc) : fLoc;
 
       let r2v = M4.ident();
@@ -5827,10 +6209,10 @@
 
   function renderFighter3D(f, time, dtScale) {
     const target = getTargetPose(f, time);
-    const isStrikeSnap = !!(f.move && f.moveTimer >= f.move.startup * 0.68 && f.moveTimer <= f.move.startup + f.move.active + 5);
-    const rate = Math.min(1, (isStrikeSnap ? 0.74 : 0.38) * dtScale);
+    const isStrikeSnap = !!(f.move && f.moveTimer >= f.move.startup * 0.65 && f.moveTimer <= f.move.startup + f.move.active + 5);
+    const rate = Math.min(1, (isStrikeSnap ? 0.80 : (f.hitstun > 0 ? 0.62 : 0.44)) * dtScale);
     const j = f.joints;
-    for (const k in target) j[k] += (target[k] - j[k]) * rate;
+    for (const k in target) j[k] = (j[k] || 0) + (target[k] - (j[k] || 0)) * rate;
 
     let diff = f.facingYaw - f.curYaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
@@ -6770,18 +7152,13 @@
       hp: 100, maxHp: 100,
       rage: false, rageUsed: false,
       ganjaCharge: state.mode === 'practice' ? 100 : 0, ganjaUsed: false, ganjaBeat: 0, ganjaLocked: false,
-      move: null, moveTimer: 0, hitDone: false, queuedMove: null,
-      hitstun: 0, blockstun: 0, wallSplat: 0,
-      crouching: false, guarding: false, walking: 0,
+      move: null, moveTimer: 0, hitDone: false, queuedMove: null, whooshFired: false,
+      hitstun: 0, blockstun: 0, wallSplat: 0, lastHitLevel: 'mid', hitDir: 1,
+      crouching: false, guarding: false, walking: 0, walkCycle: 0,
       sidestepTimer: 0, sidestepDir: 0,
       comboHits: 0, comboDmg: 0, comboResetTimer: 0,
-      ko: false, victory: false, aiCool: 42,
-      joints: {
-        hipsY: 0.98, hipsRx: 0, torsoRx: 0.08, torsoRy: 0.26,
-        shLx: -0.75, shLz: 0.18, elLx: -1.35,
-        shRx: -0.65, shRz: -0.18, elRx: -1.45,
-        hipLx: -0.28, kneeLx: 0.42, hipRx: 0.32, kneeRx: 0.28
-      }
+      ko: false, koTimer: 0, koLanded: false, victory: false, aiCool: 42,
+      joints: { ...ZERO_JOINTS, torsoRx: 0.08, torsoRy: 0.26 }
     };
   }
 
@@ -7166,7 +7543,13 @@
     const moveDef = MOVES[keyName];
     if (!moveDef) return;
     f.move = moveDef; f.moveTimer = 0; f.hitDone = false; f.queuedMove = null;
-    SFX.whoosh(moveDef.dmg >= 12 || moveDef.pose === 'highkick', panOf(f.x));
+    if (moveDef.startup <= 9) {
+      f.whooshFired = true;
+      SFX.whoosh(moveDef.dmg >= 12 || moveDef.pose === 'highkick', panOf(f.x));
+    } else {
+      f.whooshFired = false;
+      SFX.clothSwish(panOf(f.x));
+    }
   }
 
   function startSidestep(f, dir) {
@@ -7279,7 +7662,7 @@
     if (o.shk) state.shake = Math.max(state.shake, o.shk);
     if (o.sfx && SFX[o.sfx]) {
       if (o.sfx === 'whoosh') SFX.whoosh(!!o.hv, o.p);
-      else SFX[o.sfx](o.p);
+      else SFX[o.sfx](o.p, o.st);
     }
     if (o.sfx2 && SFX[o.sfx2]) SFX[o.sfx2](o.p);
     if (o.call) pushCallout(o.call, o.cls || '');
@@ -7321,7 +7704,7 @@
 
     if (def.move && def.move.armor && m.level !== 'throw' && !m.isRageArt && def.moveTimer < def.move.startup + def.move.active) {
       def.hp = Math.max(1, def.hp - m.dmg * 0.5);
-      triggerImpactFX({ x: hx, y: hy, z: hz, col: '#ffffff', cnt: 10, spd: 0.16, swR: 1.15, sfx: 'block', p: hPan, call: 'ARMOR ABSORB!', cls: 'wall' });
+      triggerImpactFX({ x: hx, y: hy, z: hz, col: '#ffffff', cnt: 10, spd: 0.16, swR: 1.15, sfx: 'armorAbsorb', p: hPan, call: 'ARMOR ABSORB!', cls: 'wall' });
       return;
     }
 
@@ -7332,6 +7715,8 @@
     def.hp = Math.max(0, def.hp - finalDmg);
     def.move = null; def.queuedMove = null;
     def.hitstun = m.stun + (isCounter ? 6 : 0);
+    def.lastHitLevel = m.level || 'mid';
+    def.hitDir = (m.pose === 'lp' || m.pose === 'midkick') ? -1 : 1;
     if (m.launch > 0 || def.y > 0.1) def.vy = Math.max(m.launch, def.y > 0.1 ? 0.22 : 0);
     def.vx = fx * m.push * 0.22; def.vz = fz * m.push * 0.22;
 
@@ -7343,7 +7728,13 @@
     if (m.isRageArt || m.electric || m.dmg >= 13 || m.level === 'throw' || isCounter) {
       state.hitStop = Math.max(state.hitStop, m.isRageArt ? 6 : 3);
     }
-    const sfxMain = m.electric ? 'electric' : (m.level === 'throw' ? 'throwSlam' : ((m.dmg >= 14 || m.isRageArt) ? 'hitHeavy' : 'hitLight'));
+    const isCaneStrike = !!(att.def && att.def.styleType === 'principal' && m.pose === 'lp');
+    const sfxMain = m.electric ? 'electric'
+      : (m.level === 'throw' ? 'throwSlam'
+      : (isCaneStrike ? 'caneHit'
+      : ((m.pose === 'highkick' || m.pose === 'midkick') ? 'kickHeavy'
+      : (m.pose === 'lowkick' ? 'lowHit'
+      : ((m.dmg >= 14 || m.isRageArt) ? 'hitHeavy' : 'hitLight')))));
     const callTxt = isCounter ? 'COUNTER HIT!' : (m.electric ? 'ELECTRIC LAUNCHER!' : '');
     const callCls = isCounter ? 'counter' : (m.electric ? 'rage' : '');
     triggerImpactFX({
@@ -7443,6 +7834,10 @@
         }
         f.hitDone = true;
       } else {
+        if (!f.whooshFired && f.moveTimer >= m.startup * 0.48) {
+          f.whooshFired = true;
+          SFX.whoosh(m.dmg >= 12 || m.pose === 'highkick', panOf(f.x));
+        }
         if (f.moveTimer < m.startup + m.active && dist > 1.05) {
           const dashSpd = (m.isRageArt || m.pose === 'power' || m.pose === 'highkick') ? 0.085 : 0.048;
           f.x += fx * dashSpd * dtScale; f.z += fz * dashSpd * dtScale;
@@ -7452,9 +7847,30 @@
       const total = m.startup + m.active + m.recovery;
       if (f.queuedMove && f.moveTimer >= m.startup + m.active) {
         f.move = MOVES[f.queuedMove]; f.moveTimer = 0; f.hitDone = false; f.queuedMove = null;
-        SFX.whoosh(f.move.dmg >= 12, panOf(f.x));
+        if (f.move.startup <= 9) {
+          f.whooshFired = true;
+          SFX.whoosh(f.move.dmg >= 12 || f.move.pose === 'highkick', panOf(f.x));
+        } else {
+          f.whooshFired = false;
+          SFX.clothSwish(panOf(f.x));
+        }
       } else if (f.moveTimer >= total) {
         f.move = null; f.queuedMove = null; f.ganjaLocked = false;
+      }
+    } else if (f.walking !== 0 && f.y <= 0.05 && f.hitstun === 0 && !f.ko && f.sidestepTimer === 0) {
+      const prevWc = f.walkCycle || 0;
+      f.walkCycle = prevWc + dtScale * 0.24 * (f.def.speedMul || 1);
+      if (Math.floor(prevWc / Math.PI) !== Math.floor(f.walkCycle / Math.PI)) {
+        SFX.footstep(panOf(f.x), state.stageId, f.def.styleType);
+        spawnSparks(f.x, 0.04, f.z, '#cbd5e1', 2, 0.05);
+      }
+    }
+
+    if (f.ko) {
+      f.koTimer = (f.koTimer || 0) + dtScale;
+      if (!f.koLanded && f.koTimer >= 8 && f.y <= 0.05) {
+        f.koLanded = true;
+        triggerImpactFX({ x: f.x, y: 0.08, z: f.z, col: '#cbd5e1', cnt: 12, spd: 0.14, swR: 1.05, shk: 0.14, sfx: 'bodyFall', st: state.stageId, p: panOf(f.x) });
       }
     }
 
@@ -7924,7 +8340,7 @@
       Math.round(f.hitstun), Math.round(f.blockstun), Math.round(f.wallSplat),
       Math.round(f.sidestepTimer), f.sidestepDir, f.walking,
       f.crouching ? 1 : 0, f.guarding ? 1 : 0, f.ko ? 1 : 0, f.victory ? 1 : 0,
-      f.comboHits, Number(f.comboDmg.toFixed(1))
+      f.comboHits, Number(f.comboDmg.toFixed(1)), f.lastHitLevel || 'mid', f.hitDir || 1
     ];
   }
 
@@ -7969,6 +8385,7 @@
     }
     f.ko = !!a[21]; f.victory = !!a[22];
     f.comboHits = a[23]; f.comboDmg = a[24];
+    if (a.length > 26) { f.lastHitLevel = a[25] || 'mid'; f.hitDir = a[26] || 1; }
   }
 
   function stepOnlineGuestInterpolation(dtScale) {
@@ -8007,6 +8424,14 @@
       if (f.blockstun > 0) f.blockstun = Math.max(0, f.blockstun - dtScale);
       if (f.wallSplat > 0) f.wallSplat = Math.max(0, f.wallSplat - dtScale);
       if (f.sidestepTimer > 0) f.sidestepTimer = Math.max(0, f.sidestepTimer - dtScale);
+      if (f.ko) f.koTimer = (f.koTimer || 0) + dtScale;
+      if (f.walking !== 0 && !f.move && f.y <= 0.05 && f.hitstun === 0 && !f.ko) {
+        const prevWc = f.walkCycle || 0;
+        f.walkCycle = prevWc + dtScale * 0.24 * (f.def.speedMul || 1);
+        if (Math.floor(prevWc / Math.PI) !== Math.floor(f.walkCycle / Math.PI)) {
+          SFX.footstep(panOf(f.x), state.stageId, f.def.styleType);
+        }
+      }
 
       if (f.move) {
         const m = f.move;
