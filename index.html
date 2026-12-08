@@ -960,6 +960,17 @@
     -webkit-mask-image: radial-gradient(circle at center, transparent 28%, rgba(0, 0, 0, 0.92) 78%);
     mask-image: radial-gradient(circle at center, transparent 28%, rgba(0, 0, 0, 0.92) 78%);
   }
+  #storm-motion-blur {
+    position: absolute; inset: 0; pointer-events: none; z-index: 7; opacity: 0;
+    background:
+      radial-gradient(ellipse at center, transparent 42%, rgba(56, 189, 248, 0.14) 76%, rgba(15, 23, 42, 0.42) 100%),
+      repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0px, rgba(255,255,255,0.05) 3px, transparent 3px, transparent 14px);
+    -webkit-backdrop-filter: blur(2.2px);
+    backdrop-filter: blur(2.2px);
+    -webkit-mask-image: radial-gradient(circle at center, transparent 38%, rgba(0, 0, 0, 0.96) 86%);
+    mask-image: radial-gradient(circle at center, transparent 38%, rgba(0, 0, 0, 0.96) 86%);
+    transition: opacity 0.08s ease-out, transform 0.08s ease-out;
+  }
 
   #controls-strip {
     position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%);
@@ -1078,6 +1089,7 @@
   <canvas id="glcanvas"></canvas>
   <div id="xray-fx"></div>
   <div id="storm-speed-fx"></div>
+  <div id="storm-motion-blur"></div>
   <div id="low-hp-vignette"></div>
 
   <div id="hud">
@@ -3791,13 +3803,52 @@
     const origImg = charObj.rawImgs && charObj.rawImgs[imgIdx];
     const ready = !!(origImg && origImg.naturalWidth);
     const lnm = partName.toLowerCase();
-    const keepRawAlpha = (lnm.includes('lash') || lnm.includes('eye') || lnm.includes('teeth'));
+    const keepRawAlpha = (lnm.includes('lash') || lnm.includes('teeth'));
     const c = document.createElement('canvas');
     const sz = ready && typeof c.getContext === 'function' ? 512 : 64;
     c.width = sz; c.height = sz;
     const g = c.getContext('2d');
     if (g) {
-      if (ready) {
+      if (lnm.includes('eye')) {
+        // Naruto Shippuden Stylized Anime Iris + Dojutsu (Sharingan / Sage / Storm Blue) + White Catchlights
+        const cx = sz * 0.50, cy = sz * 0.50;
+        const sclG = g.createRadialGradient(cx, cy, sz * 0.12, cx, cy, sz * 0.52);
+        sclG.addColorStop(0, '#ffffff'); sclG.addColorStop(0.68, '#f1f5f9'); sclG.addColorStop(1, '#cbd5e1');
+        g.fillStyle = sclG; g.fillRect(0, 0, sz, sz);
+        const rI = mKey === 'female' ? sz * 0.134 : sz * 0.205;
+        let [iTop, iMid, iBot] = getIrisColors(def);
+        if (def.styleType === 'it') { iTop = '#ef4444'; iMid = '#dc2626'; iBot = '#7f1d1d'; }
+        else if (def.styleType === 'principal') { iTop = '#fbbf24'; iMid = '#f59e0b'; iBot = '#78350f'; }
+        else if (def.styleType === 'akhilesh') { iTop = '#7dd3fc'; iMid = '#0284c7'; iBot = '#1e3a8a'; }
+        else if (def.styleType === 'biology') { iTop = '#6ee7b7'; iMid = '#10b981'; iBot = '#064e3b'; }
+        const irG = g.createLinearGradient(cx, cy - rI, cx, cy + rI);
+        irG.addColorStop(0, iBot); irG.addColorStop(0.45, iMid); irG.addColorStop(1, iTop);
+        g.fillStyle = irG; g.beginPath(); g.arc(cx, cy, rI, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#090d16'; g.lineWidth = Math.max(2, rI * 0.13);
+        g.beginPath(); g.arc(cx, cy, rI, 0, Math.PI * 2); g.stroke();
+        // Anime iris radial glow
+        g.strokeStyle = 'rgba(255,255,255,0.28)'; g.lineWidth = Math.max(1, rI * 0.05);
+        g.beginPath(); g.arc(cx, cy, rI * 0.68, 0.2, Math.PI - 0.2); g.stroke();
+        if (def.styleType === 'it') {
+          // Sharingan crimson ring + 3 tomoe commas
+          g.strokeStyle = '#180505'; g.lineWidth = Math.max(1.5, rI * 0.06);
+          g.beginPath(); g.arc(cx, cy, rI * 0.60, 0, Math.PI * 2); g.stroke();
+          g.fillStyle = '#09090b';
+          for (let tm = 0; tm < 3; tm++) {
+            const ta = tm * (Math.PI * 2 / 3) - 0.5;
+            g.beginPath(); g.arc(cx + Math.cos(ta) * rI * 0.60, cy + Math.sin(ta) * rI * 0.60, rI * 0.11, 0, Math.PI * 2); g.fill();
+          }
+        }
+        g.fillStyle = '#05070e';
+        if (def.styleType === 'principal') {
+          g.fillRect(cx - rI * 0.56, cy - rI * 0.14, rI * 1.12, rI * 0.28);
+        } else {
+          g.beginPath(); g.arc(cx, cy, rI * 0.34, 0, Math.PI * 2); g.fill();
+        }
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(cx - rI * 0.34, cy - rI * 0.30, rI * 0.20, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(cx + rI * 0.30, cy + rI * 0.26, rI * 0.10, 0, Math.PI * 2); g.fill();
+      } else if (ready) {
         g.drawImage(origImg, 0, 0, sz, sz);
         if (!keepRawAlpha && typeof g.getImageData === 'function') {
           let sareeImgData = null;
@@ -3819,37 +3870,38 @@
               const u = x / sz, p = (y * sz + x) * 4;
               const r = d[p], gr = d[p + 1], b = d[p + 2];
               const lum = (0.299 * r + 0.587 * gr + 0.114 * b) / 255;
-              const weave = 0.96 + 0.045 * Math.sin(u * 260) * Math.cos(v * 260);
+              const cLum = lum * 0.55 + (Math.round(lum * 5) / 5) * 0.45;
+              const weave = 0.97 + 0.03 * Math.sin(u * 220) * Math.cos(v * 220);
               if (mKey === 'suit' && lnm.includes('outfit_top')) {
                 const isCoat = (u < 0.37) || (u > 0.72 && v > 0.30);
                 const tc = isCoat ? blazC : shrtC;
-                const sh = (0.44 + 0.88 * lum) * weave;
+                const sh = (0.50 + 0.88 * cLum) * weave;
                 d[p] = Math.min(255, tc[0] * sh); d[p + 1] = Math.min(255, tc[1] * sh); d[p + 2] = Math.min(255, tc[2] * sh);
               } else if (lnm.includes('outfit_bottom')) {
-                const sh = (0.40 + 0.92 * lum) * weave;
+                const sh = (0.46 + 0.90 * cLum) * weave;
                 d[p] = Math.min(255, pantsC[0] * sh); d[p + 1] = Math.min(255, pantsC[1] * sh); d[p + 2] = Math.min(255, pantsC[2] * sh);
               } else if (lnm.includes('outfit_top')) {
                 const isBtn = mKey === 'shirt' && lum > 0.84 && Math.abs(r - b) < 28;
                 const tc = isBtn ? [248, 250, 252] : clothC;
-                const sh = (isBtn ? (0.62 + 0.38 * lum) : (0.50 + 0.90 * lum)) * weave;
+                const sh = (isBtn ? (0.64 + 0.36 * lum) : (0.54 + 0.88 * cLum)) * weave;
                 d[p] = Math.min(255, tc[0] * sh); d[p + 1] = Math.min(255, tc[1] * sh); d[p + 2] = Math.min(255, tc[2] * sh);
               } else if (lnm.includes('hair')) {
-                const hSh = mKey === 'female' ? (0.45 + 0.74 * lum) : Math.min(1.18, 0.74 + lum * 1.45);
+                const hSh = mKey === 'female' ? (0.48 + 0.72 * cLum) : Math.min(1.22, 0.78 + cLum * 1.42);
                 d[p] = Math.min(255, hairC[0] * hSh); d[p + 1] = Math.min(255, hairC[1] * hSh); d[p + 2] = Math.min(255, hairC[2] * hSh);
               } else if (lnm.includes('shoe') || lnm.includes('footwear')) {
-                const sh = 0.25 + 0.54 * lum;
+                const sh = 0.28 + 0.56 * cLum;
                 d[p] = Math.min(255, 42 * sh); d[p + 1] = Math.min(255, 34 * sh); d[p + 2] = Math.min(255, 30 * sh);
               } else if (mKey === 'female' && lnm.includes('look')) {
-                const scR = sareeImgData ? sareeImgData[p] : (165 + 45 * Math.sin(u * 38));
-                const scG = sareeImgData ? sareeImgData[p + 1] : 22;
-                const scB = sareeImgData ? sareeImgData[p + 2] : 78;
-                const sh = 0.56 + 0.78 * lum;
+                const scR = sareeImgData ? sareeImgData[p] : (175 + 42 * Math.sin(u * 38));
+                const scG = sareeImgData ? sareeImgData[p + 1] : 24;
+                const scB = sareeImgData ? sareeImgData[p + 2] : 84;
+                const sh = 0.58 + 0.76 * cLum;
                 d[p] = Math.min(255, scR * sh); d[p + 1] = Math.min(255, scG * sh); d[p + 2] = Math.min(255, scB * sh);
               } else if (lnm.includes('head') || lnm.includes('body')) {
-                // Keep brows, eyelashes, eyes & natural lip shade sharp while warming complexion to fighter skin
+                // Smooth cel-anime skin palette while keeping brows, eyeliner & lips sharp
                 const isFeature = (lum < 0.36) || ((r - b) > 40 && lum < 0.64);
-                const tintW = isFeature ? 0.02 : 0.15;
-                const skSh = 0.72 + 0.44 * lum;
+                const tintW = isFeature ? 0.02 : 0.18;
+                const skSh = 0.74 + 0.42 * cLum;
                 d[p] = Math.min(255, r * (1 - tintW) + skinC[0] * skSh * tintW);
                 d[p + 1] = Math.min(255, gr * (1 - tintW) + skinC[1] * skSh * tintW);
                 d[p + 2] = Math.min(255, b * (1 - tintW) + skinC[2] * skSh * tintW);
@@ -3860,6 +3912,27 @@
           if (mKey === 'female' && lnm === 'head_mesh') {
             g.fillStyle = '#e11d48';
             g.beginPath(); g.arc(sz * 0.50, sz * 0.405, sz * 0.011, 0, Math.PI * 2); g.fill();
+          } else if (lnm === 'wolf3d_head') {
+            // Crisp Naruto Shippuden Shinobi Cheek Markings (Whiskers / Sage Streak / Itachi Lines)
+            g.save();
+            g.lineCap = 'round';
+            if (def.styleType === 'brawler') {
+              g.strokeStyle = 'rgba(42, 24, 18, 0.72)'; g.lineWidth = Math.max(1.8, sz * 0.0055);
+              for (let wk = 0; wk < 3; wk++) {
+                const wy = sz * (0.505 + wk * 0.016);
+                g.beginPath(); g.moveTo(sz * 0.382, wy + 2); g.lineTo(sz * 0.422, wy); g.stroke();
+                g.beginPath(); g.moveTo(sz * 0.618, wy + 2); g.lineTo(sz * 0.578, wy); g.stroke();
+              }
+            } else if (def.styleType === 'it') {
+              g.strokeStyle = 'rgba(30, 27, 45, 0.78)'; g.lineWidth = Math.max(1.8, sz * 0.0055);
+              g.beginPath(); g.moveTo(sz * 0.432, sz * 0.478); g.lineTo(sz * 0.416, sz * 0.535); g.stroke();
+              g.beginPath(); g.moveTo(sz * 0.568, sz * 0.478); g.lineTo(sz * 0.584, sz * 0.535); g.stroke();
+            } else if (def.styleType === 'principal') {
+              g.strokeStyle = 'rgba(185, 28, 28, 0.85)'; g.lineWidth = Math.max(2.2, sz * 0.007);
+              g.beginPath(); g.moveTo(sz * 0.398, sz * 0.468); g.lineTo(sz * 0.398, sz * 0.532); g.stroke();
+              g.beginPath(); g.moveTo(sz * 0.602, sz * 0.468); g.lineTo(sz * 0.602, sz * 0.532); g.stroke();
+            }
+            g.restore();
           }
         }
       } else {
@@ -4175,19 +4248,19 @@
         if (realTextures.court_wood && realTextures.court_wood.naturalWidth) {
           g.drawImage(realTextures.court_wood, 0, 0, w * 0.5, h);
           g.drawImage(realTextures.court_wood, w * 0.5, 0, w * 0.5, h);
-          g.fillStyle = 'rgba(180, 95, 25, 0.14)';
+          g.fillStyle = 'rgba(218, 118, 32, 0.18)';
           g.fillRect(0, 0, w, h);
         } else {
           g.fillStyle = '#cf8448';
           g.fillRect(0, 0, w, h);
-          for (let y = 0; y < h; y += 16) {
-            g.fillStyle = (y % 32 === 0) ? 'rgba(130,60,15,0.13)' : 'rgba(255,220,170,0.08)';
-            g.fillRect(0, y, w, 15);
-            for (let x = (y % 32) * 3; x < w; x += 128) {
-              g.fillStyle = 'rgba(90,40,10,0.18)';
-              g.fillRect(x, y, 2, 16);
-            }
-          }
+        }
+        // Naruto Storm graphic hand-inked plank lines & crisp anime cel sheen
+        for (let y = 0; y < h; y += 20) {
+          g.fillStyle = (y % 40 === 0) ? 'rgba(110, 48, 12, 0.16)' : 'rgba(255, 224, 175, 0.10)';
+          g.fillRect(0, y, w, 18);
+          g.fillStyle = 'rgba(24, 12, 6, 0.24)';
+          g.fillRect(0, y + 18, w, 2);
+          for (let x = (y % 40) * 3; x < w; x += 128) g.fillRect(x, y, 2, 20);
         }
         // Blue court border apron + Red painted keys
         g.strokeStyle = '#1e3a8a'; g.lineWidth = 28; g.strokeRect(14, 14, w - 28, h - 28);
@@ -4244,15 +4317,19 @@
     return createCanvasTex('floor_ph', 512, 512, (g, w, h) => {
       if (realTextures.marble_hall && realTextures.marble_hall.naturalWidth) {
         g.drawImage(realTextures.marble_hall, 0, 0, w, h);
-        g.strokeStyle = 'rgba(120,95,65,0.28)'; g.lineWidth = 2;
+        g.strokeStyle = 'rgba(55, 34, 18, 0.42)'; g.lineWidth = 3;
       } else {
-        g.fillStyle = '#e7dcc8'; g.fillRect(0, 0, w, h);
-        g.strokeStyle = 'rgba(165,140,105,0.38)'; g.lineWidth = 3;
+        g.fillStyle = '#eadec9'; g.fillRect(0, 0, w, h);
+        g.strokeStyle = 'rgba(92, 68, 42, 0.48)'; g.lineWidth = 3;
       }
       for (let i = 0; i <= 512; i += 64) {
         g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.stroke();
         g.beginPath(); g.moveTo(0, i); g.lineTo(512, i); g.stroke();
       }
+      // Subtle Konoha/Shrine golden chakra diamond accents on anime floor tiles
+      g.strokeStyle = 'rgba(250, 204, 21, 0.45)'; g.lineWidth = 3;
+      g.strokeRect(48, 48, 416, 416);
+      drawSchoolLogoOnCtx(g, 256, 256, 56, '#fde68a', '#f59e0b', 0.45);
       // Grand Auditorium Royal Maroon & Gold Ornamental Carpet Runner
       g.fillStyle = '#8f1d24'; g.fillRect(w * 0.28, 0, w * 0.44, h);
       g.fillStyle = '#ffd54a';
@@ -4760,18 +4837,26 @@
       if (kind === 'school_facade_wing' && realTextures.school_facade && realTextures.school_facade.naturalWidth) {
         g.drawImage(realTextures.school_facade, 0, 0, w * 0.5, h);
         g.drawImage(realTextures.school_facade, w * 0.5, 0, w * 0.5, h);
+        g.strokeStyle = 'rgba(15, 23, 42, 0.24)'; g.lineWidth = 3;
+        g.strokeRect(2, 2, w - 4, h - 4);
         return;
       }
       if (kind === 'school_facade' && realTextures.school_facade && realTextures.school_facade.naturalWidth) {
         g.drawImage(realTextures.school_facade, 0, 0, w, h);
+        g.strokeStyle = 'rgba(15, 23, 42, 0.26)'; g.lineWidth = 4;
+        g.strokeRect(2, 2, w - 4, h - 4);
         return;
       }
       if (kind === 'prayer_wall' && realTextures.prayer_wall && realTextures.prayer_wall.naturalWidth) {
         g.drawImage(realTextures.prayer_wall, 0, 0, w, h);
+        g.strokeStyle = 'rgba(42, 20, 8, 0.30)'; g.lineWidth = 4;
+        g.strokeRect(2, 2, w - 4, h - 4);
         return;
       }
       if (kind === 'marble' && realTextures.marble_hall && realTextures.marble_hall.naturalWidth) {
         g.drawImage(realTextures.marble_hall, 0, 0, w, h);
+        g.strokeStyle = 'rgba(48, 32, 18, 0.26)'; g.lineWidth = 2;
+        for (let y = 0; y < h; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
         return;
       }
       g.fillStyle = baseHex; g.fillRect(0, 0, w, h);
@@ -6340,6 +6425,22 @@
         pushMat(M4.translate(topMat(), -0.102, 0.108 + chestYOff, chestZ + 0.004)); drawCyl(0.011, 0.054, 0.011, def.styleType === 'biology' ? '#10b981' : '#38bdf8', '#ffffff', 0.95, true); popMat();
         pushMat(M4.translate(topMat(), -0.082, 0.108 + chestYOff, chestZ + 0.004)); drawCyl(0.011, 0.054, 0.011, '#e2e8f0', null, 0.95, true); popMat();
       }
+      // Naruto Shippuden High Shinobi Popped Collar & Back Ninja Scroll
+      setMatType('cloth');
+      const colTrim = def.styleType === 'principal' ? '#dc2626' : (def.styleType === 'akhilesh' ? '#0284c7' : (def.styleType === 'it' ? '#1e3a8a' : (def.styleType === 'biology' ? '#15803d' : '#991b1b')));
+      pushMat(M4.rotX(M4.translate(topMat(), 0, 0.195 + chestYOff * 0.4, -0.045), -0.22));
+      drawCyl(0.145, 0.095, 0.135, colTrim, null, 0.48);
+      popMat();
+      if (def.styleType === 'principal' || def.styleType === 'brawler' || def.styleType === 'biology') {
+        const scrCol = def.styleType === 'principal' ? '#b91c1c' : (def.styleType === 'biology' ? '#065f46' : '#fef3c7');
+        pushMat(M4.rotZ(M4.translate(topMat(), 0, 0.06, -0.168), 0.78));
+        drawCyl(0.065, 0.46, 0.065, scrCol, null, 0.40);
+        setMatType('metal');
+        pushMat(M4.translate(topMat(), 0, 0.24, 0)); drawCyl(0.072, 0.04, 0.072, '#facc15', null, 0.95, true); popMat();
+        pushMat(M4.translate(topMat(), 0, -0.24, 0)); drawCyl(0.072, 0.04, 0.072, '#facc15', null, 0.95, true); popMat();
+        popMat();
+      }
+      setMatType('cloth');
       if (def.styleType === 'biology') {
         setMatType('metal');
         for (let b = 0; b < 3; b++) {
@@ -6423,10 +6524,70 @@
     }
     setMatType('cloth');
     popMat(); // Hips
+    // Naruto Shinobi Thigh Kunai Holster & Leg Bandage Wrap on RightUpLeg
+    pushBone(17);
+    setMatType('cloth');
+    pushMat(M4.translate(topMat(), 0, -0.18, 0));
+    drawCyl(0.098, 0.078, 0.098, '#f1f5f9', null, 0.25);
+    pushMat(M4.translate(topMat(), -0.088, 0, 0.015));
+    drawBevel(0.036, 0.096, 0.058, '#1e293b', null, 0.40);
+    setMatType('metal');
+    pushMat(M4.rotZ(M4.translate(topMat(), -0.008, 0.056, 0.010), 0.22));
+    drawCyl(0.009, 0.068, 0.009, '#94a3b8', null, 0.96, true);
+    pushMat(M4.translate(topMat(), 0, 0.036, 0)); drawSphere(0.016, 0.016, 0.008, '#cbd5e1', null, 0.96, true); popMat();
+    popMat();
+    popMat();
+    popMat();
+    setMatType('cloth');
+    popMat(); // RightUpLeg
 
-    // 3. Head Bone Dress Code (exact measured eye/crown/ear coordinates — clean unobstructed faces!)
+    // 3. Head Bone Dress Code (Hitai-ate Konoha Forehead Headband + Spiky Anime Hair Locks + Unobstructed Faces!)
     pushBone(5); // Head
     const hTop = Math.max(0.18, charObj.maxY - pivots[5][1]);
+    // Naruto Shippuden Hitai-ate Steel Forehead Headband (positioned cleanly ABOVE eyebrows)
+    const hbY = isSaree ? 0.106 : 0.128;
+    const hbZ = isSaree ? -0.042 : 0.012;
+    const plateZ = isSaree ? 0.048 : 0.108;
+    const hbCol = def.styleType === 'principal' || def.styleType === 'brawler' || isSaree ? '#991b1b' : (def.styleType === 'biology' ? '#14532d' : '#0f172a');
+    setMatType('cloth');
+    pushMat(M4.translate(topMat(), 0, hbY, hbZ));
+    drawCyl(0.102, 0.036, 0.104, hbCol, null, 0.42);
+    // Fluttering Twin Shinobi Headband Tails behind Head
+    for (const tb of [-1, 1]) {
+      pushMat(M4.rotX(M4.rotZ(M4.translate(topMat(), tb * 0.024, -0.020, -0.108), tb * 0.24 + motionWave * 0.6), -0.65 - motionWave * 0.8));
+      drawBevel(0.022, 0.175, 0.008, hbCol, null, 0.42);
+      popMat();
+    }
+    popMat();
+    setMatType('metal');
+    pushMat(M4.translate(topMat(), 0, hbY, plateZ));
+    drawBevel(0.084, 0.030, 0.012, '#cbd5e1', null, 0.96, true);
+    drawBevel(0.048, 0.010, 0.015, def.accent || '#38bdf8', '#ffffff', 0.98, true);
+    for (const rx of [-0.034, 0.034]) {
+      pushMat(M4.translate(topMat(), rx, 0, 0.006)); drawSphere(0.004, 0.004, 0.004, '#64748b', null, 0.96, true); popMat();
+    }
+    popMat();
+
+    // Sculpted 3D Naruto Shippuden Spiky Anime Hair Locks around crown, temples & nape (zero face/eye occlusion)
+    if (!isSaree && def.styleType !== 'ncc') {
+      setMatType('hair');
+      const spikeCol = def.styleType === 'principal' ? '#e2e8f0' : (def.styleType === 'akhilesh' ? '#38bdf8' : def.hair);
+      const narutoSpikes = [
+        [-0.072, 0.176,  0.002,  0.22,  0.62, 0.042, 0.112],
+        [-0.028, 0.194, -0.008,  0.18,  0.22, 0.046, 0.128],
+        [ 0.028, 0.194, -0.008,  0.18, -0.22, 0.046, 0.128],
+        [ 0.072, 0.176,  0.002,  0.22, -0.62, 0.042, 0.112],
+        [-0.092, 0.088, -0.012,  0.12,  0.96, 0.034, 0.098],
+        [ 0.092, 0.088, -0.012,  0.12, -0.96, 0.034, 0.098],
+        [ 0.000, 0.155, -0.095, -1.18,  0.00, 0.050, 0.118]
+      ];
+      for (const [sx, sy, sz, ax, az, sw, sl] of narutoSpikes) {
+        pushMat(M4.rotZ(M4.rotX(M4.translate(topMat(), sx, sy, sz), ax), az));
+        drawAnimeLock(sw, sl, sw * 0.72, spikeCol, null, 0.64);
+        popMat();
+      }
+    }
+
     if (def.styleType === 'principal') {
       setMatType('hair');
       pushMat(M4.translate(topMat(), 0, 0.028, 0.114)); drawSphere(0.048, 0.011, 0.013, '#e2e8f0', null, 0.34, true); popMat();
@@ -6652,6 +6813,46 @@
     const charKey = getFighterCharKey(def);
     const charObj = charGLBs[charKey];
     const useRiggedGLB = !!(gl && charObj && charObj.ready);
+
+    // 3D Character Motion Blur Afterimages (Shunshin Dash / Combo / Air Launch Ghost Silhouettes)
+    if (!f.ko) {
+      if (!f._trail) f._trail = [];
+      const spd = Math.hypot(f.vx || 0, f.vz || 0);
+      const isActiveMotion = (spd > 0.10 || f.sidestepTimer > 0 || f.y > 0.16 || !!f.move || f.rage);
+      if (isActiveMotion && f._trail.length > 0 && gl) {
+        if (loc.uCharRim) gl.uniform1f(loc.uCharRim, 0.0);
+        setMatType('cloth');
+        const gCol = f.rage ? '#ff2a40' : (def.accent || '#38bdf8');
+        const gMax = f._trail.length;
+        for (let gi = 0; gi < gMax; gi++) {
+          const tr = f._trail[gi];
+          const offDist = Math.hypot(tr.x - f.x, tr.z - f.z) + Math.abs(tr.y - f.y);
+          if (offDist < 0.03 && !f.move) continue;
+          const gFade = (gi + 1) / (gMax + 1);
+          let gm = M4.translate(topMat(), tr.x, tr.y + tr.hopY, tr.z);
+          gm = M4.rotY(gm, tr.yaw);
+          if (tr.lungeZ) gm = M4.translate(gm, 0, 0, tr.lungeZ - 0.12 * (1 - gFade));
+          pushMat(gm);
+          pushMat(M4.translate(topMat(), 0, 1.32, 0));
+          drawSphere(0.24 * (0.78 + 0.15 * gFade), 0.44, 0.16, gCol, gCol, 0.9, true);
+          popMat();
+          pushMat(M4.translate(topMat(), 0, 1.88, 0));
+          drawSphere(0.12, 0.14, 0.12, gCol, '#ffffff', 0.9, true);
+          popMat();
+          if (tr.mv) {
+            pushMat(M4.rotX(M4.translate(topMat(), 0.28, 1.44, 0.34), -0.9));
+            drawCone(0.11, 0.68, 0.02, gCol, '#ffffff', 0.9, true);
+            popMat();
+          }
+          popMat();
+        }
+      }
+      f._trail.push({ x: f.x, y: f.y, z: f.z, yaw: f.curYaw, hopY: animMeta.hopY, lungeZ: animMeta.lungeZ || 0, mv: !!f.move });
+      if (f._trail.length > 3) f._trail.shift();
+    } else if (f._trail) {
+      f._trail.length = 0;
+    }
+
     if (gl && loc.uCharRim) gl.uniform1f(loc.uCharRim, 1.0);
 
     // Fighter root (includes dynamic hop & 360-degree spin kicks / Rage tornado)
@@ -7764,10 +7965,13 @@
     state.xrayTimer = 0;
     state.xrayTarget = null;
     state.stormLinesTimer = 0;
+    state.motionBlur = 0;
     const xfEl = document.getElementById('xray-fx');
     if (xfEl) xfEl.style.display = 'none';
     const stEl = document.getElementById('storm-speed-fx');
     if (stEl) stEl.style.display = 'none';
+    const mbEl = document.getElementById('storm-motion-blur');
+    if (mbEl) { mbEl.style.opacity = '0'; mbEl.style.transform = 'none'; }
     state.round = roundNum;
     state.timer = 99;
     state.timerAccum = 0;
@@ -8498,6 +8702,24 @@
       if (state.stormLinesTimer > 0) state.stormLinesTimer = Math.max(0, state.stormLinesTimer - rawDt * 60);
       const stEl = document.getElementById('storm-speed-fx');
       if (stEl) stEl.style.display = (state.stormLinesTimer > 0 || state.rageCutscene > 0 || state.xrayTimer > 0) ? 'block' : 'none';
+      const spdMax = Math.max(
+        Math.hypot(f1.vx || 0, f1.vz || 0), Math.hypot(f1._netVx || 0, f1._netVz || 0),
+        Math.hypot(f2.vx || 0, f2.vz || 0), Math.hypot(f2._netVx || 0, f2._netVz || 0)
+      );
+      const targetBlur = Math.min(1,
+        (state.shake * 2.2) +
+        (spdMax > 0.08 ? spdMax * 2.8 : 0) +
+        ((f1.move || f2.move) ? 0.34 : 0) +
+        ((state.rageCutscene > 0 || state.xrayTimer > 0 || state.stormLinesTimer > 0) ? 0.72 : 0)
+      );
+      const prevBlur = state.motionBlur || 0;
+      const blurAmt = targetBlur >= prevBlur ? targetBlur : Math.max(0, prevBlur * 0.84);
+      state.motionBlur = blurAmt;
+      const mbEl = document.getElementById('storm-motion-blur');
+      if (mbEl) {
+        mbEl.style.opacity = blurAmt > 0.05 ? blurAmt.toFixed(2) : '0';
+        mbEl.style.transform = blurAmt > 0.05 ? ('scale(' + (1 + blurAmt * 0.035).toFixed(4) + ')') : 'none';
+      }
 
       const dtScale = state.hitStop > 0 ? 0.08 : rawDt * 60 * state.timeScale;
 
@@ -8643,7 +8865,8 @@
     lastBoundMesh = null;
     const env = STAGE_ENV[state.stageId] || STAGE_ENV.basketball;
     const aspect = width / Math.max(1, height);
-    const proj = M4.perspective(46 * Math.PI / 180, aspect, 0.1, 120);
+    const dynFov = state.playing ? (46 + (state.motionBlur || 0) * 4.2) : 46;
+    const proj = M4.perspective(dynFov * Math.PI / 180, aspect, 0.1, 120);
     const view = M4.lookAt(state.camPos, state.camTarget, [0, 1, 0]);
     vpMat = M4.mul(proj, view);
 
@@ -9656,8 +9879,11 @@
     }
     state.playing = false;
     state.stormLinesTimer = 0;
+    state.motionBlur = 0;
     const stEl = document.getElementById('storm-speed-fx');
     if (stEl) stEl.style.display = 'none';
+    const mbEl = document.getElementById('storm-motion-blur');
+    if (mbEl) { mbEl.style.opacity = '0'; mbEl.style.transform = 'none'; }
     stopBGM();
     stopAllSpeech();
     hideVoiceToasts();
