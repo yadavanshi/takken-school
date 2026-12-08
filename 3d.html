@@ -1084,13 +1084,13 @@
   .voice-toast.p2 .vt-bar { transform-origin: right center; }
   @keyframes vtTimer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
-  /* ---------- NVIDIA-POWERED 3D CINEMATIC INTRO ("GAME MADE BY A STUDENT") ---------- */
+  /* ---------- 2D ANIME OPENING INTRO ("GAME MADE BY A STUDENT") ---------- */
   #startup-intro {
     position: absolute; inset: 0; z-index: 85;
     display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
     padding: 0 18px 22px; overflow: hidden; text-align: center;
-    background: radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.08), rgba(4, 7, 16, 0.42) 65%, rgba(2, 5, 14, 0.78) 100%);
-    transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    background: linear-gradient(180deg, #0b061d 0%, #170b2e 52%, #070914 100%);
+    transition: opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1), transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
   }
   #startup-intro.leaving { opacity: 0; transform: scale(1.04); pointer-events: none; }
   #startup-intro.done { display: none; }
@@ -1110,12 +1110,12 @@
   @keyframes siSpinRays { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   .si-flash {
     position: absolute; inset: 0; pointer-events: none; z-index: 4; opacity: 0;
-    background: radial-gradient(circle at center, #ffffff 0%, rgba(186, 230, 253, 0.85) 36%, rgba(250, 204, 21, 0.35) 75%, transparent 100%);
-    animation: siImpactFlash 0.75s ease-out 1.48s forwards;
+    background: radial-gradient(circle at center, #ffffff 0%, rgba(186, 230, 253, 0.88) 38%, rgba(250, 204, 21, 0.40) 75%, transparent 100%);
+    animation: siImpactFlash 0.72s ease-out 2.02s forwards;
   }
   @keyframes siImpactFlash {
     0% { opacity: 0; }
-    18% { opacity: 0.86; }
+    18% { opacity: 0.90; }
     100% { opacity: 0; }
   }
   .si-slash {
@@ -1123,14 +1123,14 @@
     background: linear-gradient(90deg, transparent, #ffffff 30%, #38bdf8 55%, #fde047 80%, transparent);
     box-shadow: 0 0 32px #38bdf8, 0 0 64px #facc15;
     transform: translateY(-50%) rotate(-14deg) scaleX(0); opacity: 0;
-    animation: siKatanaSlashA 0.72s cubic-bezier(0.16, 1, 0.3, 1) 1.32s forwards;
+    animation: siKatanaSlashA 0.70s cubic-bezier(0.16, 1, 0.3, 1) 1.90s forwards;
   }
   .si-slash.b {
     top: 48%;
     background: linear-gradient(90deg, transparent, #fde047 25%, #ffffff 55%, #f43f5e 82%, transparent);
     box-shadow: 0 0 32px #f43f5e, 0 0 60px #fde047;
     transform: translateY(-50%) rotate(14deg) scaleX(0);
-    animation: siKatanaSlashB 0.72s cubic-bezier(0.16, 1, 0.3, 1) 1.42s forwards;
+    animation: siKatanaSlashB 0.70s cubic-bezier(0.16, 1, 0.3, 1) 1.98s forwards;
   }
   @keyframes siKatanaSlashA {
     0%   { opacity: 0; transform: translateY(-50%) rotate(-14deg) scaleX(0); }
@@ -1179,7 +1179,7 @@
     position: relative; z-index: 7; display: flex; flex-direction: column; align-items: center; gap: 6px;
     max-width: 760px; width: 100%;
     padding-bottom: max(4px, env(safe-area-inset-bottom));
-    animation: siImpactShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) 1.50s both;
+    animation: siImpactShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) 2.04s both;
   }
   @keyframes siImpactShake {
     0%, 100% { transform: translate3d(0, 0, 0); }
@@ -1237,8 +1237,8 @@
     filter: drop-shadow(0 5px 18px rgba(0, 0, 0, 0.92));
     opacity: 0;
     animation:
-      siSlam 0.78s cubic-bezier(0.18, 1.28, 0.35, 1) 1.44s forwards,
-      siSheenSweep 2.0s ease-in-out 1.85s infinite;
+      siSlam 0.78s cubic-bezier(0.18, 1.28, 0.35, 1) 2.12s forwards,
+      siSheenSweep 2.0s ease-in-out 2.55s infinite;
   }
   @keyframes siSlam {
     0%   { opacity: 0; transform: scale(2.2) skewX(-12deg) translateY(-10px); letter-spacing: 7px; clip-path: inset(0 100% 0 0); }
@@ -1252,7 +1252,7 @@
   .si-sub {
     font-size: clamp(11px, 1.8vw, 13.5px); font-weight: 800; color: #f1f5f9; letter-spacing: 0.7px;
     text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
-    opacity: 0; animation: siFadeUp 0.5s ease-out 1.72s forwards;
+    opacity: 0; animation: siFadeUp 0.5s ease-out 2.38s forwards;
   }
   @keyframes siFadeUp {
     from { opacity: 0; transform: translateY(10px); }
@@ -1298,7 +1298,7 @@
     <div class="si-slash b"></div>
     <div class="si-flash"></div>
     <div class="si-gate top">
-      <div class="si-nv-pill"><span class="si-nv-dot"></span>NVIDIA TRELLIS 3D · REAL-TIME ENGINE</div>
+      <div class="si-nv-pill"><span class="si-nv-dot"></span>2D ANIME OPENING · KSVM SHINOBI</div>
     </div>
     <div class="si-gate bot"></div>
     <div class="si-stage">
@@ -1308,11 +1308,11 @@
         <div class="si-ring inner"></div>
         <img class="school-logo-img si-logo" src="school-logo.png" alt="KSVM">
       </div>
-      <div class="si-kicker">KSVM SHINOBI ARENA · 3D</div>
+      <div class="si-kicker">KSVM SHINOBI ARENA · 3D GAME</div>
       <div class="si-title-box">
         <h1 id="startup-intro-title" class="si-title">Game Made by a Student</h1>
       </div>
-      <div class="si-sub">Keshav Saraswati Vidya Mandir · Anime 3D Fighter</div>
+      <div class="si-sub">2D Anime Opening · 3D Fighting Arena</div>
       <div class="si-bot-controls">
         <div class="si-bar"><div class="si-bar-fill"></div></div>
         <button id="btn-skip-intro" type="button">SKIP INTRO ▸</button>
@@ -9077,26 +9077,6 @@
       }
 
       renderScene3D(timeSec, dtScale);
-    } else if (state.introPlaying) {
-      const it = Math.max(0, (now - (state.introStartMs || now)) * 0.001);
-      const isPort = height > width;
-      if (it < 1.48) {
-        const orbA = -0.75 + it * 1.15;
-        const rad = 2.65 - it * 0.25;
-        state.camPos = [Math.sin(orbA) * rad, 2.38 - it * 0.14, Math.cos(orbA) * rad + 0.3];
-        state.camTarget = [0, 2.28, 0.25];
-      } else {
-        const pull = Math.min(1, (it - 1.48) / 1.15);
-        const s = pull * pull * (3 - 2 * pull);
-        const targetZ = isPort ? 5.10 : 3.90;
-        state.camPos = [
-          Math.sin(it * 0.55) * (isPort ? 0.75 : 1.15) * (1 - s * 0.35),
-          2.08 - 0.12 * s,
-          2.65 + (targetZ - 2.65) * s
-        ];
-        state.camTarget = [0, 2.02 - 0.50 * s, 0.22];
-      }
-      renderScene3D(timeSec, 1);
     } else {
       const isPort = height > width;
       state.camPos = [Math.sin(timeSec * 0.42) * (isPort ? 0.85 : 1.30), 1.94, isPort ? 4.95 : 3.75];
@@ -9164,9 +9144,6 @@
           ptPos = [rageF.x, (rageF.y || 0) + 1.4, rageF.z];
           ptCol = [1.6, 0.35, 0.35];
         }
-      } else if (!state.playing && state.introPlaying) {
-        ptPos = [0, 2.65, 1.65];
-        ptCol = [1.55, 1.18, 0.50];
       }
       if (loc.uPointPos) gl.uniform3f(loc.uPointPos, ptPos[0], ptPos[1], ptPos[2]);
       if (loc.uPointCol) gl.uniform3f(loc.uPointCol, ptCol[0], ptCol[1], ptCol[2]);
@@ -9184,33 +9161,16 @@
       } else {
         const [mf1, mf2] = getMenuShowcaseFighters();
         if (mf1 && mf2) { renderFighter3D(mf1, timeSec, 1); renderFighter3D(mf2, timeSec, 1); }
-        if (state.introPlaying) {
-          // Real-Time Spinning NVIDIA TRELLIS 3D Dragon Crest + Chakra Halo Showcase Centerpiece
-          const bob = Math.sin(timeSec * 3.0) * 0.08;
-          const sealY = 2.38 + bob;
-          pushMat(M4.translate(topMat(), 0, sealY, 0.26));
-          setMatType('metal');
-          pushMat(M4.rotY(topMat(), timeSec * 1.65));
-          drawGLBProp('intro_shinobi_seal', 1.42, 1.42, 1.42, 0.94, () => {
-            drawSphere(0.45, 0.45, 0.45, '#facc15', '#f59e0b', 0.96, true);
-          });
-          popMat();
-          setToonStyle(false, 0);
-          pushMat(M4.rotZ(M4.rotX(topMat(), Math.PI * 0.36 + Math.sin(timeSec * 2) * 0.14), timeSec * 1.4));
-          drawCyl(1.12, 0.032, 1.12, '#38bdf8', '#e0f2fe', 0.96, true);
-          popMat();
-          pushMat(M4.rotZ(M4.rotX(topMat(), -Math.PI * 0.28), -timeSec * 1.9));
-          drawCyl(0.94, 0.028, 0.94, '#facc15', '#ffffff', 0.96, true);
-          popMat();
-          for (let ci = 0; ci < 6; ci++) {
-            const ca = timeSec * 3.4 + ci * (Math.PI / 3);
-            pushMat(M4.translate(topMat(), Math.cos(ca) * 1.18, Math.sin(timeSec * 4 + ci) * 0.22, Math.sin(ca) * 1.18));
-            drawCone(0.08, 0.34, 0.02, ci % 2 ? '#38bdf8' : '#fde047', '#ffffff', 0.98, true);
-            popMat();
-          }
-          setMatType('cloth');
-          popMat();
-        }
+        // Rotating NVIDIA TRELLIS 3D Trophy Crest on Menu Background Pedestal
+        pushMat(M4.translate(topMat(), 0, 1.05 + Math.sin(timeSec * 2.2) * 0.04, -2.1));
+        setMatType('metal');
+        pushMat(M4.rotY(topMat(), timeSec * 1.1));
+        drawGLBProp('intro_shinobi_seal', 0.92, 0.92, 0.92, 0.94, () => {
+          drawSphere(0.32, 0.32, 0.32, '#facc15', '#f59e0b', 0.94, true);
+        });
+        popMat();
+        setMatType('cloth');
+        popMat();
       }
       if (!xrayOn) {
         const isHall = state.stageId === 'prayerhall';
@@ -10546,74 +10506,249 @@
     if (!ic || !wrap || typeof ic.getContext !== 'function') return;
     const ig = ic.getContext('2d');
     if (!ig) return;
-    const sparks = [];
-    const shurikens = [];
-    const petals = [];
-    const rings = [];
+    const sparks = [], shurikens = [], petals = [], rings = [];
     let bursted = false;
     const spawnBurst = (bx, by, n) => {
-      rings.push({ x: bx, y: by, r: 10, maxR: Math.max(ic.width, ic.height) * 0.56, alpha: 0.92, col: '#38bdf8' });
-      rings.push({ x: bx, y: by, r: 4, maxR: Math.max(ic.width, ic.height) * 0.42, alpha: 0.95, col: '#fde047' });
+      rings.push({ x: bx, y: by, r: 10, maxR: Math.max(ic.width, ic.height) * 0.58, alpha: 0.95, col: '#38bdf8' });
+      rings.push({ x: bx, y: by, r: 4, maxR: Math.max(ic.width, ic.height) * 0.44, alpha: 0.95, col: '#fde047' });
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2;
-        const spd = 2.5 + Math.random() * 9.5;
+        const spd = 2.8 + Math.random() * 10.5;
         sparks.push({
           x: bx, y: by, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-          life: 1.0, sz: 1.8 + Math.random() * 3.4,
+          life: 1.0, sz: 2.0 + Math.random() * 3.8,
           col: i % 3 === 0 ? '#fde047' : (i % 2 ? '#38bdf8' : '#f43f5e')
         });
       }
     };
     const t0 = performance.now();
-    for (let p = 0; p < 28; p++) {
+    for (let p = 0; p < 34; p++) {
       petals.push({
-        x: Math.random() * 1200, y: Math.random() * 700,
-        vx: 1.2 + Math.random() * 1.8, vy: 0.8 + Math.random() * 1.4,
-        ang: Math.random() * Math.PI * 2, r: 4 + Math.random() * 4.5,
-        col: p % 4 === 0 ? '#fde047' : '#f472b6'
+        x: Math.random() * 1280, y: Math.random() * 720,
+        vx: 1.6 + Math.random() * 2.2, vy: 0.9 + Math.random() * 1.5,
+        ang: Math.random() * Math.PI * 2, r: 4.5 + Math.random() * 4.5,
+        col: p % 5 === 0 ? '#fde047' : '#f472b6'
       });
     }
     for (let s = 0; s < 5; s++) {
       const fromLeft = s % 2 === 0;
       shurikens.push({
-        x: fromLeft ? -60 - s * 90 : 1260 + s * 90,
-        y: 80 + s * 95,
-        vx: (fromLeft ? 1 : -1) * (13 + s * 1.8),
-        vy: (s % 3 - 1) * 1.8,
-        spin: 0, sz: 12 + (s % 2) * 5
+        x: fromLeft ? -60 - s * 85 : 1260 + s * 85,
+        y: 80 + s * 88, vx: (fromLeft ? 1 : -1) * (13 + s * 1.8),
+        vy: (s % 3 - 1) * 1.8, spin: 0, sz: 12 + (s % 2) * 5
       });
     }
+
+    // 2D Articulated Anime Shinobi Runner & Clash Drawer (pure trig kinematics, zero canvas transform stack bugs)
+    const draw2DShinobi = (cx, cy, sc, dir, phase, t, auraCol, cloakCol) => {
+      const s = sc;
+      const lean = dir * 16 * s;
+      const torsoTopX = cx + lean, torsoTopY = cy - 46 * s;
+      const hipX = cx, hipY = cy;
+      // Billowing 2D Anime Cloak & Fluttering Ninja Headband Ribbons
+      ig.fillStyle = cloakCol; ig.strokeStyle = auraCol; ig.lineWidth = Math.max(1.5, 2.2 * s);
+      ig.beginPath();
+      ig.moveTo(torsoTopX - dir * 8 * s, torsoTopY + 4 * s);
+      ig.quadraticCurveTo(torsoTopX - dir * 56 * s, torsoTopY + (16 + Math.sin(t * 14) * 9) * s, hipX - dir * 74 * s, hipY + (12 + Math.cos(t * 12) * 10) * s);
+      ig.lineTo(hipX - dir * 18 * s, hipY + 14 * s);
+      ig.closePath(); ig.fill(); ig.stroke();
+      // Fluttering twin Hitai-ate ribbons
+      ig.strokeStyle = auraCol; ig.lineWidth = Math.max(2, 3.2 * s);
+      for (let rb = 0; rb < 2; rb++) {
+        ig.beginPath();
+        ig.moveTo(torsoTopX - dir * 6 * s, torsoTopY - 18 * s);
+        ig.quadraticCurveTo(
+          torsoTopX - dir * (34 + rb * 10) * s, torsoTopY - (22 + Math.sin(t * 16 + rb * 2) * 12) * s,
+          torsoTopX - dir * (66 + rb * 14) * s, torsoTopY - (10 + Math.cos(t * 15 + rb) * 14) * s
+        );
+        ig.stroke();
+      }
+      // Articulated Running Legs
+      ig.strokeStyle = '#070a14'; ig.lineWidth = Math.max(5, 9 * s); ig.lineCap = 'round';
+      for (let lg = 0; lg < 2; lg++) {
+        const a = phase + lg * Math.PI;
+        const kx = hipX + dir * Math.sin(a) * 26 * s;
+        const ky = hipY + (22 + Math.cos(a) * 8) * s;
+        const fx = kx + dir * (Math.cos(a) * 22 - 8) * s;
+        const fy = ky + (24 - Math.sin(a) * 6) * s;
+        ig.beginPath(); ig.moveTo(hipX, hipY); ig.lineTo(kx, ky); ig.lineTo(fx, fy); ig.stroke();
+      }
+      // Body Silhouette + Rim
+      ig.fillStyle = '#070a14'; ig.strokeStyle = auraCol; ig.lineWidth = Math.max(1.5, 2.4 * s);
+      ig.beginPath();
+      ig.moveTo(torsoTopX - 11 * s, torsoTopY); ig.lineTo(torsoTopX + 11 * s, torsoTopY);
+      ig.lineTo(hipX + 9 * s, hipY); ig.lineTo(hipX - 9 * s, hipY); ig.closePath();
+      ig.fill(); ig.stroke();
+      // Head + Spiky Naruto Anime Hair Silhouette
+      const hx = torsoTopX + dir * 4 * s, hy = torsoTopY - 14 * s;
+      ig.fillStyle = '#070a14';
+      ig.beginPath(); ig.arc(hx, hy, 12.5 * s, 0, Math.PI * 2); ig.fill(); ig.stroke();
+      ig.beginPath();
+      for (let sp = -2; sp <= 2; sp++) {
+        const ba = Math.PI * 1.15 + sp * 0.42;
+        const tipX = hx - dir * Math.cos(ba) * 22 * s, tipY = hy - Math.abs(Math.sin(ba)) * 22 * s - 4 * s;
+        ig.moveTo(hx + sp * 4 * s, hy - 8 * s); ig.lineTo(tipX, tipY); ig.lineTo(hx + (sp + 0.6) * 4 * s, hy - 7 * s);
+      }
+      ig.fill(); ig.stroke();
+      // Forward Strike Arm & Blazing Rasengan/Chidori Chakra Orb
+      const punchX = torsoTopX + dir * 44 * s, punchY = torsoTopY + 12 * s;
+      ig.strokeStyle = '#070a14'; ig.lineWidth = Math.max(4, 7.5 * s);
+      ig.beginPath(); ig.moveTo(torsoTopX, torsoTopY + 6 * s); ig.lineTo(torsoTopX + dir * 22 * s, torsoTopY + 16 * s); ig.lineTo(punchX, punchY); ig.stroke();
+      const orbG = ig.createRadialGradient(punchX, punchY, 2, punchX, punchY, 28 * s);
+      orbG.addColorStop(0, '#ffffff'); orbG.addColorStop(0.35, auraCol); orbG.addColorStop(1, 'rgba(0,0,0,0)');
+      ig.fillStyle = orbG; ig.beginPath(); ig.arc(punchX, punchY, 28 * s, 0, Math.PI * 2); ig.fill();
+    };
+
     const tick = (now) => {
       if (!_introTickFn) return;
       const w = (ic.width = wrap.clientWidth || window.innerWidth || 800);
       const h = (ic.height = wrap.clientHeight || window.innerHeight || 520);
       const cx = w * 0.5, cy = h * 0.46;
       const elapsed = (now - t0) * 0.001;
-      ig.clearRect(0, 0, w, h);
+      const sc = Math.min(w / 900, h / 560) * 1.15;
 
-      // Stage 1: Swirling Ninja Chakra Vortex Orbs
-      if (elapsed < 1.15) {
-        for (let k = 0; k < 24; k++) {
-          const prog = Math.min(1, elapsed / 0.82);
-          const rad = (1 - prog * 0.88) * Math.min(w, h) * 0.42;
-          const a = k * 0.52 + elapsed * 5.4;
-          const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
-          ig.fillStyle = k % 2 ? 'rgba(56, 189, 248, 0.85)' : 'rgba(250, 204, 21, 0.88)';
-          ig.beginPath(); ig.arc(px, py, 2.2 + (1 - prog) * 2.5, 0, Math.PI * 2); ig.fill();
+      // 1. Hand-Painted 2D Cel Konoha Sunset Sky
+      const skyG = ig.createLinearGradient(0, 0, 0, h);
+      skyG.addColorStop(0, '#100826');
+      skyG.addColorStop(0.38, '#4c1d63');
+      skyG.addColorStop(0.68, '#ea580c');
+      skyG.addColorStop(1, '#fde047');
+      ig.fillStyle = skyG; ig.fillRect(0, 0, w, h);
+
+      // Anime Setting Sun & Halo
+      const sunY = h * 0.52;
+      const sHalo = ig.createRadialGradient(cx, sunY, 12, cx, sunY, h * 0.45);
+      sHalo.addColorStop(0, 'rgba(255, 252, 224, 0.98)');
+      sHalo.addColorStop(0.26, 'rgba(253, 224, 71, 0.55)');
+      sHalo.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      ig.fillStyle = sHalo; ig.fillRect(0, 0, w, h);
+      ig.fillStyle = '#fffbeb'; ig.beginPath(); ig.arc(cx, sunY, Math.min(w, h) * 0.11, 0, Math.PI * 2); ig.fill();
+
+      // Layered Drifting 2D Cel Clouds
+      ig.fillStyle = 'rgba(255, 237, 213, 0.28)';
+      for (let c = 0; c < 4; c++) {
+        const clX = ((c * 290 + elapsed * (24 + c * 8)) % (w + 260)) - 130;
+        const clY = h * (0.18 + c * 0.07);
+        ig.beginPath(); ig.ellipse(clX, clY, 95, 22, 0, 0, Math.PI * 2); ig.fill();
+      }
+
+      // Traditional Japanese / KSVM Curved Rooftop Skyline Silhouette
+      const roofY = h * 0.66;
+      ig.fillStyle = '#090714';
+      ig.beginPath();
+      ig.moveTo(0, h); ig.lineTo(0, roofY + 26);
+      ig.quadraticCurveTo(w * 0.16, roofY - 12, w * 0.28, roofY + 22);
+      ig.lineTo(w * 0.72, roofY + 22);
+      ig.quadraticCurveTo(w * 0.84, roofY - 12, w, roofY + 26);
+      ig.lineTo(w, h); ig.closePath(); ig.fill();
+
+      // Act 1 (0.05s - 1.38s): 2D Giant Sharingan Anime Eye Awakening Close-Up
+      if (elapsed < 1.48) {
+        const open = Math.min(1, Math.max(0, (elapsed - 0.12) / 0.52));
+        const eyeFade = elapsed > 1.15 ? Math.max(0, 1 - (elapsed - 1.15) / 0.33) : 1;
+        const ew = Math.min(w * 0.48, 320), eh = ew * 0.42 * open;
+        ig.save();
+        ig.globalAlpha = eyeFade;
+        ig.beginPath();
+        ig.moveTo(cx - ew * 0.52, cy);
+        ig.quadraticCurveTo(cx, cy - eh, cx + ew * 0.52, cy);
+        ig.quadraticCurveTo(cx, cy + eh, cx - ew * 0.52, cy);
+        ig.closePath();
+        ig.fillStyle = '#f8fafc'; ig.fill();
+        ig.clip();
+        const rIr = ew * 0.20;
+        const shG = ig.createRadialGradient(cx, cy, rIr * 0.15, cx, cy, rIr);
+        shG.addColorStop(0, '#ef4444'); shG.addColorStop(0.7, '#dc2626'); shG.addColorStop(1, '#7f1d1d');
+        ig.fillStyle = shG; ig.beginPath(); ig.arc(cx, cy, rIr, 0, Math.PI * 2); ig.fill();
+        ig.strokeStyle = '#09090b'; ig.lineWidth = 3;
+        ig.beginPath(); ig.arc(cx, cy, rIr, 0, Math.PI * 2); ig.stroke();
+        ig.beginPath(); ig.arc(cx, cy, rIr * 0.60, 0, Math.PI * 2); ig.stroke();
+        ig.fillStyle = '#09090b';
+        for (let tm = 0; tm < 3; tm++) {
+          const ta = elapsed * 4.5 + tm * (Math.PI * 2 / 3);
+          ig.beginPath(); ig.arc(cx + Math.cos(ta) * rIr * 0.60, cy + Math.sin(ta) * rIr * 0.60, rIr * 0.12, 0, Math.PI * 2); ig.fill();
+        }
+        ig.beginPath(); ig.arc(cx, cy, rIr * 0.28, 0, Math.PI * 2); ig.fill();
+        ig.fillStyle = '#ffffff'; ig.beginPath(); ig.arc(cx - rIr * 0.34, cy - rIr * 0.28, rIr * 0.16, 0, Math.PI * 2); ig.fill();
+        ig.restore();
+        ig.strokeStyle = '#05050a'; ig.lineWidth = 6; ig.globalAlpha = eyeFade;
+        ig.beginPath(); ig.moveTo(cx - ew * 0.54, cy + 2); ig.quadraticCurveTo(cx, cy - eh * 1.06, cx + ew * 0.54, cy + 2); ig.stroke();
+        ig.globalAlpha = 1;
+      }
+
+      // Act 2 (0.85s - 2.35s): Slanted 2D Manga Anime Cut-In Panels of Teachers
+      if (elapsed > 0.78 && elapsed < 2.65) {
+        const slideP = Math.min(1, (elapsed - 0.78) / 0.42);
+        const fadeOut = elapsed > 2.15 ? Math.max(0, 1 - (elapsed - 2.15) / 0.50) : 1;
+        const cards = [
+          { id: 'akhilesh', x: w * (0.14 * slideP - 0.08 * (1 - slideP)), col: '#38bdf8' },
+          { id: 'ranjan',   x: w * (1 - 0.14 * slideP + 0.08 * (1 - slideP)), col: '#f97316' }
+        ];
+        const pw = Math.min(w * 0.22, 175), ph = h * 0.44;
+        for (const cd of cards) {
+          ig.save();
+          ig.globalAlpha = fadeOut * 0.90;
+          ig.beginPath();
+          ig.moveTo(cd.x - pw * 0.42, cy - ph * 0.55);
+          ig.lineTo(cd.x + pw * 0.54, cy - ph * 0.55);
+          ig.lineTo(cd.x + pw * 0.38, cy + ph * 0.45);
+          ig.lineTo(cd.x - pw * 0.58, cy + ph * 0.45);
+          ig.closePath();
+          ig.fillStyle = '#0f172a'; ig.fill();
+          ig.strokeStyle = cd.col; ig.lineWidth = 3.5; ig.stroke();
+          ig.clip();
+          const av = realAvatars && realAvatars[cd.id];
+          if (av && av.naturalWidth) {
+            ig.drawImage(av, cd.x - pw * 0.60, cy - ph * 0.56, pw * 1.2, pw * 1.2);
+          }
+          ig.restore();
         }
       }
-      if (!bursted && elapsed >= 1.44) {
-        bursted = true;
-        spawnBurst(cx, cy, 86);
+
+      // Act 2 (1.05s - 2.60s): Frame-by-Frame Animated 2D Shinobi Clash Across Rooftops
+      if (elapsed >= 1.0 && elapsed <= 2.75) {
+        const dashT = Math.min(1, (elapsed - 1.0) / 1.05);
+        const easeDash = 1 - Math.pow(1 - dashT, 2.2);
+        const alphaF = elapsed > 2.22 ? Math.max(0, 1 - (elapsed - 2.22) / 0.52) : 1;
+        ig.save();
+        ig.globalAlpha = alphaF;
+        const p1X = w * (0.06 + easeDash * 0.36);
+        const p2X = w * (0.94 - easeDash * 0.36);
+        const runY = roofY - 12 * sc;
+        draw2DShinobi(p1X, runY, sc,  1, elapsed * 18, elapsed, '#38bdf8', '#0f172a');
+        draw2DShinobi(p2X, runY, sc, -1, elapsed * 18 + 1.5, elapsed, '#f43f5e', '#7f1d1d');
+        ig.restore();
       }
 
-      // Flying 4-Point Spinning Shurikens with Trigonometric Rotation
+      if (!bursted && elapsed >= 2.02) {
+        bursted = true;
+        spawnBurst(cx, cy, 96);
+      }
+
+      // Comic Impact Sakuga Rays right at Clash Moment (2.02s - 2.22s)
+      if (elapsed >= 2.02 && elapsed <= 2.24) {
+        ig.save();
+        ig.globalAlpha = (1 - (elapsed - 2.02) / 0.22) * 0.88;
+        ig.fillStyle = '#ffffff';
+        for (let r = 0; r < 18; r++) {
+          const ang = r * (Math.PI / 9) + elapsed * 3;
+          const rLen = Math.max(w, h) * 0.72;
+          ig.beginPath();
+          ig.moveTo(cx, cy);
+          ig.lineTo(cx + Math.cos(ang - 0.03) * rLen, cy + Math.sin(ang - 0.03) * rLen);
+          ig.lineTo(cx + Math.cos(ang + 0.03) * rLen, cy + Math.sin(ang + 0.03) * rLen);
+          ig.closePath(); ig.fill();
+        }
+        ig.restore();
+      }
+
+      // Flying 4-Point Spinning 2D Shurikens
       for (const sh of shurikens) {
         sh.x += sh.vx; sh.y += sh.vy; sh.spin += 0.34;
         if (sh.x < -140 || sh.x > w + 140) continue;
-        ig.strokeStyle = 'rgba(56, 189, 248, 0.45)'; ig.lineWidth = 3;
+        ig.strokeStyle = 'rgba(56, 189, 248, 0.55)'; ig.lineWidth = 3;
         ig.beginPath(); ig.moveTo(sh.x, sh.y); ig.lineTo(sh.x - sh.vx * 3.5, sh.y - sh.vy * 3.5); ig.stroke();
-        ig.fillStyle = '#e2e8f0'; ig.strokeStyle = '#0f172a'; ig.lineWidth = 1.5;
+        ig.fillStyle = '#e2e8f0'; ig.strokeStyle = '#0f172a'; ig.lineWidth = 1.6;
         ig.beginPath();
         for (let pt = 0; pt < 8; pt++) {
           const ang = sh.spin + pt * (Math.PI / 4);
@@ -10624,36 +10759,28 @@
         ig.closePath(); ig.fill(); ig.stroke();
       }
 
-      // Shockwave Rings
+      // Shockwave Rings & Embers
       for (let i = rings.length - 1; i >= 0; i--) {
         const rg = rings[i];
-        rg.r += (rg.maxR - rg.r) * 0.14;
-        rg.alpha *= 0.92;
+        rg.r += (rg.maxR - rg.r) * 0.14; rg.alpha *= 0.92;
         if (rg.alpha < 0.03) { rings.splice(i, 1); continue; }
         ig.strokeStyle = rg.col; ig.globalAlpha = rg.alpha; ig.lineWidth = 3.5;
         ig.beginPath(); ig.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2); ig.stroke();
       }
       ig.globalAlpha = 1;
-
-      // Golden & Azure Impact Sparks
       for (let i = sparks.length - 1; i >= 0; i--) {
         const sp = sparks[i];
-        sp.x += sp.vx; sp.y += sp.vy; sp.vx *= 0.96; sp.vy = sp.vy * 0.96 + 0.08;
-        sp.life -= 0.022;
+        sp.x += sp.vx; sp.y += sp.vy; sp.vx *= 0.96; sp.vy = sp.vy * 0.96 + 0.08; sp.life -= 0.022;
         if (sp.life <= 0) { sparks.splice(i, 1); continue; }
         ig.fillStyle = sp.col; ig.globalAlpha = Math.max(0, sp.life);
         ig.beginPath(); ig.arc(sp.x, sp.y, sp.sz, 0, Math.PI * 2); ig.fill();
       }
 
-      // Drifting Sakura Petals & Golden Konoha Leaves
+      // Drifting 2D Sakura Blossom Petals
       for (const pt of petals) {
-        pt.x = (pt.x + pt.vx) % (w + 40);
-        pt.y = (pt.y + pt.vy) % (h + 40);
-        pt.ang += 0.05;
-        ig.globalAlpha = 0.72; ig.fillStyle = pt.col;
-        ig.beginPath();
-        ig.ellipse(pt.x, pt.y, pt.r, pt.r * 0.52, pt.ang, 0, Math.PI * 2);
-        ig.fill();
+        pt.x = (pt.x + pt.vx) % (w + 40); pt.y = (pt.y + pt.vy) % (h + 40); pt.ang += 0.05;
+        ig.globalAlpha = 0.80; ig.fillStyle = pt.col;
+        ig.beginPath(); ig.ellipse(pt.x, pt.y, pt.r, pt.r * 0.52, pt.ang, 0, Math.PI * 2); ig.fill();
       }
       ig.globalAlpha = 1;
     };
@@ -10701,7 +10828,7 @@
       const moIntro = document.getElementById('menu-overlay');
       if (moIntro) moIntro.classList.add('intro-hide');
       startIntroCanvasFX();
-      _introTimer = setTimeout(() => dismissStartupIntro(false), 4350);
+      _introTimer = setTimeout(() => dismissStartupIntro(false), 4500);
     }
     const roomInp = document.getElementById('online-code-inp');
     if (roomInp) {
