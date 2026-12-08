@@ -1083,120 +1083,193 @@
   .voice-toast.p2 .vt-bar { transform-origin: right center; }
   @keyframes vtTimer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
-  /* ---------- CINEMATIC STARTUP INTRO ("GAME MADE BY A STUDENT") ---------- */
+  /* ---------- ULTRA-ADVANCED ANIME STARTUP INTRO ("GAME MADE BY A STUDENT") ---------- */
   #startup-intro {
     position: absolute; inset: 0; z-index: 85;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 20px; overflow: hidden; text-align: center;
+    padding: 18px; overflow: hidden; text-align: center;
     background:
-      radial-gradient(circle at 50% 42%, rgba(250, 204, 21, 0.22), rgba(56, 189, 248, 0.14) 38%, rgba(3, 6, 16, 0.98) 82%),
-      #030610;
-    transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1), transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+      radial-gradient(circle at 50% 44%, rgba(250, 204, 21, 0.24), rgba(56, 189, 248, 0.16) 36%, rgba(3, 6, 16, 0.99) 82%),
+      #02050d;
+    transition: opacity 0.54s cubic-bezier(0.22, 1, 0.36, 1), transform 0.54s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  #startup-intro.leaving { opacity: 0; transform: scale(1.06); pointer-events: none; }
+  #startup-intro.leaving { opacity: 0; transform: scale(1.07); pointer-events: none; }
   #startup-intro.done { display: none; }
+  #intro-fx-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 1;
+  }
   .si-rays {
-    position: absolute; inset: -35%; pointer-events: none; opacity: 0.36;
+    position: absolute; inset: -40%; pointer-events: none; z-index: 0; opacity: 0.42;
     background: repeating-conic-gradient(from 0deg at 50% 50%,
-      rgba(250, 204, 21, 0.24) 0deg 2deg,
-      transparent 2deg 11deg,
-      rgba(56, 189, 248, 0.22) 11deg 13deg,
-      transparent 13deg 22deg);
-    animation: siSpinRays 16s linear infinite;
+      rgba(250, 204, 21, 0.26) 0deg 1.8deg,
+      transparent 1.8deg 10deg,
+      rgba(56, 189, 248, 0.24) 10deg 11.8deg,
+      transparent 11.8deg 20deg);
+    animation: siSpinRays 14s linear infinite;
   }
   @keyframes siSpinRays { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .si-flash {
+    position: absolute; inset: 0; pointer-events: none; z-index: 4; opacity: 0;
+    background: radial-gradient(circle at center, #ffffff 0%, rgba(186, 230, 253, 0.85) 38%, rgba(250, 204, 21, 0.35) 75%, transparent 100%);
+    animation: siImpactFlash 0.72s ease-out 0.74s forwards;
+  }
+  @keyframes siImpactFlash {
+    0% { opacity: 0; }
+    18% { opacity: 0.82; }
+    100% { opacity: 0; }
+  }
   .si-slash {
-    position: absolute; left: -30%; right: -30%; top: 50%; height: 6px; pointer-events: none;
-    background: linear-gradient(90deg, transparent, #ffffff 35%, #38bdf8 60%, #fde047 80%, transparent);
-    box-shadow: 0 0 28px #38bdf8, 0 0 56px #facc15;
-    transform: translateY(-50%) rotate(-12deg) scaleX(0); opacity: 0;
-    animation: siKatanaSlash 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.12s forwards;
+    position: absolute; left: -32%; right: -32%; top: 48%; height: 7px; pointer-events: none; z-index: 3;
+    background: linear-gradient(90deg, transparent, #ffffff 30%, #38bdf8 55%, #fde047 80%, transparent);
+    box-shadow: 0 0 32px #38bdf8, 0 0 64px #facc15;
+    transform: translateY(-50%) rotate(-14deg) scaleX(0); opacity: 0;
+    animation: siKatanaSlashA 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.56s forwards;
   }
-  @keyframes siKatanaSlash {
-    0%   { opacity: 0; transform: translateY(-50%) rotate(-12deg) scaleX(0); }
-    32%  { opacity: 1; transform: translateY(-50%) rotate(-12deg) scaleX(1.1); }
-    100% { opacity: 0; transform: translateY(-50%) rotate(-12deg) scaleX(1.3); }
+  .si-slash.b {
+    top: 52%;
+    background: linear-gradient(90deg, transparent, #fde047 25%, #ffffff 55%, #f43f5e 82%, transparent);
+    box-shadow: 0 0 32px #f43f5e, 0 0 60px #fde047;
+    transform: translateY(-50%) rotate(14deg) scaleX(0);
+    animation: siKatanaSlashB 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.68s forwards;
   }
+  @keyframes siKatanaSlashA {
+    0%   { opacity: 0; transform: translateY(-50%) rotate(-14deg) scaleX(0); }
+    35%  { opacity: 1; transform: translateY(-50%) rotate(-14deg) scaleX(1.12); }
+    100% { opacity: 0; transform: translateY(-50%) rotate(-14deg) scaleX(1.35); }
+  }
+  @keyframes siKatanaSlashB {
+    0%   { opacity: 0; transform: translateY(-50%) rotate(14deg) scaleX(0); }
+    35%  { opacity: 1; transform: translateY(-50%) rotate(14deg) scaleX(1.12); }
+    100% { opacity: 0; transform: translateY(-50%) rotate(14deg) scaleX(1.35); }
+  }
+  .si-gate {
+    position: absolute; left: 0; right: 0; height: 50%; z-index: 6; pointer-events: none;
+    background: linear-gradient(180deg, rgba(4, 8, 20, 0.96), rgba(9, 15, 34, 0.88));
+    transition: transform 0.52s cubic-bezier(0.76, 0, 0.24, 1);
+    transform: translateY(-102%);
+  }
+  .si-gate.bot {
+    top: 50%; transform: translateY(102%);
+    border-top: 2px solid rgba(56, 189, 248, 0.75);
+    box-shadow: 0 -4px 28px rgba(56, 189, 248, 0.55);
+  }
+  .si-gate.top {
+    top: 0; border-bottom: 2px solid rgba(250, 204, 21, 0.75);
+    box-shadow: 0 4px 28px rgba(250, 204, 21, 0.55);
+  }
+  #startup-intro.leaving .si-gate.top { transform: translateY(-120%); }
+  #startup-intro.leaving .si-gate.bot { transform: translateY(120%); }
   .si-stage {
-    position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 10px;
-    max-width: 680px; width: 100%;
+    position: relative; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 9px;
+    max-width: 720px; width: 100%;
+    animation: siImpactShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) 0.76s both;
+  }
+  @keyframes siImpactShake {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    20% { transform: translate3d(-7px, 4px, 0) scale(1.03); }
+    45% { transform: translate3d(6px, -4px, 0) scale(0.99); }
+    70% { transform: translate3d(-4px, 2px, 0); }
   }
   .si-seal-wrap {
-    position: relative; width: 106px; height: 106px; display: flex; align-items: center; justify-content: center;
+    position: relative; width: 118px; height: 118px; display: flex; align-items: center; justify-content: center;
     margin-bottom: 4px;
-    animation: siSealDrop 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: siSealDrop 0.72s cubic-bezier(0.22, 1.28, 0.36, 1) both;
   }
   @keyframes siSealDrop {
-    from { opacity: 0; transform: scale(2.2) rotate(-110deg); }
+    from { opacity: 0; transform: scale(2.8) rotate(-145deg); }
     to   { opacity: 1; transform: scale(1) rotate(0deg); }
   }
   .si-ring {
     position: absolute; inset: 0; border-radius: 50%;
-    border: 3px dashed rgba(250, 204, 21, 0.82);
-    box-shadow: 0 0 28px rgba(56, 189, 248, 0.55), inset 0 0 24px rgba(250, 204, 21, 0.35);
-    animation: siSpinRays 7s linear infinite;
+    border: 3px dashed rgba(250, 204, 21, 0.88);
+    box-shadow: 0 0 32px rgba(56, 189, 248, 0.65), inset 0 0 26px rgba(250, 204, 21, 0.42);
+    animation: siSpinRays 6.5s linear infinite;
   }
   .si-ring.inner {
-    inset: 9px; border-style: solid; border-width: 2px; border-color: rgba(56, 189, 248, 0.85);
-    animation: siSpinRays 4.5s linear infinite reverse;
+    inset: 10px; border-style: solid; border-width: 2.5px; border-color: rgba(56, 189, 248, 0.92);
+    animation: siSpinRays 4.2s linear infinite reverse;
+  }
+  .si-ring.rune {
+    inset: -8px; border-style: dotted; border-width: 2.5px; border-color: rgba(244, 63, 94, 0.78);
+    animation: siSpinRays 9.5s linear infinite;
   }
   .si-logo {
-    width: 66px; height: 66px; object-fit: contain; border-radius: 50%;
-    filter: drop-shadow(0 0 14px rgba(250, 204, 21, 0.8));
+    width: 68px; height: 68px; object-fit: contain; border-radius: 50%;
+    filter: drop-shadow(0 0 18px rgba(250, 204, 21, 0.92));
+    animation: siPulseLogo 1.8s ease-in-out infinite alternate;
+  }
+  @keyframes siPulseLogo {
+    from { transform: scale(0.96); filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.7)); }
+    to   { transform: scale(1.06); filter: drop-shadow(0 0 24px rgba(250, 204, 21, 0.98)); }
   }
   .si-kicker {
-    font-size: clamp(10px, 1.8vw, 12.5px); font-weight: 900; letter-spacing: 3.4px;
+    font-size: clamp(10px, 1.8vw, 13px); font-weight: 900; letter-spacing: 3.6px;
     text-transform: uppercase; color: #7dd3fc;
-    text-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
-    opacity: 0; animation: siFadeUp 0.55s ease-out 0.32s forwards;
+    text-shadow: 0 0 14px rgba(56, 189, 248, 0.85);
+    opacity: 0; animation: siFadeUp 0.55s ease-out 0.35s forwards;
+  }
+  .si-title-box {
+    position: relative; display: inline-block; overflow: hidden; padding: 2px 10px;
   }
   .si-title {
-    margin: 2px 0;
-    font-size: clamp(24px, 5.4vw, 48px); font-weight: 900; font-style: italic;
+    position: relative; margin: 2px 0;
+    font-size: clamp(24px, 5.5vw, 50px); font-weight: 900; font-style: italic;
     letter-spacing: 1.5px; line-height: 1.08; text-transform: uppercase;
-    background: linear-gradient(180deg, #ffffff 10%, #fde047 55%, #f97316 95%);
+    background: linear-gradient(110deg, #ffffff 10%, #fde047 42%, #ffffff 50%, #f97316 64%, #fde047 92%);
+    background-size: 220% 100%;
     -webkit-background-clip: text; background-clip: text; color: transparent;
     -webkit-text-stroke: 1px rgba(15, 23, 42, 0.65);
-    filter: drop-shadow(0 5px 18px rgba(249, 115, 22, 0.55));
-    opacity: 0; animation: siSlam 0.68s cubic-bezier(0.18, 1.25, 0.35, 1) 0.45s forwards;
+    filter: drop-shadow(0 6px 22px rgba(249, 115, 22, 0.68));
+    opacity: 0;
+    animation:
+      siSlam 0.78s cubic-bezier(0.18, 1.28, 0.35, 1) 0.72s forwards,
+      siSheenSweep 2.1s ease-in-out 1.2s infinite;
   }
   @keyframes siSlam {
-    0%   { opacity: 0; transform: scale(2.05) translateY(-12px); letter-spacing: 7px; }
-    65%  { opacity: 1; transform: scale(0.96) translateY(0); letter-spacing: 1.2px; }
-    100% { opacity: 1; transform: scale(1) translateY(0); letter-spacing: 1.5px; }
+    0%   { opacity: 0; transform: scale(2.3) skewX(-12deg) translateY(-14px); letter-spacing: 8px; clip-path: inset(0 100% 0 0); }
+    58%  { opacity: 1; transform: scale(0.95) skewX(3deg) translateY(0); letter-spacing: 1.1px; clip-path: inset(0 0% 0 0); }
+    82%  { opacity: 1; transform: scale(1.03) skewX(0deg); }
+    100% { opacity: 1; transform: scale(1) skewX(0deg) translateY(0); letter-spacing: 1.5px; clip-path: inset(0 0% 0 0); }
+  }
+  @keyframes siSheenSweep {
+    0%   { background-position: 160% 0; }
+    100% { background-position: -60% 0; }
   }
   .si-sub {
-    font-size: clamp(12px, 2vw, 15px); font-weight: 800; color: #e2e8f0; letter-spacing: 0.7px;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
-    opacity: 0; animation: siFadeUp 0.55s ease-out 0.78s forwards;
+    font-size: clamp(12px, 2vw, 15px); font-weight: 800; color: #f1f5f9; letter-spacing: 0.9px;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95);
+    opacity: 0; animation: siFadeUp 0.55s ease-out 1.05s forwards;
   }
   @keyframes siFadeUp {
-    from { opacity: 0; transform: translateY(10px); }
+    from { opacity: 0; transform: translateY(12px); }
     to   { opacity: 1; transform: translateY(0); }
   }
   .si-bar {
-    width: min(320px, 76vw); height: 6px; border-radius: 999px; overflow: hidden; margin-top: 8px;
-    background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.35);
-    box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+    width: min(340px, 78vw); height: 7px; border-radius: 999px; overflow: hidden; margin-top: 8px;
+    background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(148, 163, 184, 0.42);
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
   }
   .si-bar-fill {
     width: 0%; height: 100%; border-radius: 999px;
-    background: linear-gradient(90deg, #38bdf8, #fde047, #f97316);
-    box-shadow: 0 0 12px #facc15;
-    animation: siLoadBar 3.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    background: linear-gradient(90deg, #38bdf8, #fde047, #f43f5e, #fde047);
+    background-size: 200% 100%;
+    box-shadow: 0 0 14px #facc15;
+    animation: siLoadBar 3.7s cubic-bezier(0.22, 1, 0.36, 1) forwards, siSheenSweep 1.2s linear infinite;
   }
   @keyframes siLoadBar { from { width: 0%; } to { width: 100%; } }
   #btn-skip-intro {
     margin-top: 10px; pointer-events: auto; cursor: pointer;
-    padding: 7px 18px; border-radius: 999px;
-    background: rgba(15, 23, 42, 0.82); color: #cbd5e1;
-    border: 1px solid rgba(250, 204, 21, 0.45);
-    font-size: 11px; font-weight: 900; letter-spacing: 1.4px; text-transform: uppercase;
+    padding: 8px 20px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.86); color: #e2e8f0;
+    border: 1px solid rgba(250, 204, 21, 0.55);
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.25);
+    font-size: 11px; font-weight: 900; letter-spacing: 1.5px; text-transform: uppercase;
     transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
-    opacity: 0; animation: siFadeUp 0.4s ease-out 0.65s forwards;
+    opacity: 0; animation: siFadeUp 0.45s ease-out 0.65s forwards;
   }
   #btn-skip-intro:hover, #btn-skip-intro:active {
-    background: rgba(250, 204, 21, 0.22); color: #fde047; transform: scale(1.04);
+    background: rgba(250, 204, 21, 0.26); color: #fde047; transform: scale(1.06);
   }
 </style>
 </head>
@@ -1204,15 +1277,23 @@
 <div id="app">
   <div id="startup-intro" role="dialog" aria-label="Game Intro">
     <div class="si-rays"></div>
+    <canvas id="intro-fx-canvas"></canvas>
     <div class="si-slash"></div>
+    <div class="si-slash b"></div>
+    <div class="si-flash"></div>
+    <div class="si-gate top"></div>
+    <div class="si-gate bot"></div>
     <div class="si-stage">
       <div class="si-seal-wrap">
+        <div class="si-ring rune"></div>
         <div class="si-ring"></div>
         <div class="si-ring inner"></div>
         <img class="school-logo-img si-logo" src="school-logo.png" alt="KSVM">
       </div>
       <div class="si-kicker">KSVM SHINOBI ARENA · 3D</div>
-      <h1 id="startup-intro-title" class="si-title">Game Made by a Student</h1>
+      <div class="si-title-box">
+        <h1 id="startup-intro-title" class="si-title">Game Made by a Student</h1>
+      </div>
       <div class="si-sub">Keshav Saraswati Vidya Mandir · Anime 3D Fighter</div>
       <div class="si-bar"><div class="si-bar-fill"></div></div>
       <button id="btn-skip-intro" type="button">SKIP INTRO ▸</button>
@@ -8809,10 +8890,12 @@
   /* ============================================================
      6. MAIN LOOP & MENU WIRING
      ============================================================ */
+  let _introTimer = null, _introTickFn = null;
   let lastTime = performance.now();
 
   function frame(now) {
     requestAnimationFrame(frame);
+    if (_introTickFn) _introTickFn(now);
     const rawDt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     const timeSec = now * 0.001;
@@ -10383,9 +10466,134 @@
   };
   schoolLogoImg.src = SCHOOL_LOGO_SRC;
 
-  let _introTimer = null;
+  function startIntroCanvasFX() {
+    const ic = document.getElementById('intro-fx-canvas');
+    const wrap = document.getElementById('startup-intro');
+    if (!ic || !wrap || typeof ic.getContext !== 'function') return;
+    const ig = ic.getContext('2d');
+    if (!ig) return;
+    const sparks = [];
+    const shurikens = [];
+    const petals = [];
+    const rings = [];
+    let bursted = false;
+    const spawnBurst = (bx, by, n) => {
+      rings.push({ x: bx, y: by, r: 10, maxR: Math.max(ic.width, ic.height) * 0.56, alpha: 0.92, col: '#38bdf8' });
+      rings.push({ x: bx, y: by, r: 4, maxR: Math.max(ic.width, ic.height) * 0.42, alpha: 0.95, col: '#fde047' });
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 2.5 + Math.random() * 9.5;
+        sparks.push({
+          x: bx, y: by, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+          life: 1.0, sz: 1.8 + Math.random() * 3.4,
+          col: i % 3 === 0 ? '#fde047' : (i % 2 ? '#38bdf8' : '#f43f5e')
+        });
+      }
+    };
+    const t0 = performance.now();
+    for (let p = 0; p < 28; p++) {
+      petals.push({
+        x: Math.random() * 1200, y: Math.random() * 700,
+        vx: 1.2 + Math.random() * 1.8, vy: 0.8 + Math.random() * 1.4,
+        ang: Math.random() * Math.PI * 2, r: 4 + Math.random() * 4.5,
+        col: p % 4 === 0 ? '#fde047' : '#f472b6'
+      });
+    }
+    for (let s = 0; s < 5; s++) {
+      const fromLeft = s % 2 === 0;
+      shurikens.push({
+        x: fromLeft ? -60 - s * 90 : 1260 + s * 90,
+        y: 80 + s * 95,
+        vx: (fromLeft ? 1 : -1) * (13 + s * 1.8),
+        vy: (s % 3 - 1) * 1.8,
+        spin: 0, sz: 12 + (s % 2) * 5
+      });
+    }
+    const tick = (now) => {
+      if (!_introTickFn) return;
+      const w = (ic.width = wrap.clientWidth || window.innerWidth || 800);
+      const h = (ic.height = wrap.clientHeight || window.innerHeight || 520);
+      const cx = w * 0.5, cy = h * 0.46;
+      const elapsed = (now - t0) * 0.001;
+      ig.clearRect(0, 0, w, h);
+
+      // Stage 1: Swirling Ninja Chakra Vortex Orbs
+      if (elapsed < 1.15) {
+        for (let k = 0; k < 24; k++) {
+          const prog = Math.min(1, elapsed / 0.82);
+          const rad = (1 - prog * 0.88) * Math.min(w, h) * 0.42;
+          const a = k * 0.52 + elapsed * 5.4;
+          const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
+          ig.fillStyle = k % 2 ? 'rgba(56, 189, 248, 0.85)' : 'rgba(250, 204, 21, 0.88)';
+          ig.beginPath(); ig.arc(px, py, 2.2 + (1 - prog) * 2.5, 0, Math.PI * 2); ig.fill();
+        }
+      }
+      if (!bursted && elapsed >= 0.72) {
+        bursted = true;
+        spawnBurst(cx, cy, 72);
+      }
+
+      // Flying 4-Point Spinning Shurikens with Trigonometric Rotation
+      for (const sh of shurikens) {
+        sh.x += sh.vx; sh.y += sh.vy; sh.spin += 0.34;
+        if (sh.x < -140 || sh.x > w + 140) continue;
+        ig.strokeStyle = 'rgba(56, 189, 248, 0.45)'; ig.lineWidth = 3;
+        ig.beginPath(); ig.moveTo(sh.x, sh.y); ig.lineTo(sh.x - sh.vx * 3.5, sh.y - sh.vy * 3.5); ig.stroke();
+        ig.fillStyle = '#e2e8f0'; ig.strokeStyle = '#0f172a'; ig.lineWidth = 1.5;
+        ig.beginPath();
+        for (let pt = 0; pt < 8; pt++) {
+          const ang = sh.spin + pt * (Math.PI / 4);
+          const rad = (pt % 2 === 0) ? sh.sz : sh.sz * 0.28;
+          const px = sh.x + Math.cos(ang) * rad, py = sh.y + Math.sin(ang) * rad;
+          if (pt === 0) ig.moveTo(px, py); else ig.lineTo(px, py);
+        }
+        ig.closePath(); ig.fill(); ig.stroke();
+      }
+
+      // Shockwave Rings
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const rg = rings[i];
+        rg.r += (rg.maxR - rg.r) * 0.14;
+        rg.alpha *= 0.92;
+        if (rg.alpha < 0.03) { rings.splice(i, 1); continue; }
+        ig.strokeStyle = rg.col; ig.globalAlpha = rg.alpha; ig.lineWidth = 3.5;
+        ig.beginPath(); ig.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2); ig.stroke();
+      }
+      ig.globalAlpha = 1;
+
+      // Golden & Azure Impact Sparks
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const sp = sparks[i];
+        sp.x += sp.vx; sp.y += sp.vy; sp.vx *= 0.96; sp.vy = sp.vy * 0.96 + 0.08;
+        sp.life -= 0.022;
+        if (sp.life <= 0) { sparks.splice(i, 1); continue; }
+        ig.fillStyle = sp.col; ig.globalAlpha = Math.max(0, sp.life);
+        ig.beginPath(); ig.arc(sp.x, sp.y, sp.sz, 0, Math.PI * 2); ig.fill();
+      }
+
+      // Drifting Sakura Petals & Golden Konoha Leaves
+      for (const pt of petals) {
+        pt.x = (pt.x + pt.vx) % (w + 40);
+        pt.y = (pt.y + pt.vy) % (h + 40);
+        pt.ang += 0.05;
+        ig.globalAlpha = 0.72; ig.fillStyle = pt.col;
+        ig.beginPath();
+        ig.ellipse(pt.x, pt.y, pt.r, pt.r * 0.52, pt.ang, 0, Math.PI * 2);
+        ig.fill();
+      }
+      ig.globalAlpha = 1;
+    };
+    wrap.onclick = (e) => {
+      if (e && e.target && e.target.id === 'btn-skip-intro') return;
+      spawnBurst((e && e.clientX) || (ic.width * 0.5), (e && e.clientY) || (ic.height * 0.45), 32);
+      if (SFX && SFX.uiClick) SFX.uiClick();
+    };
+    _introTickFn = tick;
+    tick(performance.now());
+  }
   function dismissStartupIntro(immediate) {
     if (_introTimer) { clearTimeout(_introTimer); _introTimer = null; }
+    _introTickFn = null;
     const el = document.getElementById('startup-intro');
     if (!el || el.classList.contains('done')) return;
     if (immediate) {
@@ -10393,7 +10601,7 @@
       return;
     }
     el.classList.add('leaving');
-    setTimeout(() => { el.classList.add('done'); }, 460);
+    setTimeout(() => { el.classList.add('done'); }, 520);
   }
 
   try {
@@ -10411,7 +10619,8 @@
     if (qpRoom && qpRoom.trim().length >= 4) {
       dismissStartupIntro(true);
     } else {
-      _introTimer = setTimeout(() => dismissStartupIntro(false), 3250);
+      startIntroCanvasFX();
+      _introTimer = setTimeout(() => dismissStartupIntro(false), 3850);
     }
     const roomInp = document.getElementById('online-code-inp');
     if (roomInp) {
