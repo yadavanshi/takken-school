@@ -948,6 +948,18 @@
                 repeating-linear-gradient(0deg, rgba(56,189,248,0.06) 0px, rgba(56,189,248,0.06) 2px, transparent 2px, transparent 5px);
     box-shadow: inset 0 0 60px rgba(16, 185, 129, 0.55);
   }
+  #storm-speed-fx {
+    position: absolute; inset: 0; pointer-events: none; z-index: 8; display: none;
+    background:
+      radial-gradient(circle at center, transparent 36%, rgba(8, 12, 26, 0.34) 85%, rgba(4, 6, 16, 0.62) 100%),
+      repeating-conic-gradient(from 0deg at 50% 50%,
+        rgba(255, 250, 220, 0.22) 0deg 1.4deg,
+        transparent 1.4deg 7.5deg,
+        rgba(56, 189, 248, 0.18) 7.5deg 8.6deg,
+        transparent 8.6deg 15deg);
+    -webkit-mask-image: radial-gradient(circle at center, transparent 28%, rgba(0, 0, 0, 0.92) 78%);
+    mask-image: radial-gradient(circle at center, transparent 28%, rgba(0, 0, 0, 0.92) 78%);
+  }
 
   #controls-strip {
     position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%);
@@ -1065,6 +1077,7 @@
 <div id="app">
   <canvas id="glcanvas"></canvas>
   <div id="xray-fx"></div>
+  <div id="storm-speed-fx"></div>
   <div id="low-hp-vignette"></div>
 
   <div id="hud">
@@ -3307,64 +3320,71 @@
 
           vec3 col;
           if (mType > 0.5 && mType < 1.5) {
-            // Hybrid 3D Anime Cel + Subsurface Skin PBR Shader (Luminous Face Studio Fill + Peach SSS + Crisp Rim)
-            float animeStep = smoothstep(-0.08, 0.14, ndl);
-            float wrap = clamp((ndl + 0.56) / 1.56, 0.0, 1.0);
+            // Naruto Storm Stylized Anime Cel + Warm Konoha SSS Skin Shader
+            float stormStep = smoothstep(-0.04, 0.07, ndl);
+            float wrap = clamp((ndl + 0.54) / 1.54, 0.0, 1.0);
             float faceFill = max(dot(n, normalize(v + vec3(0.0, 0.22, 0.14))), 0.0) * 0.30;
-            float sssBand = smoothstep(-0.30, 0.10, ndl) * (1.0 - smoothstep(0.05, 0.48, ndl));
-            vec3 sssCol = vec3(0.56, 0.16, 0.10) * sssBand * 0.66;
-            vec3 shadowTint = vec3(0.88, 0.72, 0.72);
-            vec3 litTint = vec3(1.12, 1.06, 1.02);
-            vec3 skinTone = mix(shadowTint, litTint, mix(wrap, animeStep, uCharRim > 0.5 ? 0.62 : 0.48));
-            float specBroad = pow(ndh, 24.0) * (0.14 + uSpec * 0.40);
-            float specSweat = pow(ndh, 92.0) * (0.24 + uSpec * 0.85);
-            vec3 skinRim = mix(uSkyColor, vec3(1.0, 0.82, 0.74), 0.54) * pow(rimBase, 2.2) * 0.44;
-            vec3 direct = skinTone + sssCol + vec3(1.04, 0.96, 0.92) * faceFill + uGroundColor * fillDiff * 0.48 + uPointCol * pDiff;
-            col = baseCol * (hemi * 0.44 + direct * 0.90) + vec3(1.0, 0.96, 0.92) * (specBroad + specSweat + pSpec * 0.42) + skinRim + studioRim * 0.62 + uEmissive;
+            float sssBand = smoothstep(-0.24, 0.06, ndl) * (1.0 - smoothstep(0.04, 0.38, ndl));
+            vec3 sssCol = vec3(0.62, 0.20, 0.10) * sssBand * 0.58;
+            vec3 shadowTint = vec3(0.86, 0.68, 0.72);
+            vec3 litTint = vec3(1.16, 1.09, 1.04);
+            vec3 skinTone = mix(shadowTint, litTint, mix(wrap, stormStep, uCharRim > 0.5 ? 0.80 : 0.48));
+            float specBroad = pow(ndh, 28.0) * (0.14 + uSpec * 0.38);
+            float specSweat = smoothstep(0.92, 0.97, ndh) * (0.18 + uSpec * 0.55);
+            vec3 skinRim = mix(uSkyColor, vec3(1.0, 0.86, 0.72), 0.58) * smoothstep(0.56, 0.84, rimBase) * 0.42;
+            vec3 direct = skinTone + sssCol + vec3(1.04, 0.96, 0.92) * faceFill + uGroundColor * fillDiff * 0.46 + uPointCol * pDiff;
+            col = baseCol * (hemi * 0.42 + direct * 0.92) + vec3(1.0, 0.96, 0.92) * (specBroad + specSweat + pSpec * 0.40) + skinRim + studioRim * 0.58 + uEmissive;
           } else if (mType > 1.5 && mType < 2.5) {
-            // 3D Anime "Angel-Ring" Hair & Silk Shader (Sharp Cel Shadow + Glossy Twin Crescent Halo)
+            // Naruto Storm Sharp Anime Hair / Silk Shader (Crisp Stepped Terminator + Twin Jagged Angel-Ring Gloss)
             vec3 upRef = abs(n.x) < 0.85 ? vec3(1.0, 0.15, 0.0) : vec3(0.0, 0.15, 1.0);
             vec3 rawTan = cross(n, upRef);
             vec3 tHair = rawTan / max(length(rawTan), 0.001);
             float tdoth = dot(tHair, h);
             float sinTH = sqrt(max(0.0001, 1.0 - tdoth * tdoth));
-            float anisoPrimary = pow(sinTH, 26.0) * (0.36 + uSpec * 0.88);
-            float anisoSec = pow(sinTH, 72.0) * (uSpec * 0.82);
-            float angelRing = exp(-pow((n.y - 0.36 + ndv * 0.14) / 0.10, 2.0)) * smoothstep(-0.18, 0.32, ndl) * 0.54;
-            float wrap = mix(clamp((ndl + 0.28) / 1.28, 0.0, 1.0), smoothstep(-0.08, 0.16, ndl), uCharRim > 0.5 ? 0.64 : 0.42);
-            vec3 anisoCol = mix(baseCol, vec3(1.0, 0.97, 0.92), 0.66);
-            col = baseCol * (hemi * 0.44 + vec3(1.06, 1.02, 1.00) * wrap * 0.92 + uPointCol * pDiff) + anisoCol * (anisoPrimary + anisoSec + angelRing) + studioRim * 0.88 + uEmissive;
+            float anisoPrimary = pow(sinTH, 30.0) * (0.34 + uSpec * 0.82);
+            float angelRing = exp(-pow((n.y - 0.36 + ndv * 0.14) / 0.085, 2.0)) * smoothstep(-0.14, 0.24, ndl) * 0.64;
+            float celHair = smoothstep(-0.05, 0.07, ndl);
+            float wrap = mix(clamp((ndl + 0.30) / 1.30, 0.0, 1.0), celHair, uCharRim > 0.5 ? 0.84 : 0.44);
+            vec3 hShade = mix(vec3(0.46, 0.48, 0.68), vec3(1.14, 1.10, 1.06), wrap);
+            vec3 anisoCol = mix(baseCol, vec3(1.0, 0.97, 0.92), 0.70);
+            col = baseCol * (hemi * 0.40 + hShade * 0.92 + uPointCol * pDiff) + anisoCol * (anisoPrimary + angelRing) + studioRim * 0.84 + uEmissive;
           } else if (mType > 2.5) {
-            // Metallic Chrome / Gold / Brass PBR Shader
-            float wrap = clamp((ndl + 0.18) / 1.18, 0.0, 1.0);
-            float metalSpec = pow(ndh, 110.0) * 1.95 + pow(ndh, 24.0) * 0.38;
-            float fresnelM = 0.25 + 0.75 * pow(rimBase, 3.2);
-            vec3 reflEnv = mix(uGroundColor * 0.55, uSkyColor * 1.15, clamp(reflect(-v, n).y * 0.5 + 0.5, 0.0, 1.0));
-            col = baseCol * (hemi * 0.28 + wrap * 0.45 + reflEnv * fresnelM * 0.85 + uPointCol * pDiff) + baseCol * (metalSpec + pSpec * 1.1) + vec3(1.0) * pow(ndh, 140.0) * 0.85 + studioRim * 0.65 + uEmissive;
+            // Crisp Anime Metallic Chrome / Headband Protector / Weapon Glint Shader
+            float celM = smoothstep(-0.04, 0.08, ndl);
+            float wrap = mix(clamp((ndl + 0.20) / 1.20, 0.0, 1.0), celM, uCharRim > 0.5 ? 0.72 : 0.35);
+            float metalSpec = pow(ndh, 110.0) * 1.95 + smoothstep(0.93, 0.98, ndh) * 0.85;
+            float fresnelM = 0.25 + 0.75 * pow(rimBase, 3.0);
+            vec3 reflEnv = mix(uGroundColor * 0.58, uSkyColor * 1.20, clamp(reflect(-v, n).y * 0.5 + 0.5, 0.0, 1.0));
+            col = baseCol * (hemi * 0.30 + wrap * 0.48 + reflEnv * fresnelM * 0.85 + uPointCol * pDiff) + baseCol * (metalSpec + pSpec * 1.1) + vec3(1.0) * smoothstep(0.95, 0.99, ndh) * 0.90 + studioRim * 0.68 + uEmissive;
           } else {
-            // Stylized 3D Anime Cloth / Armor PBR Shader (Sharp Two-Tone Cel Folds + Luminous Rim Contour)
-            float wrap = clamp((ndl + 0.26) / 1.26, 0.0001, 1.0);
-            float animeFold = smoothstep(-0.08, 0.16, ndl);
-            float diff = mix(pow(wrap, 1.06), animeFold, uCharRim > 0.5 ? 0.62 : 0.36);
-            float shininess = mix(14.0, 96.0, clamp(uSpec, 0.0, 1.0));
-            float specLobe = pow(ndh, shininess) * (0.14 + uSpec * 1.45);
-            vec3 specTint = mix(vec3(1.0), baseCol, clamp(uSpec * 0.50, 0.0, 0.50));
-            float fresnel = 0.04 + 0.96 * pow(rimBase, 3.0);
-            vec3 clothSheen = mix(baseCol, vec3(0.92, 0.96, 1.0), 0.42) * fresnel * (0.24 + uSpec * 0.42);
-            vec3 fillCol = mix(uSkyColor, vec3(0.92, 0.96, 1.0), 0.5) * fillDiff * 0.50;
-            col = baseCol * (hemi * 0.44 + vec3(1.05, 1.02, 0.99) * diff * 0.94 + fillCol + uPointCol * pDiff) + specTint * (specLobe + pSpec * uSpec) + clothSheen + studioRim * 0.80 + uEmissive;
+            // Naruto Storm Two-Tone + Deep Fold Cel-Shaded Cloth & Sunlit Stage Shader
+            float wrap = clamp((ndl + 0.28) / 1.28, 0.0001, 1.0);
+            float celA = smoothstep(-0.05, 0.06, ndl);
+            float celDeep = smoothstep(-0.44, -0.32, ndl);
+            float celMix = mix(pow(wrap, 1.05), (celA * 0.74 + celDeep * 0.26), uCharRim > 0.5 ? 0.84 : 0.38);
+            vec3 shadowCool = mix(vec3(0.46, 0.50, 0.74), vec3(0.98, 0.94, 0.92), celDeep);
+            vec3 litCloth = mix(shadowCool, vec3(1.16, 1.12, 1.06), celMix);
+            float shininess = mix(16.0, 88.0, clamp(uSpec, 0.0, 1.0));
+            float specLobe = pow(ndh, shininess) * (0.12 + uSpec * 1.25);
+            vec3 specTint = mix(vec3(1.0), baseCol, clamp(uSpec * 0.48, 0.0, 0.48));
+            float fresnel = smoothstep(0.55, 0.84, rimBase);
+            vec3 clothSheen = mix(baseCol, vec3(0.95, 0.98, 1.0), 0.48) * fresnel * (0.28 + uSpec * 0.44);
+            vec3 fillCol = mix(uSkyColor, vec3(0.92, 0.96, 1.0), 0.5) * fillDiff * 0.48;
+            col = baseCol * (hemi * 0.42 + litCloth * 0.92 + fillCol + uPointCol * pDiff) + specTint * (specLobe + pSpec * uSpec) + clothSheen + studioRim * 0.76 + uEmissive;
           }
-          // Razor-Thin Colored Anime Lineart Silhouette Contour (subtle on skin so facial features stay crystal clear)
+          // CyberConnect2 Storm Crisp Outer Manga Ink Contour (single-pass fragment contour, clean around eyes/nose)
           if (uCharRim > 0.5) {
-            float inkEdge = smoothstep(0.75, 0.89, rimBase);
-            float inkAmt = (mType > 0.5 && mType < 1.5) ? 0.28 : 0.86;
-            vec3 inkTint = baseCol * 0.14 + vec3(0.025, 0.025, 0.055);
+            float loEdge = (mType > 0.5 && mType < 1.5) ? 0.77 : 0.68;
+            float hiEdge = (mType > 0.5 && mType < 1.5) ? 0.89 : 0.80;
+            float inkEdge = smoothstep(loEdge, hiEdge, rimBase);
+            float inkAmt = (mType > 0.5 && mType < 1.5) ? 0.40 : 0.94;
+            vec3 inkTint = baseCol * 0.10 + vec3(0.015, 0.018, 0.045);
             col = mix(col, inkTint, inkEdge * inkAmt);
           }
-          // Vibrant 3D Anime Saturation + Filmic ACES Tone Mapping
+          // Vibrant Storm Anime Color Pop + Filmic ACES Tone Mapping
           float luma = dot(col, vec3(0.299, 0.587, 0.114));
-          col = max(vec3(0.0), mix(vec3(luma), col, 1.16));
-          col *= 1.06;
+          col = max(vec3(0.0), mix(vec3(luma), col, 1.26));
+          col *= 1.09;
           col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
           col = clamp(col, 0.0, 1.0);
           float d = length(vWorld - uCamPos);
@@ -4256,23 +4276,36 @@
       const grad = g.createLinearGradient(0, 0, 0, h);
       if (isIndoor) {
         grad.addColorStop(0, '#1f1008');
-        grad.addColorStop(0.55, '#59321b');
-        grad.addColorStop(1, '#a66936');
+        grad.addColorStop(0.50, '#6b371b');
+        grad.addColorStop(1, '#c97b38');
       } else {
-        grad.addColorStop(0, '#0f4694');
-        grad.addColorStop(0.45, '#3b95e8');
-        grad.addColorStop(0.82, '#b3e3ff');
-        grad.addColorStop(1, '#fef0c7');
+        grad.addColorStop(0, '#07439c');
+        grad.addColorStop(0.42, '#1f88f5');
+        grad.addColorStop(0.78, '#a6ddff');
+        grad.addColorStop(1, '#fde69a');
       }
       g.fillStyle = grad; g.fillRect(0, 0, w, h);
       if (!isIndoor) {
-        const sun = g.createRadialGradient(110, 68, 8, 110, 68, 125);
-        sun.addColorStop(0, 'rgba(255,254,230,0.98)');
-        sun.addColorStop(0.35, 'rgba(255,230,150,0.45)');
+        const sun = g.createRadialGradient(116, 62, 10, 116, 62, 148);
+        sun.addColorStop(0, 'rgba(255,255,235,0.99)');
+        sun.addColorStop(0.28, 'rgba(255,222,128,0.58)');
         sun.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = sun; g.fillRect(0, 0, 260, 210);
-        g.fillStyle = 'rgba(255,255,255,0.78)';
-        for (const [cx, cy, r] of [[240,68,26],[268,62,34],[300,70,22],[400,88,22],[426,82,30],[452,90,20],[165,110,18],[186,105,22]]) {
+        g.fillStyle = sun; g.fillRect(0, 0, 290, 225);
+        // Naruto Storm diagonal Konoha sunlight beams
+        g.save();
+        g.fillStyle = 'rgba(255, 246, 198, 0.14)';
+        for (const [bx, bw] of [[78, 36], [134, 24], [176, 18]]) {
+          g.beginPath(); g.moveTo(116, 62); g.lineTo(bx + 150, h); g.lineTo(bx + 150 + bw, h); g.closePath(); g.fill();
+        }
+        g.restore();
+        // Crisp two-tone Storm anime clouds (cool periwinkle base + gleaming white tops)
+        const clouds = [[248, 72, 28], [280, 65, 36], [314, 74, 24], [406, 92, 24], [434, 84, 34], [462, 94, 22], [172, 112, 20], [196, 107, 24]];
+        g.fillStyle = 'rgba(130, 178, 245, 0.72)';
+        for (const [cx, cy, r] of clouds) {
+          g.beginPath(); g.arc(cx, cy + 5, r * 1.02, 0, Math.PI * 2); g.fill();
+        }
+        g.fillStyle = 'rgba(255, 255, 255, 0.96)';
+        for (const [cx, cy, r] of clouds) {
           g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
         }
       }
@@ -5060,18 +5093,18 @@
      4. STAGE & PRO-LEVEL REALISTIC PBR 3D FIGHTER RENDERING
      ============================================================ */
   const STAGE_ENV = {
-    basketball: { sky: '#63b8fa', ground: '#8c6b48', fog: '#cde8ff', fogDens: 0.0085, light: [-0.45, 0.9, 0.65], ptPos: [0, 7.5, -2], ptCol: [0.52, 0.44, 0.34] },
-    playground: { sky: '#6ac4fc', ground: '#6e8c54', fog: '#d4f0ff', fogDens: 0.0085, light: [-0.50, 0.9, 0.60], ptPos: [0, 7.5, -2], ptCol: [0.44, 0.38, 0.30] },
-    prayerhall: { sky: '#ffe4b5', ground: '#a06c42', fog: '#3b2114', fogDens: 0.010, light: [ 0.0,  0.9, 0.65], ptPos: [0, 5.2, -9.5], ptCol: [1.38, 0.94, 0.46] }
+    basketball: { sky: '#3fa7ff', ground: '#9e7446', fog: '#d9efff', fogDens: 0.0072, light: [-0.45, 0.92, 0.65], ptPos: [0, 7.5, -2], ptCol: [0.64, 0.50, 0.34] },
+    playground: { sky: '#48b4ff', ground: '#6d9b4e', fog: '#dbf4ff', fogDens: 0.0072, light: [-0.50, 0.92, 0.62], ptPos: [0, 7.5, -2], ptCol: [0.56, 0.46, 0.32] },
+    prayerhall: { sky: '#ffdb99', ground: '#ad7140', fog: '#422312', fogDens: 0.0090, light: [ 0.0,  0.90, 0.68], ptPos: [0, 5.2, -9.5], ptCol: [1.48, 0.98, 0.48] }
   };
 
   function renderTree3D(tx, tz) {
     const texBark = getWallTexture('bark', '#5c3a21', '#3b2312', 'tile');
     pushMat(M4.translate(topMat(), tx, 1.45, tz)); drawTaper(0.30, 2.9, 0.46, '#5c3a21', null, 0.04, false, texBark); popMat();
-    pushMat(M4.translate(topMat(), tx, 3.25, tz)); drawSphere(2.5, 2.0, 2.5, '#1e6b34', null, 0.10); popMat();
-    pushMat(M4.translate(topMat(), tx - 0.65, 3.75, tz + 0.35)); drawSphere(1.55, 1.35, 1.55, '#2e9e4b', null, 0.10); popMat();
-    pushMat(M4.translate(topMat(), tx + 0.65, 3.55, tz - 0.25)); drawSphere(1.65, 1.45, 1.65, '#f472b6', '#fbcfe8', 0.14); popMat();
-    pushMat(M4.translate(topMat(), tx, 4.15, tz + 0.1)); drawSphere(1.3, 1.1, 1.3, '#f9a8d4', null, 0.12); popMat();
+    pushMat(M4.translate(topMat(), tx, 3.25, tz)); drawSphere(2.5, 2.0, 2.5, '#198038', null, 0.14); popMat();
+    pushMat(M4.translate(topMat(), tx - 0.65, 3.75, tz + 0.35)); drawSphere(1.55, 1.35, 1.55, '#2bb854', null, 0.16); popMat();
+    pushMat(M4.translate(topMat(), tx + 0.65, 3.55, tz - 0.25)); drawSphere(1.65, 1.45, 1.65, '#f472b6', '#fbcfe8', 0.22); popMat();
+    pushMat(M4.translate(topMat(), tx, 4.15, tz + 0.1)); drawSphere(1.3, 1.1, 1.3, '#f9a8d4', null, 0.18); popMat();
   }
 
   function renderBench(bx, bz, rotY) {
@@ -6009,57 +6042,69 @@
     const m = f.move;
     if (!m) return;
     const st = m.startup, endT = st + m.active + 5;
-    if (f.moveTimer < st * 0.62 || f.moveTimer > endT) return;
+    if (f.moveTimer < st * 0.56 || f.moveTimer > endT) return;
     const frac = Math.max(0.05, 1 - Math.max(0, (f.moveTimer - st) / Math.max(1, endT - st)));
-    const col = m.spark || '#ffd54a';
+    const col = m.spark || '#38bdf8';
     setToonStyle(false, 0);
     if (m.pose === 'lp' || m.pose === 'rp' || m.pose === 'power' || m.pose === 'rage') {
       const sideX = m.pose === 'lp' ? 0.26 : -0.26;
-      for (let i = 0; i < 3; i++) {
-        pushMat(M4.rotX(M4.translate(topMat(), sideX * (1 - i * 0.22), 1.56 + (i - 1) * 0.08, 0.88 + i * 0.20), Math.PI * 0.5));
-        drawCone(0.095 * (0.55 + frac * 0.55), 0.72 + frac * 0.34, 0.04, col, '#ffffff', 0.95, true);
+      for (let i = 0; i < 4; i++) {
+        pushMat(M4.rotX(M4.translate(topMat(), sideX * (1 - i * 0.20), 1.54 + (i - 1.5) * 0.08, 0.86 + i * 0.18), Math.PI * 0.5));
+        drawCone(0.115 * (0.55 + frac * 0.60), 0.82 + frac * 0.38, 0.04, col, '#e0f2fe', 0.96, true);
         popMat();
       }
       if (m.pose === 'power' || m.pose === 'rage') {
+        // Storm Rasengan-style Swirling Chakra Sphere + Twin Shock Rings
+        const rOrb = 0.28 + 0.10 * Math.sin(f.moveTimer * 1.4);
+        pushMat(M4.translate(topMat(), sideX * 0.4, 1.54, 1.08));
+        drawSphere(rOrb, rOrb, rOrb, m.pose === 'rage' ? '#ff2a40' : '#38bdf8', '#ffffff', 0.98, true);
+        pushMat(M4.rotZ(M4.rotX(topMat(), f.moveTimer * 0.6), f.moveTimer * 0.4));
+        drawCyl(rOrb * 1.65, 0.025, rOrb * 1.65, '#ffffff', col, 0.98, true);
+        popMat();
+        popMat();
         pushMat(M4.rotX(M4.translate(topMat(), 0, 1.56, 1.08), Math.PI * 0.5));
-        drawCyl(0.88 * frac + 0.24, 0.028, 0.88 * frac + 0.24, col, '#ffffff', 0.95, true);
+        drawCyl(0.96 * frac + 0.28, 0.032, 0.96 * frac + 0.28, col, '#ffffff', 0.96, true);
         popMat();
       }
     } else if (m.pose === 'uppercut') {
-      for (let i = 0; i < 5; i++) {
-        const ang = i * 1.25 + f.moveTimer * 0.48;
-        pushMat(M4.rotZ(M4.translate(topMat(), Math.cos(ang) * 0.28, 1.32 + i * 0.22, 0.56 + Math.sin(ang) * 0.14), -0.24));
-        drawCone(0.085, 0.78, 0.04, col, '#ffffff', 0.95, true);
+      // Storm Lightning Chidori / Rasengan Rising Spiral Core + Multi-Ring Upward Slash
+      pushMat(M4.translate(topMat(), -0.18, 1.88, 0.62));
+      drawSphere(0.24, 0.24, 0.24, col, '#ffffff', 0.98, true);
+      popMat();
+      for (let i = 0; i < 6; i++) {
+        const ang = i * 1.04 + f.moveTimer * 0.56;
+        pushMat(M4.rotZ(M4.translate(topMat(), Math.cos(ang) * 0.32, 1.24 + i * 0.22, 0.56 + Math.sin(ang) * 0.18), -0.26));
+        drawCone(0.098, 0.88, 0.04, i % 2 ? '#e0f2fe' : col, '#ffffff', 0.96, true);
         popMat();
       }
       pushMat(M4.translate(topMat(), -0.18, 1.98, 0.58));
-      drawCyl(0.72 * frac + 0.22, 0.026, 0.72 * frac + 0.22, col, '#ffffff', 0.95, true);
+      drawCyl(0.84 * frac + 0.26, 0.030, 0.84 * frac + 0.26, col, '#ffffff', 0.96, true);
       popMat();
     } else if (m.pose === 'midkick' || m.pose === 'highkick' || m.pose === 'lowkick') {
       const arcY = m.pose === 'lowkick' ? 0.44 : (m.pose === 'highkick' ? 1.82 : 1.32);
-      const rad = m.pose === 'lowkick' ? 1.12 : (m.pose === 'highkick' ? 1.18 : 1.05);
+      const rad = m.pose === 'lowkick' ? 1.12 : (m.pose === 'highkick' ? 1.22 : 1.08);
       for (let i = -3; i <= 3; i++) {
-        const ang = i * 0.28;
-        const wSz = Math.max(0.032, 0.11 * (1 - Math.abs(i) * 0.14) * (0.45 + frac * 0.60));
-        pushMat(M4.rotZ(M4.rotY(M4.translate(topMat(), Math.sin(ang) * rad, arcY + i * 0.048, Math.cos(ang) * rad), ang), Math.PI * 0.5));
-        drawCone(wSz, 0.74, 0.025, col, '#ffffff', 0.96, true);
+        const ang = i * 0.29;
+        const wSz = Math.max(0.036, 0.13 * (1 - Math.abs(i) * 0.12) * (0.48 + frac * 0.62));
+        pushMat(M4.rotZ(M4.rotY(M4.translate(topMat(), Math.sin(ang) * rad, arcY + i * 0.052, Math.cos(ang) * rad), ang), Math.PI * 0.5));
+        drawCone(wSz, 0.84, 0.025, i % 2 ? '#ffffff' : col, '#e0f2fe', 0.98, true);
         popMat();
       }
     } else if (m.pose === 'throw') {
       pushMat(M4.translate(topMat(), 0, 1.48, 0.82));
-      drawCyl(0.78 * frac + 0.24, 0.032, 0.78 * frac + 0.24, col, '#ffffff', 0.95, true);
+      drawCyl(0.86 * frac + 0.28, 0.036, 0.86 * frac + 0.28, col, '#ffffff', 0.96, true);
       popMat();
     } else if (m.pose === 'ganja') {
       const t = f.moveTimer;
       const gCol = t < 20 ? '#10b981' : (t < 34 ? '#ffd54a' : (t < 48 ? '#c084fc' : (t < 60 ? '#38bdf8' : '#ff1e38')));
-      for (let i = 0; i < 5; i++) {
-        const a = t * 0.52 + i * 1.256;
-        pushMat(M4.rotX(M4.translate(topMat(), Math.cos(a) * 0.52, 1.44 + Math.sin(a * 2) * 0.36, 0.84), Math.PI * 0.5));
-        drawCone(0.11, 0.92, 0.04, gCol, '#ffffff', 0.96, true);
+      for (let i = 0; i < 6; i++) {
+        const a = t * 0.58 + i * 1.047;
+        pushMat(M4.rotX(M4.translate(topMat(), Math.cos(a) * 0.56, 1.44 + Math.sin(a * 2) * 0.40, 0.84), Math.PI * 0.5));
+        drawCone(0.12, 1.02, 0.04, gCol, '#ffffff', 0.98, true);
         popMat();
       }
       pushMat(M4.rotX(M4.translate(topMat(), 0, 1.46, 1.02), Math.PI * 0.5));
-      drawCyl(1.06, 0.032, 1.06, gCol, '#e0f2fe', 0.95, true);
+      drawCyl(1.18, 0.036, 1.18, gCol, '#e0f2fe', 0.98, true);
       popMat();
     }
   }
@@ -6567,29 +6612,47 @@
       pushMat(M4.translate(topMat(), 0, 0.006,  0.24)); drawCyl(0.44 * shScale, 0.010, 0.50 * shScale, '#05060a', null, 0.02, true); popMat();
     }
     if (f.ganjaCharge >= 100 && !f.ganjaUsed && !f.ko) {
-      const gp = 1.38 + Math.sin(time * 8) * 0.14;
-      drawCyl(gp, 0.028, gp, '#10b981', '#eab308', 0.7, true);
+      const gp = 1.44 + Math.sin(time * 8) * 0.14;
+      drawCyl(gp, 0.032, gp, '#10b981', '#38bdf8', 0.85, true);
+      for (let c = 0; c < 4; c++) {
+        const ca = time * 5.0 + c * (Math.PI * 0.5);
+        pushMat(M4.translate(topMat(), Math.cos(ca) * 0.72, 0.32 + Math.abs(Math.sin(time * 6 + c)) * 0.75, Math.sin(ca) * 0.72));
+        drawCone(0.12, 0.62, 0.05, c % 2 ? '#34d399' : '#38bdf8', '#e0f2fe', 0.95, true);
+        popMat();
+      }
     }
     if (f.rage && !f.ko) {
-      const pulse = 1.54 + Math.sin(time * 10) * 0.16;
-      drawCyl(pulse, 0.038, pulse, '#ff1e38', '#f97316', 0.65, true);
-      for (let a = 0; a < 6; a++) {
-        const ang = time * 4.2 + a * (Math.PI / 3);
-        const rx = Math.cos(ang) * 0.76, rz = Math.sin(ang) * 0.76;
-        const hFlame = 0.88 + 0.28 * Math.sin(time * 11 + a * 1.4);
-        pushMat(M4.rotZ(M4.rotY(M4.translate(topMat(), rx, hFlame * 0.55, rz), -ang), -0.18));
-        drawCone(0.18, hFlame, 0.08, a % 2 ? '#ffd54a' : '#ff2a40', '#ff7b00', 0.9, true);
+      // Naruto Storm Nine-Tails / Bijuu Crimson-Gold Chakra Cloak & Rising Seal Rings
+      const pulse = 1.62 + Math.sin(time * 10) * 0.16;
+      drawCyl(pulse, 0.042, pulse, '#ff1e38', '#f97316', 0.78, true);
+      drawCyl(pulse * 0.76, 0.028, pulse * 0.76, '#facc15', '#ffffff', 0.86, true);
+      for (let a = 0; a < 10; a++) {
+        const ang = time * 4.8 + a * (Math.PI / 5);
+        const radA = a % 2 === 0 ? 0.74 : 0.92;
+        const rx = Math.cos(ang) * radA, rz = Math.sin(ang) * radA;
+        const hFlame = 0.98 + 0.38 * Math.sin(time * 12 + a * 1.4);
+        pushMat(M4.rotZ(M4.rotY(M4.translate(topMat(), rx, hFlame * 0.54, rz), -ang), -0.22));
+        drawCone(0.20, hFlame, 0.06, a % 3 === 0 ? '#fde047' : (a % 2 ? '#fb923c' : '#ff1e38'), '#ff5500', 0.95, true);
+        popMat();
+      }
+    }
+    if (!f.ko && (Math.hypot(f.vx || 0, f.vz || 0) > 0.14 || f.sidestepTimer > 0)) {
+      // Storm Shunshin Dash Wind Streaks
+      const dashY = 0.95;
+      for (let ds = -1; ds <= 1; ds += 2) {
+        pushMat(M4.rotX(M4.translate(topMat(), ds * 0.42, dashY + ds * 0.22, -0.35), -Math.PI * 0.48));
+        drawCone(0.08, 0.95, 0.02, '#e0f2fe', '#38bdf8', 0.96, true);
         popMat();
       }
     }
     popMat();
 
-    // Stylized 3D Anime Cel + Fresnel Lineart Shading on Fighter Meshes (Zero cel-outline draw pass)
+    // Activate Naruto Storm Two-Tone Cel Shading + Bold Manga Ink Contour on ALL Fighters (zero backface pass)
     setToonStyle(false, 0);
     const charKey = getFighterCharKey(def);
     const charObj = charGLBs[charKey];
     const useRiggedGLB = !!(gl && charObj && charObj.ready);
-    if (gl && loc.uCharRim) gl.uniform1f(loc.uCharRim, useRiggedGLB ? 0.0 : 1.0);
+    if (gl && loc.uCharRim) gl.uniform1f(loc.uCharRim, 1.0);
 
     // Fighter root (includes dynamic hop & 360-degree spin kicks / Rage tornado)
     let m = M4.translate(topMat(), f.x, f.y + animMeta.hopY, f.z);
@@ -7256,16 +7319,27 @@
     }
   }
   function updateAndDrawSparks(dtScale) {
+    setToonStyle(false, 0);
     for (let i = sparks.length - 1; i >= 0; i--) {
       const s = sparks[i];
       s.life -= dtScale;
       if (s.life <= 0) { sparks.splice(i, 1); continue; }
       s.x += s.vx * dtScale; s.y += s.vy * dtScale; s.z += s.vz * dtScale;
-      s.vy -= 0.009 * dtScale;
-      const sz = 0.08 + 0.09 * (s.life / s.maxLife);
-      pushMat(M4.rotX(M4.translate(topMat(), s.x, s.y, s.z), s.life * 0.3));
-      drawSphere(sz * 1.15, sz * 1.15, sz * 1.15, s.color, s.color, 0.9);
-      popMat();
+      s.vy -= 0.008 * dtScale;
+      const frac = s.life / s.maxLife;
+      const sz = 0.08 + 0.11 * frac;
+      const yaw = Math.atan2(s.vx, s.vz);
+      const pitch = Math.atan2(Math.hypot(s.vx, s.vz), s.vy);
+      if (i % 2 === 0) {
+        // Storm Manga Comic Starburst Slash Spikes
+        pushMat(M4.rotX(M4.rotY(M4.translate(topMat(), s.x, s.y, s.z), yaw), pitch));
+        drawCone(sz * 0.9, 0.24 + 0.34 * frac, 0.01, s.color, '#ffffff', 0.98, true);
+        popMat();
+      } else {
+        pushMat(M4.rotX(M4.translate(topMat(), s.x, s.y, s.z), s.life * 0.3));
+        drawSphere(sz * 1.15, sz * 1.15, sz * 1.15, s.color, '#ffffff', 0.96, true);
+        popMat();
+      }
     }
   }
 
@@ -7451,6 +7525,7 @@
     roundPhase: 'intro', phaseTimer: 0,
     timeScale: 1.0, shake: 0, hitStop: 0,
     xrayTimer: 0, xrayTarget: null,
+    stormLinesTimer: 0,
     matchDialogCount: 0,
     rageCutscene: 0, rageAttacker: null,
     impactFlash: null, fightAnnounced: false,
@@ -7688,8 +7763,11 @@
     state.hitStop = 0;
     state.xrayTimer = 0;
     state.xrayTarget = null;
+    state.stormLinesTimer = 0;
     const xfEl = document.getElementById('xray-fx');
     if (xfEl) xfEl.style.display = 'none';
+    const stEl = document.getElementById('storm-speed-fx');
+    if (stEl) stEl.style.display = 'none';
     state.round = roundNum;
     state.timer = 99;
     state.timerAccum = 0;
@@ -8018,6 +8096,9 @@
     if (o.cnt) spawnSparks(o.x, o.y, o.z, o.col, o.cnt, o.spd);
     if (o.swR) spawnShockwave(o.x, o.y, o.z, o.col, o.swR);
     if (o.shk) state.shake = Math.max(state.shake, o.shk);
+    if ((o.cnt && o.cnt >= 14) || (o.swR && o.swR >= 1.5)) {
+      state.stormLinesTimer = Math.max(state.stormLinesTimer, 11);
+    }
     if (o.sfx && SFX[o.sfx]) {
       if (o.sfx === 'whoosh') SFX.whoosh(!!o.hv, o.p);
       else SFX[o.sfx](o.p, o.st);
@@ -8414,6 +8495,9 @@
 
       const xfEl = document.getElementById('xray-fx');
       if (xfEl) xfEl.style.display = state.xrayTimer > 0 ? 'block' : 'none';
+      if (state.stormLinesTimer > 0) state.stormLinesTimer = Math.max(0, state.stormLinesTimer - rawDt * 60);
+      const stEl = document.getElementById('storm-speed-fx');
+      if (stEl) stEl.style.display = (state.stormLinesTimer > 0 || state.rageCutscene > 0 || state.xrayTimer > 0) ? 'block' : 'none';
 
       const dtScale = state.hitStop > 0 ? 0.08 : rawDt * 60 * state.timeScale;
 
@@ -8617,16 +8701,18 @@
         const [mf1, mf2] = getMenuShowcaseFighters();
         if (mf1 && mf2) { renderFighter3D(mf1, timeSec, 1); renderFighter3D(mf2, timeSec, 1); }
       }
-      if (!xrayOn && gfxUltra) {
+      if (!xrayOn) {
         const isHall = state.stageId === 'prayerhall';
-        const pCol = isHall ? '#fde047' : '#fbcfe8';
-        const pEm = isHall ? '#f59e0b' : '#f472b6';
-        for (let k = 0; k < 12; k++) {
-          const px = Math.sin(timeSec * 0.45 + k * 1.7) * (isHall ? 9.5 : 7.0);
-          const py = 0.6 + ((k * 0.65 + (isHall ? timeSec * 0.38 : -timeSec * 0.48)) % (isHall ? 5.4 : 4.2) + (isHall ? 5.4 : 4.2)) % (isHall ? 5.4 : 4.2);
+        const pCount = gfxUltra ? 14 : 6;
+        for (let k = 0; k < pCount; k++) {
+          const px = Math.sin(timeSec * 0.45 + k * 1.7) * (isHall ? 9.5 : 7.4);
+          const py = 0.6 + ((k * 0.65 + (isHall ? timeSec * 0.38 : -timeSec * 0.52)) % (isHall ? 5.4 : 4.4) + (isHall ? 5.4 : 4.4)) % (isHall ? 5.4 : 4.4);
           const pz = (isHall ? -7.0 : -5.6) + Math.cos(timeSec * 0.38 + k * 2.1) * (isHall ? 5.2 : 4.0);
-          pushMat(M4.rotZ(M4.rotY(M4.translate(topMat(), px, py, pz), timeSec * 1.8 + k), timeSec * 1.3 + k));
-          drawBox(isHall ? 0.06 : 0.09, isHall ? 0.06 : 0.04, 0.02, pCol, pEm, 0.9, true);
+          const isLeaf = !isHall && (k % 3 === 0);
+          const pCol = isHall ? '#fde047' : (isLeaf ? '#4ade80' : '#f472b6');
+          const pEm = isHall ? '#f59e0b' : (isLeaf ? '#22c55e' : '#fbcfe8');
+          pushMat(M4.rotZ(M4.rotY(M4.translate(topMat(), px, py, pz), timeSec * 1.9 + k), timeSec * 1.4 + k));
+          drawBox(isHall ? 0.06 : 0.11, isHall ? 0.06 : 0.045, 0.02, pCol, pEm, 0.92, true);
           popMat();
         }
       }
@@ -9569,6 +9655,9 @@
       }
     }
     state.playing = false;
+    state.stormLinesTimer = 0;
+    const stEl = document.getElementById('storm-speed-fx');
+    if (stEl) stEl.style.display = 'none';
     stopBGM();
     stopAllSpeech();
     hideVoiceToasts();
