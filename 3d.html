@@ -788,6 +788,12 @@
     box-shadow: inset 0 0 78px rgba(239, 68, 68, 0.55);
     animation: ragePulse 0.72s infinite alternate;
   }
+  #cine-grade {
+    position: absolute; inset: 0; pointer-events: none; z-index: 6;
+    background:
+      radial-gradient(ellipse at 50% 44%, rgba(0,0,0,0) 46%, rgba(4,8,16,0.14) 78%, rgba(3,6,14,0.30) 100%),
+      linear-gradient(180deg, rgba(255,196,128,0.045) 0%, rgba(255,196,128,0) 24%, rgba(0,0,0,0) 74%, rgba(12,22,40,0.08) 100%);
+  }
   .move-tag {
     position: absolute; top: 90px; pointer-events: none; z-index: 11; display: none;
     padding: 2px 9px; font-size: 9px; font-weight: 900; font-style: italic;
@@ -1323,6 +1329,7 @@
   <div id="xray-fx"></div>
   <div id="storm-speed-fx"></div>
   <div id="storm-motion-blur"></div>
+  <div id="cine-grade"></div>
   <div id="low-hp-vignette"></div>
 
   <div id="hud">
@@ -2960,6 +2967,7 @@
   let gl = null;
   let ctx2d = null;
   let prog = null, loc = {};
+  let texAnisoExt = null;
   const meshes = {};
   const texCache = {};
 
@@ -3156,7 +3164,7 @@
 
     // 2. High-Density Smooth UV Sphere (diameter 1.0 -> radius 0.5)
     {
-      const lat = 20, lon = 28;
+      const lat = 26, lon = 38;
       const pos = [], norm = [], uv = [], idx = [];
       for (let y = 0; y <= lat; y++) {
         const v = y / lat, phi = v * Math.PI;
@@ -3181,7 +3189,7 @@
 
     // 2b. Tekken 7 Sculpted Male & Female Heads (orbital eye sockets, zygomatic cheekbones, sculpted mandible/chin, smooth normals)
     function buildSculptedHead(isFemale) {
-      const lat = 28, lon = 36;
+      const lat = 32, lon = 44;
       const pos = [], uv = [], idx = [];
       for (let y = 0; y <= lat; y++) {
         const vFrac = y / lat;
@@ -3287,7 +3295,7 @@
     }
 
     // Male Heroic V-Taper Torso (broad deltoid/lat spread -> ribcage -> tight athletic waist + chest/ab contour)
-    meshes.torsoMale = buildSculptedPart(18, 28, (t, c, s, py) => {
+    meshes.torsoMale = buildSculptedPart(22, 34, (t, c, s, py) => {
       const rx = t < 0.22
         ? 0.24 + (t / 0.22) * 0.30
         : (t < 0.78 ? 0.54 - Math.pow((t - 0.22) / 0.56, 1.15) * 0.20 : 0.34 + ((t - 0.78) / 0.22) * 0.03);
@@ -3299,7 +3307,7 @@
       return [c * rx, py, s * rz + pec + spine];
     });
     // Female Athletic Silhouette Torso (slender collarbone -> contoured upper chest -> tight waist -> hip flair)
-    meshes.torsoFemale = buildSculptedPart(18, 28, (t, c, s, py) => {
+    meshes.torsoFemale = buildSculptedPart(22, 34, (t, c, s, py) => {
       const rx = t < 0.20
         ? 0.20 + (t / 0.20) * 0.24
         : (t < 0.74 ? 0.44 - Math.sin(((t - 0.20) / 0.54) * Math.PI * 0.65) * 0.15 : 0.30 + ((t - 0.74) / 0.26) * 0.11);
@@ -3310,33 +3318,33 @@
       return [c * rx, py, s * rz + bust];
     });
     // Muscular Thigh (hip glute fullness + anterior quadriceps sweep -> knee taper)
-    meshes.limbThigh = buildSculptedPart(14, 22, (t, c, s, py) => {
+    meshes.limbThigh = buildSculptedPart(18, 28, (t, c, s, py) => {
       const quad = Math.sin(Math.pow(t, 0.8) * Math.PI) * 0.065;
       const base = 0.52 - t * 0.17 + quad;
       const zFront = (s > 0 && t > 0.15 && t < 0.75) ? s * Math.sin(((t - 0.15) / 0.60) * Math.PI) * 0.05 : 0;
       return [c * base * 0.96, py, s * base + zFront];
     });
     // Muscular Shin & Gastrocnemius Calf (posterior calf flare -> Achilles -> sleek ankle)
-    meshes.limbShin = buildSculptedPart(14, 22, (t, c, s, py) => {
+    meshes.limbShin = buildSculptedPart(18, 28, (t, c, s, py) => {
       const calfBulge = Math.exp(-Math.pow((t - 0.30) / 0.19, 2)) * 0.115;
       const r = 0.44 - t * 0.17 + calfBulge;
       const post = (s < 0) ? s * Math.exp(-Math.pow((t - 0.28) / 0.18, 2)) * 0.08 : 0;
       return [c * r * 0.94, py, s * r + post];
     });
     // Sculpted Deltoid/Bicep Upper Arm
-    meshes.limbBicep = buildSculptedPart(12, 20, (t, c, s, py) => {
+    meshes.limbBicep = buildSculptedPart(15, 24, (t, c, s, py) => {
       const belly = Math.sin(t * Math.PI) * 0.075;
       const r = 0.48 - t * 0.11 + belly;
       return [c * r, py, s * r + (s > 0 ? belly * 0.35 : 0)];
     });
     // Sculpted Forearm (meaty brachioradialis below elbow -> sleek wrist)
-    meshes.limbForearm = buildSculptedPart(12, 20, (t, c, s, py) => {
+    meshes.limbForearm = buildSculptedPart(15, 24, (t, c, s, py) => {
       const swell = Math.exp(-Math.pow((t - 0.24) / 0.22, 2)) * 0.095;
       const r = 0.44 - t * 0.16 + swell;
       return [c * r, py, s * r];
     });
     // Sculpted Combat Boot / Athletic Sneaker Silhouette (heel block + instep + toe box, front +Z)
-    meshes.bootMesh = buildSculptedPart(14, 22, (t, c, s, py) => {
+    meshes.bootMesh = buildSculptedPart(18, 28, (t, c, s, py) => {
       const col = t < 0.32 ? 1.0 : 1.0 + (t - 0.32) * 0.25;
       const rx = (0.34 - Math.abs(t - 0.55) * 0.08) * col;
       const rzTop = t < 0.38 ? 0.34 : 0.44;
@@ -3380,10 +3388,10 @@
       for (let i = 0; i < segs; i++) idx.push(bc, bc + i + 1, bc + i + 2);
       return makeBufferMesh(pos, norm, uv, idx);
     }
-    meshes.cyl = buildLathe(0.5, 0.5, 24);
-    meshes.taper = buildLathe(0.54, 0.36, 24);
-    meshes.cone = buildLathe(0.05, 0.52, 24);
-    meshes.skirt = buildLathe(0.28, 0.54, 24);
+    meshes.cyl = buildLathe(0.5, 0.5, 32);
+    meshes.taper = buildLathe(0.54, 0.36, 32);
+    meshes.cone = buildLathe(0.05, 0.52, 32);
+    meshes.skirt = buildLathe(0.28, 0.54, 32);
 
     // 4. Flat Front Circular Emblem Disc (radius 0.5 facing +Z)
     {
@@ -3398,8 +3406,16 @@
       meshes.disc = makeBufferMesh(pos, norm, uv, idx);
     }
 
+    // 4b. Ground Soft-Shadow Quad (unit XZ plane, +Y normal)
+    meshes.quad = makeBufferMesh(
+      [-0.5, 0,  0.5,   0.5, 0,  0.5,   0.5, 0, -0.5,  -0.5, 0, -0.5],
+      [0, 1, 0,  0, 1, 0,  0, 1, 0,  0, 1, 0],
+      [0, 0,  1, 0,  1, 1,  0, 1],
+      [0, 1, 2,  0, 2, 3]
+    );
+
     // 5. Razor-Tapered Curved 3D Anime Hair Blade (wide scalp root at y=-0.5 -> arching crescent -> needle tip at y=+0.5)
-    meshes.animeLock = buildSculptedPart(14, 12, (t, c, s, py) => {
+    meshes.animeLock = buildSculptedPart(18, 16, (t, c, s, py) => {
       const wProfile = Math.pow(t, 0.72);
       const rx = 0.008 + 0.49 * wProfile;
       const rz = 0.006 + 0.22 * Math.pow(t, 0.85);
@@ -3411,11 +3427,17 @@
 
   function initGraphics() {
     try {
-      gl = canvas.getContext('webgl', { antialias: true, alpha: false }) ||
-           canvas.getContext('experimental-webgl', { antialias: true, alpha: false });
+      gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' }) ||
+           canvas.getContext('experimental-webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     } catch (_) { gl = null; }
 
     if (gl) {
+      try {
+        texAnisoExt = gl.getExtension('EXT_texture_filter_anisotropic') ||
+                      gl.getExtension('WEBKIT_texture_filter_anisotropic') ||
+                      gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic') ||
+                      gl.getExtension('MOZ_EXT_texture_filter_anisotropic') || null;
+      } catch (_) { texAnisoExt = null; }
       const vs = `
         attribute vec3 aPos;
         attribute vec3 aNorm;
@@ -3502,6 +3524,8 @@
         uniform float uFogDensity;
         uniform float uSpec;
         uniform float uCharRim;
+        uniform float uAlpha;
+        uniform vec3 uSunColor;
         uniform vec4 uFlags;
         uniform sampler2D uTex;
         varying vec3 vNorm;
@@ -3513,10 +3537,15 @@
             return;
           }
           vec4 texSample = uFlags.x > 0.5 ? texture2D(uTex, vUV) : vec4(1.0);
-          if (uFlags.x > 0.5 && texSample.a < 0.25) discard;
+          if (uFlags.x > 0.5 && texSample.a < 0.02) discard;
           vec3 baseCol = uFlags.x > 0.5 ? texSample.rgb : uColor;
+          if (uFlags.z > 3.5) {
+            // Ground shadow pass: pure black with soft texture alpha, ignores lighting/fog
+            gl_FragColor = vec4(0.0, 0.0, 0.0, uAlpha * (uFlags.x > 0.5 ? texSample.a : 1.0));
+            return;
+          }
           if (uFlags.y > 0.5) {
-            gl_FragColor = vec4(baseCol + uEmissive, 1.0);
+            gl_FragColor = vec4(baseCol + uEmissive, uAlpha);
             return;
           }
           float nLen = max(length(vNorm), 0.0001);
@@ -3536,105 +3565,123 @@
           vec3 l = uLightDir / max(length(uLightDir), 0.001);
           vec3 lFillV = vec3(-l.x * 0.85, 0.34, -0.58);
           vec3 lFill = lFillV / max(length(lFillV), 0.001);
-          vec3 lRimV = vec3(-l.x * 0.35, 0.45, -0.82);
-          vec3 lRim = lRimV / max(length(lRimV), 0.001);
           vec3 vVec = uCamPos - vWorld;
           vec3 v = vVec / max(length(vVec), 0.001);
 
           vec3 hVec = l + v;
           vec3 h = hVec / max(length(hVec), 0.001);
-          float ndl = dot(n, l);
+          float ndlRaw = dot(n, l);
+          float ndl = max(ndlRaw, 0.0);
           float ndv = max(dot(n, v), 0.001);
           float ndh = max(dot(n, h), 0.0001);
           float rimBase = max(1.0 - ndv, 0.0001);
-          float hemiMix = n.y * 0.5 + 0.5;
-          vec3 hemi = mix(uGroundColor * 0.72, uSkyColor * 0.94, hemiMix);
-          float fillDiff = max(dot(n, lFill), 0.0) * 0.40;
-          float backRim = max(dot(n, lRim), 0.0) * pow(rimBase, 2.4);
+          float hemiMix = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
 
+          // Physically based material classification
+          float isMetal = (mType > 2.5) ? 1.0 : 0.0;
+          float isSkin = ((mType > 0.5) && (mType < 1.5)) ? 1.0 : 0.0;
+          float isHair = ((mType > 1.5) && (mType < 2.5)) ? 1.0 : 0.0;
+          float isCloth = (1.0 - isMetal) * (1.0 - isSkin) * (1.0 - isHair);
+
+          float rough = mix(0.96, 0.22, clamp(uSpec, 0.0, 1.0));
+          if (isSkin > 0.5) rough = 0.58;
+          if (isHair > 0.5) rough = 0.40;
+          if (isMetal > 0.5) rough = 0.24;
+
+          // GGX specular distribution + Smith geometry + Schlick Fresnel
+          float a2 = rough * rough;
+          a2 = a2 * a2;
+          float dDen = ndh * ndh * (a2 - 1.0) + 1.0;
+          float D = a2 / (3.14159 * dDen * dDen + 0.00001);
+          float k = (rough + 1.0) * (rough + 1.0) / 8.0;
+          float Gv = ndv / (ndv * (1.0 - k) + k);
+          float Gl = ndl / (ndl * (1.0 - k) + k);
+          float G = Gv * Gl;
+          float vdh = max(dot(v, h), 0.0);
+          vec3 F0 = isMetal > 0.5 ? baseCol : vec3(0.03, 0.03, 0.032);
+          vec3 F = F0 + (vec3(1.0) - F0) * pow(1.0 - vdh, 5.0);
+          vec3 specBRDF = (D * G) * F / (4.0 * ndv * max(ndl, 0.001) + 0.0001);
+          specBRDF = min(specBRDF, vec3(2.0));
+          vec3 kd = (vec3(1.0) - F) * (1.0 - isMetal);
+
+          // Sun key light with soft realistic terminator
+          float wrapAmt = isSkin * 0.42 + isCloth * 0.16 + isHair * 0.08;
+          float diffWrap = clamp((ndlRaw + wrapAmt) / (1.0 + wrapAmt), 0.0, 1.0);
+          float terminator = smoothstep(-0.18, 0.10, ndlRaw);
+          vec3 sunCol = uSunColor;
+          vec3 direct = sunCol * diffWrap * terminator;
+          vec3 directSpec = sunCol * specBRDF * terminator * 1.15;
+
+          // Hemisphere sky/ground ambient bounce
+          vec3 ambSky = uSkyColor * (0.52 + 0.48 * hemiMix);
+          vec3 ambGround = uGroundColor * 0.30 * (1.0 - hemiMix);
+          vec3 ambient = (ambSky + ambGround) * 0.68;
+          ambient *= mix(0.60, 1.0, smoothstep(-0.55, 0.15, n.y));
+
+          // Soft fill light
+          float fillD = max(dot(n, lFill), 0.0);
+          vec3 fill = mix(uSkyColor, vec3(1.0, 0.97, 0.92), 0.32) * fillD * 0.24;
+
+          // Point light (impact flash / rage aura)
           vec3 pVec = uPointPos - vWorld;
           float pDist = length(pVec);
-          float pAtt = 1.0 / (1.0 + 0.14 * pDist * pDist);
           vec3 pDir = pVec / max(pDist, 0.001);
-          float pDiff = max(dot(n, pDir), 0.0) * pAtt;
+          float pAtt = 1.0 / (1.0 + 0.10 * pDist * pDist);
+          float pNdl = max(dot(n, pDir), 0.0);
           vec3 pHalfV = pDir + v;
           vec3 pHalf = pHalfV / max(length(pHalfV), 0.001);
-          float pSpec = pow(max(dot(n, pHalf), 0.0001), 28.0) * pAtt * 0.38;
+          float pNdh = max(dot(n, pHalf), 0.0001);
+          float pDden = pNdh * pNdh * (a2 - 1.0) + 1.0;
+          float pD = a2 / (3.14159 * pDden * pDden + 0.00001);
+          vec3 point = uPointCol * (pNdl * pAtt * 1.10);
+          vec3 pointSpec = uPointCol * (pD * G * F / (4.0 * ndv * max(pNdl, 0.001) + 0.0001)) * pAtt * 1.15;
 
-          vec3 studioRim = mix(uSkyColor, vec3(0.68, 0.86, 1.0), 0.52) * (backRim * 0.72 + pow(rimBase, 3.6) * 0.22);
+          // Environment reflection for chrome / wet sheen
+          vec3 R = reflect(-v, n);
+          float envUp = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
+          vec3 envRefl = mix(uGroundColor * 0.55, uSkyColor * 1.15, envUp);
+          float fres = pow(1.0 - ndv, 3.0);
+          vec3 envSpec = envRefl * fres * (isMetal * 0.90 + isHair * 0.22 + isCloth * 0.08 + isSkin * 0.05);
 
-          vec3 col;
-          if (mType > 0.5 && mType < 1.5) {
-            // Naruto Storm Stylized Anime Cel + Warm Konoha SSS Skin Shader
-            float stormStep = smoothstep(-0.04, 0.07, ndl);
-            float wrap = clamp((ndl + 0.54) / 1.54, 0.0, 1.0);
-            float faceFill = max(dot(n, normalize(v + vec3(0.0, 0.22, 0.14))), 0.0) * 0.30;
-            float sssBand = smoothstep(-0.24, 0.06, ndl) * (1.0 - smoothstep(0.04, 0.38, ndl));
-            vec3 sssCol = vec3(0.62, 0.20, 0.10) * sssBand * 0.58;
-            vec3 shadowTint = vec3(0.86, 0.68, 0.72);
-            vec3 litTint = vec3(1.16, 1.09, 1.04);
-            vec3 skinTone = mix(shadowTint, litTint, mix(wrap, stormStep, uCharRim > 0.5 ? 0.80 : 0.48));
-            float specBroad = pow(ndh, 28.0) * (0.14 + uSpec * 0.38);
-            float specSweat = smoothstep(0.92, 0.97, ndh) * (0.18 + uSpec * 0.55);
-            vec3 skinRim = mix(uSkyColor, vec3(1.0, 0.86, 0.72), 0.58) * smoothstep(0.56, 0.84, rimBase) * 0.42;
-            vec3 direct = skinTone + sssCol + vec3(1.04, 0.96, 0.92) * faceFill + uGroundColor * fillDiff * 0.46 + uPointCol * pDiff;
-            col = baseCol * (hemi * 0.42 + direct * 0.92) + vec3(1.0, 0.96, 0.92) * (specBroad + specSweat + pSpec * 0.40) + skinRim + studioRim * 0.58 + uEmissive;
-          } else if (mType > 1.5 && mType < 2.5) {
-            // Naruto Storm Sharp Anime Hair / Silk Shader (Crisp Stepped Terminator + Twin Jagged Angel-Ring Gloss)
-            vec3 upRef = abs(n.x) < 0.85 ? vec3(1.0, 0.15, 0.0) : vec3(0.0, 0.15, 1.0);
-            vec3 rawTan = cross(n, upRef);
-            vec3 tHair = rawTan / max(length(rawTan), 0.001);
-            float tdoth = dot(tHair, h);
-            float sinTH = sqrt(max(0.0001, 1.0 - tdoth * tdoth));
-            float anisoPrimary = pow(sinTH, 30.0) * (0.34 + uSpec * 0.82);
-            float angelRing = exp(-pow((n.y - 0.36 + ndv * 0.14) / 0.085, 2.0)) * smoothstep(-0.14, 0.24, ndl) * 0.64;
-            float celHair = smoothstep(-0.05, 0.07, ndl);
-            float wrap = mix(clamp((ndl + 0.30) / 1.30, 0.0, 1.0), celHair, uCharRim > 0.5 ? 0.84 : 0.44);
-            vec3 hShade = mix(vec3(0.46, 0.48, 0.68), vec3(1.14, 1.10, 1.06), wrap);
-            vec3 anisoCol = mix(baseCol, vec3(1.0, 0.97, 0.92), 0.70);
-            col = baseCol * (hemi * 0.40 + hShade * 0.92 + uPointCol * pDiff) + anisoCol * (anisoPrimary + angelRing) + studioRim * 0.84 + uEmissive;
-          } else if (mType > 2.5) {
-            // Crisp Anime Metallic Chrome / Headband Protector / Weapon Glint Shader
-            float celM = smoothstep(-0.04, 0.08, ndl);
-            float wrap = mix(clamp((ndl + 0.20) / 1.20, 0.0, 1.0), celM, uCharRim > 0.5 ? 0.72 : 0.35);
-            float metalSpec = pow(ndh, 110.0) * 1.95 + smoothstep(0.93, 0.98, ndh) * 0.85;
-            float fresnelM = 0.25 + 0.75 * pow(rimBase, 3.0);
-            vec3 reflEnv = mix(uGroundColor * 0.58, uSkyColor * 1.20, clamp(reflect(-v, n).y * 0.5 + 0.5, 0.0, 1.0));
-            col = baseCol * (hemi * 0.30 + wrap * 0.48 + reflEnv * fresnelM * 0.85 + uPointCol * pDiff) + baseCol * (metalSpec + pSpec * 1.1) + vec3(1.0) * smoothstep(0.95, 0.99, ndh) * 0.90 + studioRim * 0.68 + uEmissive;
-          } else {
-            // Naruto Storm Two-Tone + Deep Fold Cel-Shaded Cloth & Sunlit Stage Shader
-            float wrap = clamp((ndl + 0.28) / 1.28, 0.0001, 1.0);
-            float celA = smoothstep(-0.05, 0.06, ndl);
-            float celDeep = smoothstep(-0.44, -0.32, ndl);
-            float celMix = mix(pow(wrap, 1.05), (celA * 0.74 + celDeep * 0.26), uCharRim > 0.5 ? 0.84 : 0.38);
-            vec3 shadowCool = mix(vec3(0.46, 0.50, 0.74), vec3(0.98, 0.94, 0.92), celDeep);
-            vec3 litCloth = mix(shadowCool, vec3(1.16, 1.12, 1.06), celMix);
-            float shininess = mix(16.0, 88.0, clamp(uSpec, 0.0, 1.0));
-            float specLobe = pow(ndh, shininess) * (0.12 + uSpec * 1.25);
-            vec3 specTint = mix(vec3(1.0), baseCol, clamp(uSpec * 0.48, 0.0, 0.48));
-            float fresnel = smoothstep(0.55, 0.84, rimBase);
-            vec3 clothSheen = mix(baseCol, vec3(0.95, 0.98, 1.0), 0.48) * fresnel * (0.28 + uSpec * 0.44);
-            vec3 fillCol = mix(uSkyColor, vec3(0.92, 0.96, 1.0), 0.5) * fillDiff * 0.48;
-            col = baseCol * (hemi * 0.42 + litCloth * 0.92 + fillCol + uPointCol * pDiff) + specTint * (specLobe + pSpec * uSpec) + clothSheen + studioRim * 0.76 + uEmissive;
-          }
-          // CyberConnect2 Storm Crisp Outer Manga Ink Contour (single-pass fragment contour, clean around eyes/nose)
+          // Skin subsurface scattering + backlit translucency
+          float sssBand = smoothstep(-0.34, 0.20, ndlRaw) * (1.0 - smoothstep(0.32, 0.90, ndlRaw));
+          vec3 sssCol = vec3(0.46, 0.075, 0.032) * sssBand * 0.42 * isSkin;
+          float backScatter = max(dot(-v, l), 0.0);
+          vec3 trans = vec3(0.52, 0.11, 0.045) * pow(backScatter, 3.0) * 0.24 * isSkin;
+
+          // Hair anisotropic glint
+          vec3 upRef = abs(n.x) < 0.85 ? vec3(1.0, 0.12, 0.0) : vec3(0.0, 0.12, 1.0);
+          vec3 rawTan = cross(n, upRef);
+          vec3 tHair = rawTan / max(length(rawTan), 0.001);
+          float tdoth = dot(tHair, h);
+          float sinTH = sqrt(max(0.0001, 1.0 - tdoth * tdoth));
+          float hairGlint = pow(sinTH, 48.0) * (0.42 + uSpec * 0.55) * isHair;
+          vec3 hairSpec = mix(vec3(1.0, 0.95, 0.88), baseCol, 0.35) * hairGlint;
+
+          // Cloth sheen on fabric
+          vec3 sheen = mix(baseCol, vec3(1.0, 0.99, 0.96), 0.55) * pow(1.0 - ndv, 4.0) * (0.16 + uSpec * 0.30) * isCloth;
+
+          vec3 col = baseCol * (direct + ambient + fill + point) * kd
+                   + directSpec + pointSpec + envSpec + sssCol + trans + hairSpec + sheen + uEmissive;
+
+          // Subtle realistic rim light on fighters
           if (uCharRim > 0.5) {
-            float loEdge = (mType > 0.5 && mType < 1.5) ? 0.77 : 0.68;
-            float hiEdge = (mType > 0.5 && mType < 1.5) ? 0.89 : 0.80;
-            float inkEdge = smoothstep(loEdge, hiEdge, rimBase);
-            float inkAmt = (mType > 0.5 && mType < 1.5) ? 0.40 : 0.94;
-            vec3 inkTint = baseCol * 0.10 + vec3(0.015, 0.018, 0.045);
-            col = mix(col, inkTint, inkEdge * inkAmt);
+            float rim = pow(1.0 - ndv, 3.0) * smoothstep(-0.15, 0.65, ndlRaw);
+            col += mix(vec3(0.55, 0.72, 1.0), vec3(1.0, 0.86, 0.68), 0.35) * rim * 0.18;
           }
-          // Vibrant Storm Anime Color Pop + Filmic ACES Tone Mapping
-          float luma = dot(col, vec3(0.299, 0.587, 0.114));
-          col = max(vec3(0.0), mix(vec3(luma), col, 1.26));
-          col *= 1.09;
+
+          // Filmic ACES tone mapping + subtle cinematic grade
+          col *= 1.05;
           col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+          float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+          vec3 coolShadow = vec3(0.97, 0.99, 1.05);
+          vec3 warmHigh = vec3(1.04, 1.01, 0.96);
+          col *= mix(coolShadow, warmHigh, smoothstep(0.10, 0.72, luma));
           col = clamp(col, 0.0, 1.0);
+
           float d = length(vWorld - uCamPos);
-          float fog = clamp(1.0 - exp(-max(0.0, d - 6.0) * uFogDensity), 0.0, 0.78);
-          gl_FragColor = vec4(mix(col, uFogColor, fog), 1.0);
+          float fog = clamp(1.0 - exp(-max(0.0, d - 5.0) * uFogDensity), 0.0, 0.85);
+          gl_FragColor = vec4(mix(col, uFogColor, fog), uAlpha);
         }
       `;
       function comp(type, src) {
@@ -3685,6 +3732,8 @@
         uPointCol: gl.getUniformLocation(prog, 'uPointCol'),
         uFogColor: gl.getUniformLocation(prog, 'uFogColor'),
         uFogDensity: gl.getUniformLocation(prog, 'uFogDensity'),
+        uSunColor: gl.getUniformLocation(prog, 'uSunColor'),
+        uAlpha: gl.getUniformLocation(prog, 'uAlpha'),
         uSpec: gl.getUniformLocation(prog, 'uSpec'),
         uCharRim: gl.getUniformLocation(prog, 'uCharRim'),
         uTex: gl.getUniformLocation(prog, 'uTex')
@@ -3692,6 +3741,8 @@
 
       buildPrimitives();
       gl.uniform1f(loc.uCharRim, 0.0);
+      if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
+      if (loc.uSunColor) gl.uniform3f(loc.uSunColor, 1.12, 1.05, 0.96);
       if (loc.uSkinned) gl.uniform1f(loc.uSkinned, 0.0);
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.CULL_FACE);
@@ -3749,7 +3800,7 @@
     }
 
     const isTouchCompact = width <= 960 || window.innerWidth <= 960 || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
-    const maxDpr = gfxUltra ? (isTouchCompact ? 1.65 : 2.0) : 1.0;
+    const maxDpr = gfxUltra ? (isTouchCompact ? 1.85 : 2.0) : 1.0;
     const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
@@ -4182,6 +4233,7 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    applyTextureQuality(sz, sz);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     texCache[key] = tex;
     return tex;
@@ -4293,6 +4345,7 @@
               gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
               gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
               gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+              applyTextureQuality(img.naturalWidth, img.naturalHeight);
               gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
               entry.tex = tex;
             }
@@ -4414,6 +4467,25 @@
     }
   }
 
+  // Crisp distant textures: mipmaps on power-of-two surfaces + anisotropic filtering
+  function applyTextureQuality(w, h) {
+    if (!gl) return;
+    try {
+      const isPot = (n) => n > 0 && (n & (n - 1)) === 0;
+      if (isPot(w) && isPot(h)) {
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      } else {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      }
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      if (texAnisoExt) {
+        const maxA = gl.getParameter(texAnisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1;
+        gl.texParameterf(gl.TEXTURE_2D, texAnisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, maxA));
+      }
+    } catch (_) {}
+  }
+
   function createCanvasTex(key, w, h, drawFn, repeat) {
     if (!gl) return null;
     if (texCache[key]) return texCache[key];
@@ -4429,6 +4501,7 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    applyTextureQuality(w, h);
     texCache[key] = tex;
     return tex;
   }
@@ -5408,13 +5481,60 @@
     drawPrim('cube', w, h, d, bgHex || '#1b4d8a', null, 0.1, tex, true, [line1, line2]);
   }
 
+  // Soft alpha-blended radial contact shadow (realistic grounding, no hard black discs)
+  function getSoftShadowTexture() {
+    return createCanvasTex('soft_shadow', 128, 128, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      const grad = g.createRadialGradient(w * 0.5, h * 0.5, 0, w * 0.5, h * 0.5, w * 0.5);
+      grad.addColorStop(0.0, 'rgba(0,0,0,0.95)');
+      grad.addColorStop(0.38, 'rgba(0,0,0,0.68)');
+      grad.addColorStop(0.68, 'rgba(0,0,0,0.28)');
+      grad.addColorStop(0.88, 'rgba(0,0,0,0.08)');
+      grad.addColorStop(1.0, 'rgba(0,0,0,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, w, h);
+    });
+  }
+
+  function drawSoftShadowQuad(x, z, sx, sz, alpha) {
+    if (!gl || !meshes.quad) return;
+    disableSkinAttribs();
+    const m = meshes.quad;
+    if (lastBoundMesh !== m) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.n); gl.enableVertexAttribArray(loc.aNorm); gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+      if (loc.aUV >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, m.u); gl.enableVertexAttribArray(loc.aUV); gl.vertexAttribPointer(loc.aUV, 2, gl.FLOAT, false, 0, 0); }
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i);
+      lastBoundMesh = m;
+    }
+    const model = M4.scale(M4.translate(topMat(), x, 0.030, z), sx, 1, sz);
+    gl.uniformMatrix4fv(loc.uModel, false, model);
+    gl.uniformMatrix4fv(loc.uMVP, false, M4.mul(vpMat, model));
+    gl.uniform3f(loc.uColor, 0.0, 0.0, 0.0);
+    gl.uniform3f(loc.uEmissive, 0.0, 0.0, 0.0);
+    gl.uniform1f(loc.uSpec, 0.0);
+    if (loc.uCharRim) gl.uniform1f(loc.uCharRim, 0.0);
+    if (loc.uAlpha) gl.uniform1f(loc.uAlpha, alpha);
+    const tex = getSoftShadowTexture();
+    if (tex) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      if (loc.uTex) gl.uniform1i(loc.uTex, 0);
+      if (loc.uFlags) gl.uniform4f(loc.uFlags, 1.0, 0.0, 4.0, 0.0);
+    } else {
+      if (loc.uFlags) gl.uniform4f(loc.uFlags, 0.0, 0.0, 4.0, 0.0);
+    }
+    gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
+    if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
+  }
+
   /* ============================================================
      4. STAGE & PRO-LEVEL REALISTIC PBR 3D FIGHTER RENDERING
      ============================================================ */
   const STAGE_ENV = {
-    basketball: { sky: '#3fa7ff', ground: '#9e7446', fog: '#d9efff', fogDens: 0.0072, light: [-0.45, 0.92, 0.65], ptPos: [0, 7.5, -2], ptCol: [0.64, 0.50, 0.34] },
-    playground: { sky: '#48b4ff', ground: '#6d9b4e', fog: '#dbf4ff', fogDens: 0.0072, light: [-0.50, 0.92, 0.62], ptPos: [0, 7.5, -2], ptCol: [0.56, 0.46, 0.32] },
-    prayerhall: { sky: '#ffdb99', ground: '#ad7140', fog: '#422312', fogDens: 0.0090, light: [ 0.0,  0.90, 0.68], ptPos: [0, 5.2, -9.5], ptCol: [1.48, 0.98, 0.48] }
+    basketball: { sky: '#4a9fe8', ground: '#8d6b47', fog: '#d7e8f5', fogDens: 0.0060, light: [-0.42, 0.88, 0.58], sunCol: [1.32, 1.18, 0.98], ptPos: [0, 7.5, -2], ptCol: [0.64, 0.52, 0.36] },
+    playground: { sky: '#55abe4', ground: '#658449', fog: '#dbeaf2', fogDens: 0.0062, light: [-0.47, 0.88, 0.55], sunCol: [1.28, 1.16, 0.96], ptPos: [0, 7.5, -2], ptCol: [0.56, 0.48, 0.34] },
+    prayerhall: { sky: '#eccb96', ground: '#9a734a', fog: '#3b2a1c', fogDens: 0.0084, light: [ 0.0,  0.90, 0.68], sunCol: [1.48, 1.10, 0.66], ptPos: [0, 5.2, -9.5], ptCol: [1.42, 0.98, 0.52] }
   };
 
   function renderTree3D(tx, tz) {
@@ -6993,19 +7113,21 @@
     setToonStyle(false, 0);
     setMatType('cloth');
     const shScale = Math.max(0.48, 1.18 - f.y * 0.22);
-    pushMat(M4.translate(topMat(), f.x, 0.022, f.z));
-    if (gfxUltra) {
-      drawCyl(1.36 * shScale, 0.008, 1.18 * shScale, '#161b28', null, 0.02, true);
-      pushMat(M4.translate(topMat(), 0, 0.004, 0));
-      drawCyl(0.96 * shScale, 0.008, 0.84 * shScale, '#06080e', null, 0.02, true);
-      popMat();
-    } else {
+    if (gl && meshes.quad) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.disable(gl.CULL_FACE);
+      drawSoftShadowQuad(f.x, f.z, 1.88 * shScale, 1.58 * shScale, gfxUltra ? 0.70 : 0.60);
+      gl.enable(gl.CULL_FACE);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    } else if (gfxUltra) {
+      pushMat(M4.translate(topMat(), f.x, 0.022, f.z));
       drawCyl(1.18 * shScale, 0.012, 1.04 * shScale, '#090b12', null, 0.02, true);
+      popMat();
     }
-    if (f.y < 0.3) {
-      pushMat(M4.translate(topMat(), 0, 0.006, -0.24)); drawCyl(0.44 * shScale, 0.010, 0.50 * shScale, '#05060a', null, 0.02, true); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.006,  0.24)); drawCyl(0.44 * shScale, 0.010, 0.50 * shScale, '#05060a', null, 0.02, true); popMat();
-    }
+    pushMat(M4.translate(topMat(), f.x, 0.022, f.z));
     if (f.ganjaCharge >= 100 && !f.ganjaUsed && !f.ko) {
       const gp = 1.44 + Math.sin(time * 8) * 0.14;
       drawCyl(gp, 0.032, gp, '#10b981', '#38bdf8', 0.85, true);
@@ -9119,9 +9241,15 @@
       if (loc.uVP) gl.uniformMatrix4fv(loc.uVP, false, vpMat);
       if (loc.uOutline) gl.uniform1f(loc.uOutline, 0.0);
       if (loc.uFlags) gl.uniform4f(loc.uFlags, 0.0, 0.0, 0.0, 0.0);
+      if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
+      if (loc.uCharRim) gl.uniform1f(loc.uCharRim, 0.0);
       if (loc.uSpec) gl.uniform1f(loc.uSpec, 0.12);
 
       if (loc.uLightDir) gl.uniform3f(loc.uLightDir, env.light[0], env.light[1], env.light[2]);
+      if (loc.uSunColor) {
+        const sc = env.sunCol || [1.15, 1.08, 0.98];
+        gl.uniform3f(loc.uSunColor, sc[0], sc[1], sc[2]);
+      }
       if (loc.uSkyColor) gl.uniform3f(loc.uSkyColor, sky[0], sky[1], sky[2]);
       if (loc.uGroundColor) gl.uniform3f(loc.uGroundColor, gnd[0], gnd[1], gnd[2]);
       if (loc.uCamPos) gl.uniform3f(loc.uCamPos, state.camPos[0], state.camPos[1], state.camPos[2]);
