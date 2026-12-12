@@ -3578,7 +3578,7 @@
           float hemiMix = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
 
           // Physically based material classification
-          float isMetal = (mType > 2.5) ? 1.0 : 0.0;
+          float isMetal = ((mType > 2.5) && (mType < 3.5)) ? 1.0 : 0.0;
           float isSkin = ((mType > 0.5) && (mType < 1.5)) ? 1.0 : 0.0;
           float isHair = ((mType > 1.5) && (mType < 2.5)) ? 1.0 : 0.0;
           float isEye = (mType > 4.5) ? 1.0 : 0.0;
