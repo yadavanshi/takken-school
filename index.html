@@ -3664,8 +3664,12 @@
           // Cloth sheen on fabric
           vec3 sheen = mix(baseCol, vec3(1.0, 0.99, 0.96), 0.55) * pow(1.0 - ndv, 4.0) * (0.16 + uSpec * 0.30) * isCloth;
 
+          // Corneal catchlight — the tiny wet sun glint that makes eyes read as alive
+          float eyeSun = pow(max(dot(reflect(-v, n), l), 0.0), 180.0) * isEye;
+          vec3 eyeGlint = vec3(1.0, 0.985, 0.95) * eyeSun * 1.65;
+
           vec3 col = baseCol * (direct + ambient + fill + point) * kd
-                   + directSpec + pointSpec + envSpec + sssCol + trans + hairSpec + sheen + uEmissive;
+                   + directSpec + pointSpec + envSpec + sssCol + trans + hairSpec + sheen + eyeGlint + uEmissive;
 
           // Subtle realistic rim light on fighters
           if (uCharRim > 0.5) {
@@ -3752,6 +3756,286 @@
     } else {
       ctx2d = canvas.getContext('2d');
     }
+  }
+
+  /* ============================================================
+     CINEMATIC POST-PROCESSING (ULTRA)
+     Scene -> HDR-ish FBO -> bloom pyramid -> FXAA + film grade
+     ============================================================ */
+  let postProg = null, postLoc = null;
+  let sceneFBO = null, sceneTex = null, sceneDepth = null;
+  let bloomFBO = [null, null], bloomTex = [null, null];
+  let postW = 0, postH = 0, bloomW = 0, bloomH = 0;
+  let postQuad = null, postFailed = false;
+
+  function postShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.warn('Post shader failed:', gl.getShaderInfoLog(s));
+      return null;
+    }
+    return s;
+  }
+
+  function initPostFX() {
+    if (!gl || postProg || postFailed) return;
+    const pvs = `
+      attribute vec2 aPos;
+      attribute vec2 aUV;
+      varying vec2 vUV;
+      void main() {
+        vUV = aUV;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
+    const pfs = `
+      precision mediump float;
+      varying vec2 vUV;
+      uniform sampler2D uScene;
+      uniform sampler2D uBloom;
+      uniform vec2 uTexel;
+      uniform float uTime;
+      uniform float uBloomStrength;
+      uniform float uMode;
+      uniform float uExposure;
+
+      float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+      vec3 fxaa(vec2 uv, vec2 texel) {
+        vec3 rgbM  = texture2D(uScene, uv).rgb;
+        vec3 rgbNW = texture2D(uScene, uv + vec2(-1.0, -1.0) * texel).rgb;
+        vec3 rgbNE = texture2D(uScene, uv + vec2( 1.0, -1.0) * texel).rgb;
+        vec3 rgbSW = texture2D(uScene, uv + vec2(-1.0,  1.0) * texel).rgb;
+        vec3 rgbSE = texture2D(uScene, uv + vec2( 1.0,  1.0) * texel).rgb;
+        float lumaM  = luma(rgbM);
+        float lumaNW = luma(rgbNW);
+        float lumaNE = luma(rgbNE);
+        float lumaSW = luma(rgbSW);
+        float lumaSE = luma(rgbSE);
+        float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
+        float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
+        if (lumaMax - lumaMin < max(0.035, lumaMax * 0.16)) return rgbM;
+        vec2 dir = vec2(-((lumaNW + lumaNE) - (lumaSW + lumaSE)),
+                         ((lumaNW + lumaSW) - (lumaNE + lumaSE)));
+        float reduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * 0.0625, 0.02);
+        float rcpMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);
+        dir = clamp(dir * rcpMin, vec2(-8.0), vec2(8.0)) * texel;
+        vec3 rgbA = 0.5 * (texture2D(uScene, uv + dir * (1.0 / 3.0 - 0.5)).rgb +
+                           texture2D(uScene, uv + dir * (2.0 / 3.0 - 0.5)).rgb);
+        vec3 rgbB = rgbA * 0.5 + 0.25 * (texture2D(uScene, uv + dir * -0.5).rgb +
+                                         texture2D(uScene, uv + dir * 0.5).rgb);
+        float lumaB = luma(rgbB);
+        return (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
+      }
+
+      void main() {
+        if (uMode < 0.5) {
+          vec2 h = uTexel * 0.5;
+          vec3 c = (texture2D(uScene, vUV + vec2(-h.x, -h.y)).rgb +
+                    texture2D(uScene, vUV + vec2( h.x, -h.y)).rgb +
+                    texture2D(uScene, vUV + vec2(-h.x,  h.y)).rgb +
+                    texture2D(uScene, vUV + vec2( h.x,  h.y)).rgb) * 0.25;
+          float br = smoothstep(0.58, 0.94, luma(c));
+          gl_FragColor = vec4(c * br, 1.0);
+          return;
+        }
+        if (uMode < 1.5) {
+          vec2 d = vec2(uTexel.x, 0.0);
+          vec3 c = texture2D(uScene, vUV).rgb * 0.227027;
+          c += (texture2D(uScene, vUV + d * 1.3846).rgb + texture2D(uScene, vUV - d * 1.3846).rgb) * 0.316216;
+          c += (texture2D(uScene, vUV + d * 3.2308).rgb + texture2D(uScene, vUV - d * 3.2308).rgb) * 0.070270;
+          gl_FragColor = vec4(c, 1.0);
+          return;
+        }
+        if (uMode < 2.5) {
+          vec2 d = vec2(0.0, uTexel.y);
+          vec3 c = texture2D(uScene, vUV).rgb * 0.227027;
+          c += (texture2D(uScene, vUV + d * 1.3846).rgb + texture2D(uScene, vUV - d * 1.3846).rgb) * 0.316216;
+          c += (texture2D(uScene, vUV + d * 3.2308).rgb + texture2D(uScene, vUV - d * 3.2308).rgb) * 0.070270;
+          gl_FragColor = vec4(c, 1.0);
+          return;
+        }
+
+        vec3 col = fxaa(vUV, uTexel);
+        vec3 bloom = texture2D(uBloom, vUV).rgb;
+        col += bloom * uBloomStrength;
+
+        col *= uExposure;
+        float l = luma(col);
+        col = mix(vec3(l), col, 1.10);
+        float shadows = 1.0 - smoothstep(0.08, 0.62, l);
+        col *= mix(vec3(0.965, 0.99, 1.045), vec3(1.035, 1.005, 0.965), 1.0 - shadows);
+        col = (col - 0.5) * 1.045 + 0.5;
+
+        vec2 q = vUV - 0.5;
+        float vig = 1.0 - smoothstep(0.24, 0.72, length(q) * 1.25);
+        col *= mix(0.72, 1.0, vig);
+
+        float grain = hash(vUV * vec2(1733.0, 977.0) + uTime * vec2(12.0, 7.0)) - 0.5;
+        col += grain * 0.015;
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+      }
+    `;
+    const vsObj = postShader(gl.VERTEX_SHADER, pvs);
+    const fsObj = postShader(gl.FRAGMENT_SHADER, pfs);
+    if (!vsObj || !fsObj) { postFailed = true; return; }
+    const p = gl.createProgram();
+    gl.attachShader(p, vsObj);
+    gl.attachShader(p, fsObj);
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.warn('Post link failed:', gl.getProgramInfoLog(p));
+      postFailed = true;
+      return;
+    }
+    postProg = p;
+    postLoc = {
+      aPos: gl.getAttribLocation(p, 'aPos'),
+      aUV: gl.getAttribLocation(p, 'aUV'),
+      uScene: gl.getUniformLocation(p, 'uScene'),
+      uBloom: gl.getUniformLocation(p, 'uBloom'),
+      uTexel: gl.getUniformLocation(p, 'uTexel'),
+      uTime: gl.getUniformLocation(p, 'uTime'),
+      uBloomStrength: gl.getUniformLocation(p, 'uBloomStrength'),
+      uMode: gl.getUniformLocation(p, 'uMode'),
+      uExposure: gl.getUniformLocation(p, 'uExposure')
+    };
+    postQuad = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, postQuad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+      -1, -1, 0, 0,
+       1, -1, 1, 0,
+      -1,  1, 0, 1,
+       1,  1, 1, 1
+    ]), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+  }
+
+  function makePostTex(w, h) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  function destroyPostTargets() {
+    if (sceneFBO) gl.deleteFramebuffer(sceneFBO);
+    if (sceneTex) gl.deleteTexture(sceneTex);
+    if (sceneDepth) gl.deleteRenderbuffer(sceneDepth);
+    for (let i = 0; i < 2; i++) {
+      if (bloomFBO[i]) gl.deleteFramebuffer(bloomFBO[i]);
+      if (bloomTex[i]) gl.deleteTexture(bloomTex[i]);
+    }
+    sceneFBO = sceneTex = sceneDepth = null;
+    bloomFBO = [null, null]; bloomTex = [null, null];
+    postW = postH = bloomW = bloomH = 0;
+  }
+
+  function ensurePostTargets() {
+    if (!gl || postFailed) return false;
+    if (!postProg) initPostFX();
+    if (!postProg) return false;
+    const W = canvas.width | 0, H = canvas.height | 0;
+    if (W < 2 || H < 2) return false;
+    if (W === postW && H === postH && sceneFBO && bloomFBO[0]) return true;
+    destroyPostTargets();
+    postW = W; postH = H;
+    bloomW = Math.max(1, W >> 2);
+    bloomH = Math.max(1, H >> 2);
+
+    sceneTex = makePostTex(W, H);
+    sceneFBO = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
+    sceneDepth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, sceneDepth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, W, H);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, sceneDepth);
+
+    let ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    for (let i = 0; i < 2 && ok; i++) {
+      bloomTex[i] = makePostTex(bloomW, bloomH);
+      bloomFBO[i] = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO[i]);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, bloomTex[i], 0);
+      ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    if (!ok) {
+      console.warn('Post FBO incomplete, using direct render');
+      destroyPostTargets();
+      postFailed = true;
+      return false;
+    }
+    return true;
+  }
+
+  function drawPostPass(mode, srcTex, texelX, texelY, timeSec) {
+    gl.useProgram(postProg);
+    gl.bindBuffer(gl.ARRAY_BUFFER, postQuad);
+    gl.enableVertexAttribArray(postLoc.aPos);
+    gl.vertexAttribPointer(postLoc.aPos, 2, gl.FLOAT, false, 16, 0);
+    if (postLoc.aUV >= 0) {
+      gl.enableVertexAttribArray(postLoc.aUV);
+      gl.vertexAttribPointer(postLoc.aUV, 2, gl.FLOAT, false, 16, 8);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, srcTex);
+    gl.uniform1i(postLoc.uScene, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    // Avoid sampling the texture that is currently attached to the render target
+    // (bright/horizontal/vertical passes never read the bloom input).
+    gl.bindTexture(gl.TEXTURE_2D, mode > 2.5 ? bloomTex[0] : sceneTex);
+    gl.uniform1i(postLoc.uBloom, 1);
+    gl.uniform2f(postLoc.uTexel, texelX, texelY);
+    gl.uniform1f(postLoc.uTime, timeSec || 0);
+    gl.uniform1f(postLoc.uBloomStrength, 0.42);
+    gl.uniform1f(postLoc.uExposure, 1.02);
+    gl.uniform1f(postLoc.uMode, mode);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  function renderPostFX(timeSec) {
+    if (!postProg || !sceneFBO) return;
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.depthMask(false);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO[0]);
+    gl.viewport(0, 0, bloomW, bloomH);
+    drawPostPass(0, sceneTex, 1 / postW, 1 / postH, timeSec);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO[1]);
+    gl.viewport(0, 0, bloomW, bloomH);
+    drawPostPass(1, bloomTex[0], 1 / bloomW, 1 / bloomH, timeSec);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO[0]);
+    gl.viewport(0, 0, bloomW, bloomH);
+    drawPostPass(2, bloomTex[1], 1 / bloomW, 1 / bloomH, timeSec);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    drawPostPass(3, sceneTex, 1 / canvas.width, 1 / canvas.height, timeSec);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+    lastBoundMesh = null;
   }
 
   let forceLandscape = true;
@@ -6621,6 +6905,15 @@
       };
     }
     if (f.sidestepTimer > 0) return { ...base, hipsY: 0.89, hipsRz: -f.sidestepDir * 0.18, torsoRx: 0.24, torsoRz: f.sidestepDir * 0.24, hipLx: -0.58, kneeLx: 0.84, hipRx: 0.44, kneeRx: 0.68 };
+    if (f.landTimer > 0 && f.walking === 0 && !f.crouching) {
+      const absorbT = Math.min(1, f.landTimer / 12);
+      const absorb = {
+        ...base, hipsY: 0.80, hipsRx: 0.10, hipsRy: 0.10, torsoRx: 0.24, headRx: 0.14,
+        hipLx: -0.60, kneeLx: 1.04, hipRx: -0.54, kneeRx: 0.96,
+        shLx: -0.92, shLz: 0.26, elLx: -1.20, shRx: -0.92, shRz: -0.26, elRx: -1.20
+      };
+      return mixPose(base, absorb, absorbT);
+    }
     if (f.walking !== 0) {
       return buildWalkPose(f, base);
     }
@@ -6925,7 +7218,9 @@
       const coatTrimCol = def.styleType === 'principal' ? '#1e2430' : (def.styleType === 'brawler' ? '#7f1d1d' : (def.styleType === 'akhilesh' ? '#f8fafc' : '#141822'));
       if (def.styleType !== 'brawler') {
         setMatType('silk');
-        pushMat(M4.translate(topMat(), 0, 0.015 + chestYOff, chestZ)); drawTaper(0.058, 0.30, 0.026, tieCol, null, 0.68); popMat();
+        pushMat(M4.rotX(M4.translate(topMat(), 0, 0.015 + chestYOff, chestZ), motionWave * 0.20 + Math.sin(time * 6.4 + (f.side || 1)) * 0.025));
+        drawTaper(0.058, 0.30, 0.026, tieCol, null, 0.68);
+        popMat();
         pushMat(M4.translate(topMat(), 0, 0.155 + chestYOff, chestZ + 0.004)); drawSphere(0.040, 0.038, 0.028, tieCol, null, 0.68); popMat();
         setMatType('metal');
         pushMat(M4.translate(topMat(), 0, 0.045 + chestYOff, chestZ + 0.016)); drawBevel(0.050, 0.013, 0.012, clipCol, def.styleType === 'it' ? '#7dd3fc' : null, 0.96, true); popMat();
@@ -7991,6 +8286,248 @@
   }
 
   /* ============================================================
+     GPU ATMOSPHERE PARTICLES — floating dust, footfall puffs,
+     landing clouds and sweat spray (point sprites, 1 draw call)
+     ============================================================ */
+  const FX_PARTICLE_MAX = 480;
+  let fxPointProg = null, fxPointLoc = null, fxPointBuffer = null, fxPointFailed = false;
+  let fxPointData = null;
+  const fxParticles = [];
+  let ambientDust = null;
+
+  function fxPointShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.warn('FX particle shader failed:', gl.getShaderInfoLog(s));
+      return null;
+    }
+    return s;
+  }
+
+  function initFXPointProgram() {
+    if (fxPointProg) return true;
+    if (!gl || fxPointFailed) return false;
+    const vs = `
+      attribute vec3 aPos;
+      attribute float aSize;
+      attribute vec3 aColor;
+      attribute float aAlpha;
+      uniform mat4 uVP;
+      uniform float uProjScale;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vec4 clip = uVP * vec4(aPos, 1.0);
+        gl_Position = clip;
+        gl_PointSize = clamp(aSize * uProjScale / max(clip.w, 0.12), 1.0, 56.0);
+        vColor = aColor;
+        vAlpha = aAlpha;
+      }
+    `;
+    const fs = `
+      precision mediump float;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vec2 pc = gl_PointCoord - vec2(0.5);
+        float d = length(pc) * 2.0;
+        float a = smoothstep(1.0, 0.08, d) * vAlpha;
+        if (a < 0.008) discard;
+        gl_FragColor = vec4(vColor, a);
+      }
+    `;
+    const vsObj = fxPointShader(gl.VERTEX_SHADER, vs);
+    const fsObj = fxPointShader(gl.FRAGMENT_SHADER, fs);
+    if (!vsObj || !fsObj) { fxPointFailed = true; return false; }
+    const p = gl.createProgram();
+    gl.attachShader(p, vsObj);
+    gl.attachShader(p, fsObj);
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.warn('FX particle link failed:', gl.getProgramInfoLog(p));
+      fxPointFailed = true;
+      return false;
+    }
+    try {
+      const psr = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
+      if (!psr || psr[1] < 2) { fxPointFailed = true; return false; }
+    } catch (_) {}
+    fxPointProg = p;
+    fxPointLoc = {
+      aPos: gl.getAttribLocation(p, 'aPos'),
+      aSize: gl.getAttribLocation(p, 'aSize'),
+      aColor: gl.getAttribLocation(p, 'aColor'),
+      aAlpha: gl.getAttribLocation(p, 'aAlpha'),
+      uVP: gl.getUniformLocation(p, 'uVP'),
+      uProjScale: gl.getUniformLocation(p, 'uProjScale')
+    };
+    fxPointBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, fxPointBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, FX_PARTICLE_MAX * 8 * 4, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    fxPointData = new Float32Array(FX_PARTICLE_MAX * 8);
+    return true;
+  }
+
+  function ensureAmbientDust() {
+    if (ambientDust) return;
+    ambientDust = [];
+    const count = gfxUltra ? 34 : 16;
+    for (let i = 0; i < count; i++) {
+      ambientDust.push({
+        bx: (Math.random() - 0.5) * 13.2,
+        by: 0.3 + Math.random() * 4.6,
+        bz: (Math.random() - 0.5) * 11.4,
+        ax: 0.25 + Math.random() * 0.75,
+        ay: 0.12 + Math.random() * 0.45,
+        az: 0.25 + Math.random() * 0.75,
+        sx: 0.18 + Math.random() * 0.42,
+        sy: 0.12 + Math.random() * 0.34,
+        sz: 0.18 + Math.random() * 0.42,
+        ph: Math.random() * Math.PI * 2,
+        size: 0.012 + Math.random() * 0.030,
+        alpha: 0.075 + Math.random() * 0.105
+      });
+    }
+  }
+
+  function spawnDustPuff(x, y, z, count, power, colorHex, sizeScale) {
+    ensureAmbientDust();
+    const c = hexToRgb(colorHex || '#cbbfa8');
+    const n = Math.max(1, Math.min(14, count | 0));
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.018 + Math.random() * 0.052) * (power || 1);
+      const life = 20 + Math.random() * 18;
+      fxParticles.push({
+        kind: 'dust',
+        x: x + (Math.random() - 0.5) * 0.28,
+        y: (y || 0.035) + Math.random() * 0.08,
+        z: z + (Math.random() - 0.5) * 0.28,
+        vx: Math.cos(a) * sp,
+        vy: (0.006 + Math.random() * 0.018) * (power || 1),
+        vz: Math.sin(a) * sp,
+        life, maxLife: life,
+        size: (0.085 + Math.random() * 0.085) * (sizeScale || 1),
+        grow: (0.0022 + Math.random() * 0.0028) * (sizeScale || 1),
+        gravity: -0.00045,
+        drag: 0.90,
+        color: [c[0] * 0.92, c[1] * 0.92, c[2] * 0.92],
+        alpha: 0.16 + Math.random() * 0.16
+      });
+    }
+    if (fxParticles.length > FX_PARTICLE_MAX - 24) {
+      fxParticles.splice(0, fxParticles.length - (FX_PARTICLE_MAX - 24));
+    }
+  }
+
+  function spawnFootstepDust(x, z, stageId) {
+    const col = stageId === 'basketball' ? '#e8d4ae' : (stageId === 'prayerhall' ? '#e5d2b0' : '#c9b894');
+    spawnDustPuff(x, 0.03, z, 3 + (Math.random() < 0.5 ? 1 : 0), 0.55, col, 0.72);
+  }
+
+  function spawnSweatSpray(x, y, z, dx, dz, power) {
+    ensureAmbientDust();
+    const n = 6 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < n; i++) {
+      const spread = (Math.random() - 0.5) * 0.9;
+      const sp = (0.045 + Math.random() * 0.085) * (power || 1);
+      const life = 14 + Math.random() * 14;
+      fxParticles.push({
+        kind: 'sweat',
+        x, y: y + (Math.random() - 0.5) * 0.22, z,
+        vx: (dx || 1) * sp + spread * 0.05,
+        vy: 0.015 + Math.random() * 0.065,
+        vz: (dz || 0) * sp + spread * 0.05,
+        life, maxLife: life,
+        size: 0.026 + Math.random() * 0.030,
+        grow: 0,
+        gravity: -0.0058,
+        drag: 0.985,
+        color: [0.72, 0.84, 0.96],
+        alpha: 0.38 + Math.random() * 0.26
+      });
+    }
+    if (fxParticles.length > FX_PARTICLE_MAX - 16) {
+      fxParticles.splice(0, fxParticles.length - (FX_PARTICLE_MAX - 16));
+    }
+  }
+
+  function updateAndDrawFX(dtScale, timeSec, showAmbient) {
+    if (!gl || !initFXPointProgram()) return;
+    ensureAmbientDust();
+    const s = Math.min(Math.max(dtScale, 0.05), 2.5);
+    for (let i = fxParticles.length - 1; i >= 0; i--) {
+      const p = fxParticles[i];
+      p.life -= s;
+      if (p.life <= 0) { fxParticles.splice(i, 1); continue; }
+      p.x += p.vx * s; p.y += p.vy * s; p.z += p.vz * s;
+      const dr = Math.pow(p.drag, s);
+      p.vx *= dr; p.vz *= dr;
+      p.vy = p.vy * dr + p.gravity * s;
+      p.size += (p.grow || 0) * s;
+    }
+
+    let n = 0;
+    if (showAmbient) {
+      const isHall = state.stageId === 'prayerhall';
+      const ar = isHall ? 1.0 : 0.82, ag = isHall ? 0.84 : 0.90, ab = isHall ? 0.52 : 1.0;
+      for (let i = 0; i < ambientDust.length && n < FX_PARTICLE_MAX; i++) {
+        const d = ambientDust[i];
+        const x = d.bx + Math.sin(timeSec * d.sx + d.ph) * d.ax;
+        const y = d.by + Math.sin(timeSec * d.sy + d.ph * 2.1) * d.ay;
+        const z = d.bz + Math.cos(timeSec * d.sz + d.ph) * d.az;
+        const twinkle = 0.55 + 0.45 * Math.sin(timeSec * 0.9 + d.ph * 3.3);
+        const o = n * 8;
+        fxPointData[o] = x; fxPointData[o + 1] = y; fxPointData[o + 2] = z;
+        fxPointData[o + 3] = d.size;
+        fxPointData[o + 4] = ar; fxPointData[o + 5] = ag; fxPointData[o + 6] = ab;
+        fxPointData[o + 7] = d.alpha * twinkle;
+        n++;
+      }
+    }
+    for (let i = 0; i < fxParticles.length && n < FX_PARTICLE_MAX; i++) {
+      const p = fxParticles[i];
+      const t = Math.max(0, p.life / p.maxLife);
+      const o = n * 8;
+      fxPointData[o] = p.x; fxPointData[o + 1] = p.y; fxPointData[o + 2] = p.z;
+      fxPointData[o + 3] = p.size;
+      fxPointData[o + 4] = p.color[0]; fxPointData[o + 5] = p.color[1]; fxPointData[o + 6] = p.color[2];
+      fxPointData[o + 7] = p.alpha * Math.pow(t, 0.72);
+      n++;
+    }
+    if (n <= 0) return;
+
+    gl.useProgram(fxPointProg);
+    gl.bindBuffer(gl.ARRAY_BUFFER, fxPointBuffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, fxPointData.subarray(0, n * 8));
+    const stride = 8 * 4;
+    gl.enableVertexAttribArray(fxPointLoc.aPos);
+    gl.vertexAttribPointer(fxPointLoc.aPos, 3, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(fxPointLoc.aSize);
+    gl.vertexAttribPointer(fxPointLoc.aSize, 1, gl.FLOAT, false, stride, 12);
+    gl.enableVertexAttribArray(fxPointLoc.aColor);
+    gl.vertexAttribPointer(fxPointLoc.aColor, 3, gl.FLOAT, false, stride, 16);
+    gl.enableVertexAttribArray(fxPointLoc.aAlpha);
+    gl.vertexAttribPointer(fxPointLoc.aAlpha, 1, gl.FLOAT, false, stride, 28);
+    gl.uniformMatrix4fv(fxPointLoc.uVP, false, vpMat);
+    gl.uniform1f(fxPointLoc.uProjScale, canvas.height * 1.12);
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.drawArrays(gl.POINTS, 0, n);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.disableVertexAttribArray(fxPointLoc.aSize);
+    gl.disableVertexAttribArray(fxPointLoc.aColor);
+    gl.disableVertexAttribArray(fxPointLoc.aAlpha);
+    lastBoundMesh = null;
+  }
+
+  /* ============================================================
      5. INPUTS, GAME STATE & TEKKEN COMBAT ENGINE
      ============================================================ */
   const ARENA_RADIUS = 7.1;
@@ -8196,7 +8733,7 @@
       move: null, moveTimer: 0, hitDone: false, queuedMove: null, whooshFired: false,
       hitstun: 0, blockstun: 0, wallSplat: 0, lastHitLevel: 'mid', hitDir: 1,
       crouching: false, guarding: false, walking: 0, walkCycle: 0, walkDir: 1, walkRate: 1,
-      sidestepTimer: 0, sidestepDir: 0,
+      sidestepTimer: 0, sidestepDir: 0, landTimer: 0,
       comboHits: 0, comboDmg: 0, comboResetTimer: 0,
       ko: false, koTimer: 0, koLanded: false, victory: false, aiCool: 42,
       joints: { ...ZERO_JOINTS, torsoRx: 0.08, torsoRy: 0.26 }
@@ -8676,6 +9213,7 @@
       if (jp[map.down]) startSidestep(f, 1);
       if (jp[map.jump] && f.y <= 0.05) {
         f.vy = 0.29; SFX.jump(panOf(f.x));
+        spawnDustPuff(f.x, 0.03, f.z, 3, 0.5, '#cbbfa8', 0.62);
         netEmit({ type: 'ev', k: 'sfx', n: 'jump', p: panOf(f.x) });
       }
     }
@@ -8754,6 +9292,7 @@
 
   function emitImpactFX(o) {
     if (o.cnt) spawnSparks(o.x, o.y, o.z, o.col, o.cnt, o.spd);
+    if (o.sweat) spawnSweatSpray(o.x, o.y, o.z, o.sdx || 0, o.sdz || 0, o.sweat);
     if (o.swR) spawnShockwave(o.x, o.y, o.z, o.col, o.swR);
     if (o.shk) state.shake = Math.max(state.shake, o.shk);
     if ((o.cnt && o.cnt >= 14) || (o.swR && o.swR >= 1.5)) {
@@ -8818,6 +9357,8 @@
     def.hitDir = (m.pose === 'lp' || m.pose === 'midkick') ? -1 : 1;
     if (m.launch > 0 || def.y > 0.1) def.vy = Math.max(m.launch, def.y > 0.1 ? 0.22 : 0);
     def.vx = fx * m.push * 0.22; def.vz = fz * m.push * 0.22;
+    const sweatPower = m.isRageArt ? 1.75 : (isCounter ? 1.35 : 1.0);
+    const hitSweat = (m.dmg >= 10 || m.isRageArt || m.level === 'throw' || isCounter) ? sweatPower : 0;
 
     def.comboHits++; def.comboDmg += finalDmg; def.comboResetTimer = 70;
     if (!att.ganjaUsed) att.ganjaCharge = Math.min(100, att.ganjaCharge + 16);
@@ -8843,7 +9384,7 @@
       swR: m.isRageArt ? 2.4 : (m.dmg >= 13 ? 1.55 : 0.95),
       shk: m.isRageArt ? 0.42 : m.dmg >= 14 ? 0.22 : 0.11,
       sfx: sfxMain, sfx2: isCounter ? 'counter' : '', p: hPan,
-      call: callTxt, cls: callCls
+      call: callTxt, cls: callCls, sweat: hitSweat, sdx: fx, sdz: fz
     });
 
     if (m.dmg >= 14 || m.electric || m.isRageArt || m.level === 'throw') {
@@ -8868,7 +9409,8 @@
       cnt: isFinisher ? 34 : 14, spd: isFinisher ? 0.30 : 0.19,
       swR: isFinisher ? 2.6 : 1.1, shk: isFinisher ? 0.45 : 0.14,
       sfx: sndName || '', p: panOf(hx),
-      call: isFinisher ? 'X-RAY! BONE BREAKER -25% HP!' : '', cls: isFinisher ? 'rage' : ''
+      call: isFinisher ? 'X-RAY! BONE BREAKER -25% HP!' : '', cls: isFinisher ? 'rage' : '',
+      sweat: isFinisher ? 2.0 : 1.15, sdx: fx, sdz: fz
     });
     if (isFinisher) {
       def.vx = fx * 0.34; def.vz = fz * 0.34;
@@ -8896,6 +9438,7 @@
     if (f.hitstun > 0) f.hitstun = Math.max(0, f.hitstun - dtScale);
     if (f.blockstun > 0) f.blockstun = Math.max(0, f.blockstun - dtScale);
     if (f.wallSplat > 0) f.wallSplat = Math.max(0, f.wallSplat - dtScale);
+    if (f.landTimer > 0) f.landTimer = Math.max(0, f.landTimer - dtScale);
 
     if (f.sidestepTimer > 0) {
       f.sidestepTimer -= dtScale;
@@ -8963,7 +9506,7 @@
       f.walkCycle = prevWc + dtScale * WALK_OMEGA * (f.def.speedMul || 1) * (f.walkRate || 1);
       if (Math.floor(prevWc / Math.PI) !== Math.floor(f.walkCycle / Math.PI)) {
         SFX.footstep(panOf(f.x), state.stageId, f.def.styleType);
-        spawnSparks(f.x, 0.04, f.z, '#cbd5e1', 2, 0.05);
+        spawnFootstepDust(f.x, f.z, state.stageId);
       }
     }
 
@@ -8971,6 +9514,7 @@
       f.koTimer = (f.koTimer || 0) + dtScale;
       if (!f.koLanded && f.koTimer >= 8 && f.y <= 0.05) {
         f.koLanded = true;
+        spawnDustPuff(f.x, 0.035, f.z, 11, 1.6, '#d8c8aa', 1.35);
         triggerImpactFX({ x: f.x, y: 0.08, z: f.z, col: '#cbd5e1', cnt: 12, spd: 0.14, swR: 1.05, shk: 0.14, sfx: 'bodyFall', st: state.stageId, p: panOf(f.x) });
       }
     }
@@ -8979,9 +9523,13 @@
     f.vx *= Math.pow(0.82, dtScale); f.vz *= Math.pow(0.82, dtScale);
 
     if (f.y > 0 || f.vy !== 0) {
+      const prevVy = f.vy;
       f.y += f.vy * dtScale; f.vy -= 0.017 * dtScale;
       if (f.y <= 0) {
+        const landV = Math.max(0, -prevVy);
         f.y = 0; f.vy = 0;
+        f.landTimer = Math.min(16, 5 + landV * 34);
+        if (landV > 0.08) spawnDustPuff(f.x, 0.035, f.z, 3 + Math.round(landV * 14), 0.8 + landV * 1.4, '#d6c7aa', 0.95);
         triggerImpactFX({ x: f.x, y: 0.06, z: f.z, col: '#cbd5e1', cnt: 5, spd: 0.08, sfx: 'land', p: panOf(f.x) });
         if (f.hitstun > 0) f.hitstun = Math.min(f.hitstun, 10);
       }
@@ -9295,6 +9843,11 @@
         state.camPos[1] += (Math.random() - 0.5) * state.shake;
         state.shake *= 0.85;
       }
+      // Subtle handheld breathing drift keeps the camera alive without shaking the frame
+      const handheld = 0.0022 + Math.min(0.0022, (state.motionBlur || 0) * 0.0020);
+      state.camPos[0] += Math.sin(timeSec * 1.27) * handheld;
+      state.camPos[1] += Math.sin(timeSec * 1.81 + 1.7) * handheld * 0.62;
+      state.camPos[2] += Math.cos(timeSec * 1.13 + 0.6) * handheld * 0.55;
 
       renderScene3D(timeSec, dtScale);
     } else {
@@ -9329,6 +9882,14 @@
     vpMat = M4.mul(proj, view);
 
     if (gl) {
+      const usePost = gfxUltra && ensurePostTargets();
+      if (usePost) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO);
+        gl.viewport(0, 0, postW, postH);
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+      }
       const xrayOn = state.xrayTimer > 0 && state.xrayTarget;
       const sky = xrayOn ? [0.01, 0.03, 0.08] : hexToRgb(env.sky);
       const gnd = xrayOn ? [0.02, 0.08, 0.14] : hexToRgb(env.ground || env.sky);
@@ -9384,6 +9945,7 @@
         if (xrayOn) renderXRaySkeleton(state.xrayTarget, timeSec);
         updateAndDrawSparks(dtScale);
         updateAndDrawShockwaves(dtScale);
+        updateAndDrawFX(dtScale, timeSec, !xrayOn);
       } else {
         const [mf1, mf2] = getMenuShowcaseFighters();
         if (mf1 && mf2) { renderFighter3D(mf1, timeSec, 1); renderFighter3D(mf2, timeSec, 1); }
@@ -9413,6 +9975,8 @@
           popMat();
         }
       }
+      updateAndDrawFX(1, timeSec, !xrayOn);
+      if (usePost) renderPostFX(timeSec);
     } else if (ctx2d) {
       const xrayOn = state.xrayTimer > 0 && state.xrayTarget;
       ctx2d.fillStyle = xrayOn ? '#030816' : env.sky;
@@ -9590,9 +10154,15 @@
         f2.z += mz * spd;
       }
       if (f2.y > 0 || f2.vy !== 0) {
+        const prevVy = f2.vy;
         f2.y += f2.vy * dtScale;
         f2.vy -= 0.017 * dtScale;
-        if (f2.y <= 0) { f2.y = 0; f2.vy = 0; }
+        if (f2.y <= 0) {
+          const landV = Math.max(0, -prevVy);
+          f2.y = 0; f2.vy = 0;
+          f2.landTimer = Math.min(16, 5 + landV * 34);
+          if (landV > 0.08) spawnDustPuff(f2.x, 0.035, f2.z, 3 + Math.round(landV * 14), 0.8 + landV * 1.4, '#d6c7aa', 0.95);
+        }
       }
     }
 
@@ -9605,12 +10175,14 @@
       if (f.blockstun > 0) f.blockstun = Math.max(0, f.blockstun - dtScale);
       if (f.wallSplat > 0) f.wallSplat = Math.max(0, f.wallSplat - dtScale);
       if (f.sidestepTimer > 0) f.sidestepTimer = Math.max(0, f.sidestepTimer - dtScale);
+      if (f.landTimer > 0) f.landTimer = Math.max(0, f.landTimer - dtScale);
       if (f.ko) f.koTimer = (f.koTimer || 0) + dtScale;
       if (f.walking !== 0 && !f.move && f.y <= 0.05 && f.hitstun === 0 && !f.ko) {
         const prevWc = f.walkCycle || 0;
         f.walkCycle = prevWc + dtScale * WALK_OMEGA * (f.def.speedMul || 1) * (f.walkRate || 1);
         if (Math.floor(prevWc / Math.PI) !== Math.floor(f.walkCycle / Math.PI)) {
           SFX.footstep(panOf(f.x), state.stageId, f.def.styleType);
+          spawnFootstepDust(f.x, f.z, state.stageId);
         }
       }
 
@@ -9675,6 +10247,7 @@
       if (act === 'jump' && !f2.move && f2.y <= 0.05) {
         f2.vy = 0.29;
         f2._predJumpUntil = performance.now() + 180;
+        spawnDustPuff(f2.x, 0.03, f2.z, 3, 0.5, '#cbbfa8', 0.62);
         SFX.jump(panOf(f2.x));
       } else if (act === 'up' || act === 'down') {
         if (!f2.move && f2.sidestepTimer === 0 && f2.y <= 0.1) {
