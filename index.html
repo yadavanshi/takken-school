@@ -3911,6 +3911,51 @@
     return 'suit';
   }
 
+  // Leg dimensions drive both foot-planting and the IK walk cycle.
+  const LEG_RIG_FALLBACK = {
+    hipsY: 1.01919,
+    L: {
+      l1: 0.45718, l2: 0.44306, a1: 0.01311, a2: 0.08350,
+      off: [0.09534, 0.00530, -0.00313],
+      v1: [0.03020, -0.45720, -0.00600], v2: [0.02660, -0.44090, -0.04270],
+      bindFootY: 0.12635
+    },
+    R: {
+      l1: 0.45718, l2: 0.44306, a1: 0.01311, a2: 0.08350,
+      off: [-0.09534, 0.00530, -0.00313],
+      v1: [-0.03020, -0.45720, -0.00600], v2: [-0.02660, -0.44090, -0.04270],
+      bindFootY: 0.12635
+    }
+  };
+
+  function buildLegRigFromPivots(pivots) {
+    const hips = pivots[0];
+    const leg = (hip, knee, foot) => ({
+      l1: Math.hypot(knee[1] - hip[1], knee[2] - hip[2]),
+      l2: Math.hypot(foot[1] - knee[1], foot[2] - knee[2]),
+      a1: Math.atan2(-(knee[2] - hip[2]), -(knee[1] - hip[1])),
+      a2: Math.atan2(-(foot[2] - knee[2]), -(foot[1] - knee[1])) - Math.atan2(-(knee[2] - hip[2]), -(knee[1] - hip[1])),
+      off: [hip[0] - hips[0], hip[1] - hips[1], hip[2] - hips[2]],
+      v1: [knee[0] - hip[0], knee[1] - hip[1], knee[2] - hip[2]],
+      v2: [foot[0] - knee[0], foot[1] - knee[1], foot[2] - knee[2]],
+      bindFootY: foot[1]
+    });
+    return {
+      hipsY: hips[1],
+      L: leg(pivots[14], pivots[15], pivots[16]),
+      R: leg(pivots[17], pivots[18], pivots[19])
+    };
+  }
+
+  function getLegRigFor(def) {
+    const obj = charGLBs[getFighterCharKey(def)];
+    return obj && obj.legRig ? obj.legRig : LEG_RIG_FALLBACK;
+  }
+
+  function getFighterScale(def) {
+    return def && def.styleType === 'saree' ? 1.15 : (def && def.styleType === 'principal' ? 1.24 : 1.21);
+  }
+
   function parseCharGLB(buf, key) {
     if (!buf || buf.byteLength < 20) return null;
     const dv = new DataView(buf);
@@ -4077,6 +4122,7 @@
 
     const entry = {
       key, parts, pivots, lRestZ, rRestZ,
+      legRig: buildLegRigFromPivots(pivots),
       minY: isFinite(minY) ? minY : 0, maxY: isFinite(maxY) ? maxY : 1.84,
       rawImgs, ready: parts.length > 0
     };
@@ -5983,9 +6029,8 @@
       return out;
     }
     if (!f.move) {
-      if (f.walking !== 0 && !f.ko && !f.hitstun) {
-        out.pitchX = f.def.styleType === 'principal' ? 0.10 : 0.08;
-      }
+      // Keep the root level while walking; the pelvis/torso lean already sells the stride,
+      // and tilting the whole body would drag the planted foot through the floor.
       return out;
     }
     const m = f.move;
@@ -6012,20 +6057,24 @@
       return out;
     }
     if (m.pose === 'highkick') {
-      const s = smooth(Math.min(1, p / 0.80));
+      // Complete the full pivot by the first active frame so the striking foot faces the target on contact.
+      const spinEnd = Math.max(0.12, Math.min(0.62, (m.startup / Math.max(1, total)) * 0.94));
+      const s = smooth(Math.min(1, p / spinEnd));
       const arc = Math.sin(Math.min(1, p / 0.86) * Math.PI);
       out.spinYaw = s * Math.PI * 2;
-      out.hopY = arc * 0.32;
-      out.lungeZ = arc * 0.34;
-      out.rollZ = arc * 0.24;
+      out.hopY = arc * 0.20;
+      out.lungeZ = arc * 0.28;
+      out.rollZ = arc * 0.18;
       return out;
     }
     if (m.pose === 'lowkick') {
-      const s = smooth(Math.min(1, p / 0.82));
+      // Sweep must be fully turned into the opponent on its first active frame.
+      const spinEnd = Math.max(0.12, Math.min(0.62, (m.startup / Math.max(1, total)) * 0.94));
+      const s = smooth(Math.min(1, p / spinEnd));
       const arc = Math.sin(Math.min(1, p / 0.85) * Math.PI);
       out.spinYaw = -s * Math.PI * 2;
-      out.lungeZ = arc * 0.28;
-      out.rollZ = arc * -0.22;
+      out.lungeZ = arc * 0.24;
+      out.rollZ = arc * -0.16;
       return out;
     }
     if (m.pose === 'uppercut') {
@@ -6118,6 +6167,127 @@
       o[k] = av + (bv - av) * u;
     }
     return o;
+  }
+
+  const WALK_OMEGA = 0.30;
+
+  // Exact sagittal foot lift for the currently posed legs (used to keep soles on the mat).
+  function footPlantDelta(pose, leg, side, rig, hipOffY) {
+    const rz = pose.hipsRz || 0, ry = pose.hipsRy || 0, rx = pose.hipsRx || 0;
+    const R0 = M4.rotX(M4.rotY(M4.rotZ(M4.ident(), rz), ry), rx);
+    const hipZ = side === 'L' ? (pose.hipLz || 0) : (pose.hipRz || 0);
+    const hipYaw = side === 'L' ? (pose.hipLy || 0) : (pose.hipRy || 0);
+    const hipPitch = side === 'L' ? pose.hipLx : pose.hipRx;
+    const kneePitch = side === 'L' ? pose.kneeLx : pose.kneeRx;
+    const Rleg = M4.rotX(M4.rotY(M4.rotZ(M4.ident(), hipZ), hipYaw), hipPitch);
+    const R0L = M4.mul(R0, Rleg);
+    const R0LK = M4.mul(R0L, M4.rotX(M4.ident(), kneePitch));
+    const hipOff = M4.tfPt(R0, leg.off);
+    const hipY = rig.hipsY + hipOffY + hipOff[1];
+    const w1 = M4.tfPt(R0L, leg.v1);
+    const w2 = M4.tfPt(R0LK, leg.v2);
+    return hipY + w1[1] + w2[1] - leg.bindFootY;
+  }
+
+  function groundFighterPose(f, pose) {
+    if (!pose) return pose;
+    if (f.ko || f.wallSplat > 0 || f.y > 0.10) return pose;
+    const rig = getLegRigFor(f.def);
+    const hipOffY = (pose.hipsY - 0.96) * 0.85;
+    const riseL = footPlantDelta(pose, rig.L, 'L', rig, hipOffY);
+    const riseR = footPlantDelta(pose, rig.R, 'R', rig, hipOffY);
+    let minRise = Math.min(riseL, riseR);
+    if (!isFinite(minRise)) return pose;
+    // Big lifts (leaping attacks / throws) are intentional; only correct the grounded range.
+    let weight = 1;
+    if (minRise > 0.14) weight = Math.max(0, 1 - (minRise - 0.14) / 0.14);
+    const corr = minRise * weight;
+    if (Math.abs(corr) > 0.0005) pose.hipsY -= corr / 0.85;
+    return pose;
+  }
+
+  function solveWalkLeg(leg, rigHipsY, hipsY, hipsPitch, phase, scale, dir) {
+    const TAU = Math.PI * 2;
+    let u = phase / TAU;
+    u -= Math.floor(u);
+    const strideHalf = 0.072 * (Math.PI / WALK_OMEGA) / (2 * scale);
+    const hipY = rigHipsY + (hipsY - 0.96) * 0.85 + leg.off[1];
+    let zTarget, ankleY, stance = false, s = 0, v = 0;
+    if (u < 0.5) {
+      stance = true;
+      s = u * 2;
+      zTarget = dir * strideHalf * (1 - 2 * s);
+      ankleY = leg.bindFootY;
+    } else {
+      v = (u - 0.5) * 2;
+      const vs = v * v * (3 - 2 * v);
+      zTarget = dir * strideHalf * (-1 + 2 * vs);
+      ankleY = leg.bindFootY + 0.17 * Math.sin(Math.PI * v);
+    }
+    const dz = zTarget - leg.off[2];
+    const dyDown = hipY - ankleY;
+    let D = Math.hypot(dz, dyDown);
+    D = Math.min(D, leg.l1 + leg.l2 - 0.002);
+    D = Math.max(D, Math.abs(leg.l1 - leg.l2) + 0.002);
+    const cosK = (D * D - leg.l1 * leg.l1 - leg.l2 * leg.l2) / (2 * leg.l1 * leg.l2);
+    const kneeBend = Math.acos(Math.max(-1, Math.min(1, cosK)));
+    const theta = Math.atan2(dz, dyDown);
+    const beta = Math.atan2(leg.l2 * Math.sin(kneeBend), leg.l1 + leg.l2 * Math.cos(kneeBend));
+    const phi1 = theta + beta;
+    const phi2 = phi1 - kneeBend;
+    const a1p = -phi1, a2p = -phi2;
+    const hipX = a1p - leg.a1 - hipsPitch;
+    const kneeX = a2p - a1p - leg.a2;
+    let footX;
+    if (stance) footX = -0.10 + 0.36 * s;
+    else footX = 0.26 - 0.36 * (v * v * (3 - 2 * v));
+    return { hipX, kneeX, footX: footX * dir };
+  }
+
+  function buildWalkPose(f, base) {
+    const rig = getLegRigFor(f.def);
+    const scale = getFighterScale(f.def);
+    const dir = (f.walkDir || 1) < 0 ? -1 : 1;
+    const wc = f.walkCycle !== undefined ? f.walkCycle : 0;
+    const hipsY = 0.95;
+    const hipsPitch = 0.05;
+    const L = solveWalkLeg(rig.L, rig.hipsY, hipsY, hipsPitch, wc, scale, dir);
+    const R = solveWalkLeg(rig.R, rig.hipsY, hipsY, hipsPitch, wc + Math.PI, scale, dir);
+    // Principal's old injury: a small extra knee dip on the left stance keeps his signature limp.
+    const limp = (f.def && f.def.styleType === 'principal') ? Math.max(0, Math.sin(wc)) : 0;
+    if (limp > 0) { L.kneeX += limp * 0.10; L.hipX -= limp * 0.04; }
+    // Stride extremes happen at wc = 0 / PI, so arm and torso counter-swing follow cos(wc).
+    const c = Math.cos(wc) * dir;
+    const s = Math.sin(wc) * dir;
+    const pose = {
+      ...base,
+      hipsY,
+      hipsRx: hipsPitch,
+      hipsRy: (base.hipsRy || 0) * 0.20 - c * 0.12,
+      hipsRz: s * 0.03,
+      hipLx: L.hipX, hipLy: 0, hipLz: 0, kneeLx: L.kneeX, footLx: L.footX,
+      hipRx: R.hipX, hipRy: 0, hipRz: 0, kneeRx: R.kneeX, footRx: R.footX,
+      torsoRx: (base.torsoRx || 0) + 0.08,
+      torsoRy: (base.torsoRy || 0) * 0.30 + c * 0.16,
+      torsoRz: (base.torsoRz || 0) * 0.35,
+      headRx: (base.headRx || 0) - 0.02,
+      shLx: base.shLx + c * 0.30,
+      shRx: base.shRx - c * 0.30,
+      elLx: base.elLx - Math.max(0, -c) * 0.12,
+      elRx: base.elRx - Math.max(0, c) * 0.12
+    };
+    if (f.guarding && !f.crouching) {
+      const cane = f.def && f.def.styleType === 'principal';
+      pose.torsoRx = 0.22;
+      pose.torsoRy = (base.torsoRy || 0) * 0.15;
+      pose.headRx = 0.22;
+      pose.clavLy = -0.12; pose.clavRy = 0.12;
+      pose.shLx = cane ? -1.36 : -1.46;
+      pose.shLz = cane ? -0.34 : -0.32;
+      pose.elLx = cane ? -1.52 : -1.72;
+      pose.shRx = -1.46; pose.shRz = 0.32; pose.elRx = -1.72;
+    }
+    return pose;
   }
 
   function getStyleIdlePose(def, time, side) {
@@ -6215,7 +6385,7 @@
     };
   }
 
-  function getTargetPose(f, time) {
+  function getTargetPoseRaw(f, time) {
     const base = getStyleIdlePose(f.def, time, f.side);
     const stype = f.def ? f.def.styleType : 'akhilesh';
     if (f.ko) {
@@ -6277,6 +6447,9 @@
     if (f.blockstun > 0 || f.guarding) {
       const shock = f.blockstun > 0 ? Math.min(0.18, f.blockstun * 0.018) : 0;
       const caneBlk = stype === 'principal';
+      if (f.guarding && f.blockstun <= 0 && f.walking !== 0 && !f.crouching && f.y <= 0.05) {
+        return buildWalkPose(f, base);
+      }
       return {
         ...base, hipsY: f.crouching ? 0.66 : 0.89 - shock * 0.25, hipsRx: -shock * 0.4, hipsRy: 0.18,
         torsoRx: 0.22 - shock * 0.5, torsoRy: 0.14, headRx: 0.26,
@@ -6381,13 +6554,13 @@
       if (p === 'midkick') {
         // True chambered side / front thrust kick
         const ch = {
-          ...base, hipsY: 0.96, hipsRy: 0.38, hipsRz: 0.20, torsoRy: 0.10, torsoRz: 0.22,
-          hipLx: -1.56, hipLz: 0.22, kneeLx: 2.10, footLx: -0.28,
+          ...base, hipsY: 0.96, hipsRy: 0.14, hipsRz: 0.20, torsoRy: 0.10, torsoRz: 0.22,
+          hipLx: -1.56, hipLz: 0.16, kneeLx: 2.10, footLx: -0.28,
           hipRx: 0.14, kneeRx: 0.36, shLx: -1.15, elLx: -1.55, shRx: -1.15, elRx: -1.65
         };
         const strk = {
-          ...base, hipsY: 1.03, hipsRy: 0.56, hipsRz: 0.28, torsoRy: -0.68, torsoRx: -0.32, torsoRz: 0.30, headRx: 0.10,
-          hipLx: -1.78, hipLz: 0.34, kneeLx: 0.05, footLx: -0.44,
+          ...base, hipsY: 1.03, hipsRy: -0.05, hipsRz: 0.22, torsoRy: -0.38, torsoRx: -0.26, torsoRz: 0.24, headRx: 0.10,
+          hipLx: -1.78, hipLz: 0.16, kneeLx: 0.05, footLx: -0.44,
           hipRx: 0.20, kneeRx: 0.28, shLx: -0.96, shLz: 0.68, elLx: -0.82, shRx: -1.24, shRz: -0.65, elRx: -1.44
         };
         return applyPhase(ch, strk, { ...ch, hipLx: -1.05, kneeLx: 1.55 });
@@ -6401,7 +6574,7 @@
           hipLx: 0.14, kneeLx: 0.34, shLx: -1.15, elLx: -1.52, shRx: -1.18, elRx: -1.60
         };
         const strk = {
-          ...base, hipsY: 1.08, hipsRy: -0.76, hipsRz: -0.30, torsoRy: -0.48, torsoRx: -0.38, torsoRz: -0.36, headRx: 0.12,
+          ...base, hipsY: 1.08, hipsRy: -0.24, hipsRz: -0.28, torsoRy: -0.36, torsoRx: -0.38, torsoRz: -0.32, headRx: 0.12,
           hipRx: ext, hipRz: -0.46, hipRy: 0.22, kneeRx: 0.04, footRx: 0.56,
           hipLx: 0.16, kneeLx: 0.24,
           shLx: -0.64, shLz: 0.82, elLx: -0.72, shRx: -1.24, shRz: -0.54, elRx: -1.24,
@@ -6449,27 +6622,7 @@
     }
     if (f.sidestepTimer > 0) return { ...base, hipsY: 0.89, hipsRz: -f.sidestepDir * 0.18, torsoRx: 0.24, torsoRz: f.sidestepDir * 0.24, hipLx: -0.58, kneeLx: 0.84, hipRx: 0.44, kneeRx: 0.68 };
     if (f.walking !== 0) {
-      const wc = f.walkCycle !== undefined ? f.walkCycle : (time * 10.5);
-      const w = Math.sin(wc) * 0.56;
-      const bounce = Math.abs(Math.cos(wc)) * 0.036;
-      if (stype === 'principal') {
-        const limpBob = Math.max(0, Math.sin(wc)) * 0.085;
-        return {
-          ...base, hipsY: 0.94 - limpBob, hipsRy: Math.sin(wc) * 0.10, hipsRz: limpBob * 0.85,
-          torsoRx: 0.14 + limpBob * 0.6, torsoRy: base.torsoRy - Math.sin(wc) * 0.10,
-          hipLx: w * 0.55, kneeLx: 0.46, footLx: Math.max(-0.25, -w * 0.35),
-          hipRx: -w * 0.95, kneeRx: Math.max(0.15, w * 0.8 + 0.3), footRx: Math.max(-0.25, w * 0.35),
-          shLx: -0.82 - w * 0.22, shRx: -0.68 + w * 0.32
-        };
-      }
-      return {
-        ...base,
-        hipsY: base.hipsY + bounce * 0.7, hipsRy: base.hipsRy + Math.sin(wc) * 0.13, hipsRz: Math.sin(wc) * 0.05,
-        torsoRx: base.torsoRx + 0.06, torsoRy: base.torsoRy - Math.sin(wc) * 0.14,
-        hipLx: w, kneeLx: Math.max(0.12, -w * 0.72 + 0.28), footLx: Math.sin(wc - 0.5) * 0.34,
-        hipRx: -w, kneeRx: Math.max(0.12, w * 0.72 + 0.28), footRx: -Math.sin(wc - 0.5) * 0.34,
-        shLx: base.shLx - w * 0.32, shRx: base.shRx + w * 0.32
-      };
+      return buildWalkPose(f, base);
     }
     if (f.victory) {
       const sway = Math.sin(time * 5.0) * 0.14;
@@ -6491,6 +6644,10 @@
       return { ...base, hipsY: 1.03 + Math.abs(sway) * 0.15, torsoRy: sway, shRx: -2.75 + sway * 0.5, shRz: -0.25, elRx: -0.15, shLx: -0.45, shLz: 0.35, elLx: -0.85, hipLx: -0.16, kneeLx: 0.16, hipRx: 0.16, kneeRx: 0.16 };
     }
     return base;
+  }
+
+  function getTargetPose(f, time) {
+    return groundFighterPose(f, getTargetPoseRaw(f, time));
   }
 
   function renderAttackTrail(f) {
@@ -8038,7 +8195,7 @@
       ganjaCharge: state.mode === 'practice' ? 100 : 0, ganjaUsed: false, ganjaBeat: 0, ganjaLocked: false,
       move: null, moveTimer: 0, hitDone: false, queuedMove: null, whooshFired: false,
       hitstun: 0, blockstun: 0, wallSplat: 0, lastHitLevel: 'mid', hitDir: 1,
-      crouching: false, guarding: false, walking: 0, walkCycle: 0,
+      crouching: false, guarding: false, walking: 0, walkCycle: 0, walkDir: 1, walkRate: 1,
       sidestepTimer: 0, sidestepDir: 0,
       comboHits: 0, comboDmg: 0, comboResetTimer: 0,
       ko: false, koTimer: 0, koLanded: false, victory: false, aiCool: 42,
@@ -8491,8 +8648,9 @@
     netEmit({ type: 'ev', k: 'fx', o: { x: f.x, y: 0.08, z: f.z, col: '#e2e8f0', cnt: 6, spd: 0.10, sfx: 'sidestep', p: panOf(f.x) } });
   }
 
-  function applyFighterInput(f, other, ks, jp, map) {
+  function applyFighterInput(f, other, ks, jp, map, dtScale) {
     if (f.ko || state.roundPhase !== 'fight') return;
+    const dts = dtScale === undefined ? 1 : dtScale;
     const { fx, fz } = getAxes(f, other);
     const { sx, sz } = getScreenRight();
     const horiz = (ks[map.right] ? 1 : 0) - (ks[map.left] ? 1 : 0);
@@ -8504,11 +8662,15 @@
     f.crouching = !!ks[map.crouch];
     f.guarding = !!ks[map.guard] || (holdingBack && !f.move && f.y <= 0.05);
     f.walking = 0;
+    f.walkDir = 1; f.walkRate = 1;
 
     if (!f.move && f.hitstun === 0 && f.blockstun === 0 && f.wallSplat === 0 && f.sidestepTimer === 0) {
       if (horiz !== 0 && !f.crouching) {
-        const spd = 0.072 * f.def.speedMul * (holdingBack ? 0.78 : 1.0);
+        const backMul = holdingBack ? 0.78 : 1.0;
+        const spd = 0.072 * f.def.speedMul * backMul * dts;
         f.x += mx * spd; f.z += mz * spd; f.walking = horiz;
+        f.walkDir = holdingBack ? -1 : 1;
+        f.walkRate = backMul;
       }
       if (jp[map.up]) startSidestep(f, -1);
       if (jp[map.down]) startSidestep(f, 1);
@@ -8534,18 +8696,20 @@
     }
   }
 
-  function readHumanInput(f, other, isP1) {
-    applyFighterInput(f, other, keys, justPressed, isP1 ? P1_MAP : P2_MAP);
+  function readHumanInput(f, other, isP1, dtScale) {
+    applyFighterInput(f, other, keys, justPressed, isP1 ? P1_MAP : P2_MAP, dtScale);
   }
 
-  function runAI(ai, target) {
+  function runAI(ai, target, dtScale) {
     if (ai.ko || state.roundPhase !== 'fight') return;
     if (state.mode === 'practice') { ai.guarding = false; ai.walking = 0; return; }
+    const dts = dtScale === undefined ? 1 : dtScale;
 
     const { dist, fx, fz } = getAxes(ai, target);
     const agg = state.diff === 'hard' ? 1.5 : state.diff === 'easy' ? 0.55 : 1.0;
     if (ai.aiCool > 0) ai.aiCool--;
     ai.guarding = false; ai.crouching = false; ai.walking = 0;
+    ai.walkDir = 1; ai.walkRate = 1;
 
     if (target.move && dist < 2.4 && !ai.move && ai.hitstun === 0) {
       const blk = state.diff === 'hard' ? 0.55 : state.diff === 'easy' ? 0.14 : 0.24;
@@ -8572,8 +8736,9 @@
       triggerMove(ai, 'ganja'); return;
     }
     if (dist > 1.8) {
-      const spd = 0.056 * ai.def.speedMul;
+      const spd = 0.056 * ai.def.speedMul * dts;
       ai.x += fx * spd; ai.z += fz * spd; ai.walking = 1;
+      ai.walkDir = 1; ai.walkRate = 0.78;
     } else if (ai.aiCool === 0) {
       const r = Math.random();
       if (r < 0.26) triggerMove(ai, 'lp');
@@ -8795,7 +8960,7 @@
       }
     } else if (f.walking !== 0 && f.y <= 0.05 && f.hitstun === 0 && !f.ko && f.sidestepTimer === 0) {
       const prevWc = f.walkCycle || 0;
-      f.walkCycle = prevWc + dtScale * 0.24 * (f.def.speedMul || 1);
+      f.walkCycle = prevWc + dtScale * WALK_OMEGA * (f.def.speedMul || 1) * (f.walkRate || 1);
       if (Math.floor(prevWc / Math.PI) !== Math.floor(f.walkCycle / Math.PI)) {
         SFX.footstep(panOf(f.x), state.stageId, f.def.styleType);
         spawnSparks(f.x, 0.04, f.z, '#cbd5e1', 2, 0.05);
@@ -9038,13 +9203,13 @@
           }
         }
         const p1x0 = f1.x, p1z0 = f1.z, p2x0 = f2.x, p2z0 = f2.z;
-        readHumanInput(f1, f2, true);
-        if (state.mode === '2p') readHumanInput(f2, f1, false);
+        readHumanInput(f1, f2, true, dtScale);
+        if (state.mode === '2p') readHumanInput(f2, f1, false, dtScale);
         else if (state.mode === 'online') {
-          applyFighterInput(f2, f1, net.remoteKeys, net.remoteJust, NET_MAP);
+          applyFighterInput(f2, f1, net.remoteKeys, net.remoteJust, NET_MAP, dtScale);
           for (const rk in net.remoteJust) net.remoteJust[rk] = false;
         } else {
-          runAI(f2, f1);
+          runAI(f2, f1, dtScale);
         }
 
         stepFighter(f1, f2, dtScale);
@@ -9352,7 +9517,8 @@
       Math.round(f.hitstun), Math.round(f.blockstun), Math.round(f.wallSplat),
       Math.round(f.sidestepTimer), f.sidestepDir, f.walking,
       f.crouching ? 1 : 0, f.guarding ? 1 : 0, f.ko ? 1 : 0, f.victory ? 1 : 0,
-      f.comboHits, Number(f.comboDmg.toFixed(1)), f.lastHitLevel || 'mid', f.hitDir || 1
+      f.comboHits, Number(f.comboDmg.toFixed(1)), f.lastHitLevel || 'mid', f.hitDir || 1,
+      (f.walkDir || 1) < 0 ? -1 : 1
     ];
   }
 
@@ -9398,6 +9564,7 @@
     f.ko = !!a[21]; f.victory = !!a[22];
     f.comboHits = a[23]; f.comboDmg = a[24];
     if (a.length > 26) { f.lastHitLevel = a[25] || 'mid'; f.hitDir = a[26] || 1; }
+    if (a.length > 27) { f.walkDir = a[27] < 0 ? -1 : 1; f.walkRate = f.walkDir < 0 ? 0.78 : 1; }
   }
 
   function stepOnlineGuestInterpolation(dtScale) {
@@ -9415,6 +9582,8 @@
       f2.crouching = !!held.c;
       f2.guarding = !!held.g || (holdingBack && !f2.move && f2.y <= 0.05);
       f2.walking = isLocalWalk ? held.h : 0;
+      f2.walkDir = holdingBack ? -1 : 1;
+      f2.walkRate = holdingBack ? 0.78 : 1;
       if (isLocalWalk) {
         const spd = 0.072 * f2.def.speedMul * (holdingBack ? 0.78 : 1.0) * dtScale;
         f2.x += mx * spd;
@@ -9439,7 +9608,7 @@
       if (f.ko) f.koTimer = (f.koTimer || 0) + dtScale;
       if (f.walking !== 0 && !f.move && f.y <= 0.05 && f.hitstun === 0 && !f.ko) {
         const prevWc = f.walkCycle || 0;
-        f.walkCycle = prevWc + dtScale * 0.24 * (f.def.speedMul || 1);
+        f.walkCycle = prevWc + dtScale * WALK_OMEGA * (f.def.speedMul || 1) * (f.walkRate || 1);
         if (Math.floor(prevWc / Math.PI) !== Math.floor(f.walkCycle / Math.PI)) {
           SFX.footstep(panOf(f.x), state.stageId, f.def.styleType);
         }
