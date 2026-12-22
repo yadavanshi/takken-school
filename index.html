@@ -1293,6 +1293,25 @@
   #btn-skip-intro:hover, #btn-skip-intro:active {
     background: rgba(250, 204, 21, 0.28); color: #fde047; transform: scale(1.06);
   }
+
+  /* ===== CINEMATIC REALISM PACK (2026-12-22) ===== */
+  .letterbox { position:absolute; left:0; right:0; height:0; background:#000; z-index:9; pointer-events:none; transition:height .45s cubic-bezier(.22,1,.36,1); }
+  #lb-top { top:0; } #lb-bot { bottom:0; }
+  body.cine .letterbox, body.cine-force .letterbox { height:7.5vh; }
+  #dmg-layer { position:absolute; inset:0; z-index:11; pointer-events:none; overflow:hidden; }
+  .dmg-num { position:absolute; transform:translate(-50%,-50%); font-family:'Arial Black',Impact,system-ui,sans-serif;
+    font-weight:900; color:#fff; text-shadow:0 2px 0 #7c2d12,0 4px 14px rgba(0,0,0,.85); letter-spacing:.5px;
+    animation:dmgFloat .85s cubic-bezier(.16,1,.3,1) forwards; will-change:transform,opacity; }
+  .dmg-num.big { color:#fde047; } .dmg-num.counter { color:#fb7185; } .dmg-num.block { color:#7dd3fc; font-size:15px !important; }
+  @keyframes dmgFloat {
+    0% { opacity:0; transform:translate(-50%,-30%) scale(.55) rotate(-4deg); }
+    16% { opacity:1; transform:translate(-50%,-62%) scale(1.22) rotate(2deg); }
+    34% { transform:translate(-50%,-86%) scale(1) rotate(0deg); }
+    100% { opacity:0; transform:translate(-50%,-190%) scale(.94); }
+  }
+  #pause-modal .modal-card { text-align:center; max-width:380px; }
+  #pause-modal .pause-btns { display:flex; flex-direction:column; gap:10px; margin-top:14px; }
+  #pause-modal .pause-btns button { padding:12px 18px; font-size:13px; }
 </style>
 </head>
 <body>
@@ -1399,6 +1418,8 @@
     </button>
     <div id="hud-menu-drawer">
       <button class="mini-btn" id="btn-gfx">GFX: ULTRA</button>
+      <button class="mini-btn" id="btn-pause">PAUSE</button>
+      <button class="mini-btn" id="btn-cine">CINE: AUTO</button>
       <button class="mini-btn" id="btn-sfx">SFX: ON</button>
       <button class="mini-btn" id="btn-bgm">BGM: ON</button>
       <button class="mini-btn" id="btn-pad">PAD</button>
@@ -1409,6 +1430,9 @@
     </div>
   </div>
   <div id="net-pill">ONLINE · P2P</div>
+  <div class="letterbox" id="lb-top"></div>
+  <div class="letterbox" id="lb-bot"></div>
+  <div id="dmg-layer"></div>
 
   <div id="p1-move-tag" class="move-tag p1"></div>
   <div id="p2-move-tag" class="move-tag p2"></div>
@@ -1755,6 +1779,19 @@
         </div>
 
         <p id="online-status" style="font-size:11px;color:#cbd5e1;min-height:15px;">Create a room or enter friend's 5-digit code.</p>
+      </div>
+    </div>
+  </div>
+
+  
+  <div class="modal" id="pause-modal">
+    <div class="modal-card">
+      <h3 style="font-size:26px;letter-spacing:2px;">PAUSED</h3>
+      <p style="color:#cbd5e1;font-size:12px;font-weight:700;margin-top:4px;">Saans lo, phir ladai jaari rakho!</p>
+      <div class="pause-btns">
+        <button class="start-btn" id="btn-resume" type="button">RESUME</button>
+        <button class="mini-btn" id="btn-pause-rematch" type="button">REMATCH</button>
+        <button class="mini-btn" id="btn-pause-menu" type="button">EXIT MENU</button>
       </div>
     </div>
   </div>
@@ -3648,7 +3685,7 @@
 
           // Skin subsurface scattering + backlit translucency
           float sssBand = smoothstep(-0.34, 0.20, ndlRaw) * (1.0 - smoothstep(0.32, 0.90, ndlRaw));
-          vec3 sssCol = vec3(0.46, 0.075, 0.032) * sssBand * 0.42 * isSkin;
+          vec3 sssCol = vec3(0.46, 0.075, 0.032) * sssBand * 0.58 * isSkin;
           float backScatter = max(dot(-v, l), 0.0);
           vec3 trans = vec3(0.52, 0.11, 0.045) * pow(backScatter, 3.0) * 0.24 * isSkin;
 
@@ -3673,8 +3710,8 @@
 
           // Subtle realistic rim light on fighters
           if (uCharRim > 0.5) {
-            float rim = pow(1.0 - ndv, 3.0) * smoothstep(-0.15, 0.65, ndlRaw);
-            col += mix(vec3(0.55, 0.72, 1.0), vec3(1.0, 0.86, 0.68), 0.35) * rim * 0.18;
+            float rim = pow(1.0 - ndv, 2.4) * smoothstep(-0.15, 0.65, ndlRaw);
+            col += mix(vec3(0.55, 0.72, 1.0), vec3(1.0, 0.84, 0.62), 0.45) * rim * 0.34;
           }
 
           // Filmic ACES tone mapping + subtle cinematic grade
@@ -3800,6 +3837,7 @@
       uniform float uBloomStrength;
       uniform float uMode;
       uniform float uExposure;
+      uniform vec3 uGrade;
 
       float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -3860,19 +3898,25 @@
         }
 
         vec3 col = fxaa(vUV, uTexel);
+        vec2 caQ = vUV - 0.5;
+        float caAmt = dot(caQ, caQ) * 0.010;
+        col.r = mix(col.r, texture2D(uScene, vUV + caQ * caAmt).r, 0.65);
+        col.b = mix(col.b, texture2D(uScene, vUV - caQ * caAmt).b, 0.65);
         vec3 bloom = texture2D(uBloom, vUV).rgb;
         col += bloom * uBloomStrength;
 
         col *= uExposure;
+        col *= vec3(1.0 + uGrade.x, 1.0, 1.0 - uGrade.x);
         float l = luma(col);
-        col = mix(vec3(l), col, 1.10);
+        col = mix(vec3(l), col, uGrade.y);
+        col = col * col * (3.0 - 2.0 * col) * 0.22 + col * 0.78;
         float shadows = 1.0 - smoothstep(0.08, 0.62, l);
         col *= mix(vec3(0.965, 0.99, 1.045), vec3(1.035, 1.005, 0.965), 1.0 - shadows);
         col = (col - 0.5) * 1.045 + 0.5;
 
         vec2 q = vUV - 0.5;
         float vig = 1.0 - smoothstep(0.24, 0.72, length(q) * 1.25);
-        col *= mix(0.72, 1.0, vig);
+        col *= mix(0.60, 1.0, vig);
 
         float grain = hash(vUV * vec2(1733.0, 977.0) + uTime * vec2(12.0, 7.0)) - 0.5;
         col += grain * 0.015;
@@ -3901,7 +3945,8 @@
       uTime: gl.getUniformLocation(p, 'uTime'),
       uBloomStrength: gl.getUniformLocation(p, 'uBloomStrength'),
       uMode: gl.getUniformLocation(p, 'uMode'),
-      uExposure: gl.getUniformLocation(p, 'uExposure')
+      uExposure: gl.getUniformLocation(p, 'uExposure'),
+      uGrade: gl.getUniformLocation(p, 'uGrade')
     };
     postQuad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, postQuad);
@@ -3998,8 +4043,15 @@
     gl.uniform1i(postLoc.uBloom, 1);
     gl.uniform2f(postLoc.uTexel, texelX, texelY);
     gl.uniform1f(postLoc.uTime, timeSec || 0);
-    gl.uniform1f(postLoc.uBloomStrength, 0.42);
-    gl.uniform1f(postLoc.uExposure, 1.02);
+    gl.uniform1f(postLoc.uBloomStrength, 0.55);
+    let _grade = [0.03, 1.14, 1.04];
+    try {
+      const _env = STAGE_ENV[state.stageId];
+      if (_env && _env.grade) _grade = _env.grade;
+      if (state.roundPhase === 'ko') _grade = [_grade[0] + 0.02, _grade[1] + 0.05, _grade[2] + 0.03];
+    } catch (_) {}
+    gl.uniform1f(postLoc.uExposure, _grade[2]);
+    if (postLoc.uGrade) gl.uniform3f(postLoc.uGrade, _grade[0], _grade[1], _grade[2]);
     gl.uniform1f(postLoc.uMode, mode);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
@@ -5878,9 +5930,9 @@
      4. STAGE & PRO-LEVEL REALISTIC PBR 3D FIGHTER RENDERING
      ============================================================ */
   const STAGE_ENV = {
-    basketball: { sky: '#4a9fe8', ground: '#8d6b47', fog: '#d7e8f5', fogDens: 0.0060, light: [-0.42, 0.88, 0.58], sunCol: [1.32, 1.18, 0.98], ptPos: [0, 7.5, -2], ptCol: [0.64, 0.52, 0.36] },
-    playground: { sky: '#55abe4', ground: '#658449', fog: '#dbeaf2', fogDens: 0.0062, light: [-0.47, 0.88, 0.55], sunCol: [1.28, 1.16, 0.96], ptPos: [0, 7.5, -2], ptCol: [0.56, 0.48, 0.34] },
-    prayerhall: { sky: '#eccb96', ground: '#9a734a', fog: '#3b2a1c', fogDens: 0.0084, light: [ 0.0,  0.90, 0.68], sunCol: [1.48, 1.10, 0.66], ptPos: [0, 5.2, -9.5], ptCol: [1.42, 0.98, 0.52] }
+    basketball: { sky: '#6ea8dc', ground: '#8d6b47', fog: '#e9d7b8', fogDens: 0.0074, light: [-0.62, 0.52, 0.48], sunCol: [1.48, 1.12, 0.76], ptPos: [0, 7.5, -2], ptCol: [0.78, 0.58, 0.34], grade: [0.055, 1.16, 1.05] }, // golden-evening
+    playground: { sky: '#5db3ec', ground: '#658449', fog: '#dceef5', fogDens: 0.0054, light: [-0.45, 0.92, 0.50], sunCol: [1.34, 1.22, 1.02], ptPos: [0, 7.5, -2], ptCol: [0.56, 0.50, 0.36], grade: [0.012, 1.13, 1.04] }, // bright daylight
+    prayerhall: { sky: '#d9a86a', ground: '#7a5a38', fog: '#2e2015', fogDens: 0.0105, light: [ 0.25, 0.62, 0.72], sunCol: [1.58, 1.05, 0.56], ptPos: [0, 5.2, -9.5], ptCol: [1.62, 1.02, 0.44], grade: [0.085, 1.18, 1.06] } // warm diya-light
   };
 
   function renderTree3D(tx, tz) {
@@ -7503,7 +7555,7 @@
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
       gl.disable(gl.CULL_FACE);
-      drawSoftShadowQuad(f.x, f.z, 1.88 * shScale, 1.58 * shScale, gfxUltra ? 0.70 : 0.60);
+      drawSoftShadowQuad(f.x, f.z, 2.05 * shScale, 1.72 * shScale, gfxUltra ? 0.80 : 0.66);
       gl.enable(gl.CULL_FACE);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
@@ -8374,7 +8426,7 @@
   function ensureAmbientDust() {
     if (ambientDust) return;
     ambientDust = [];
-    const count = gfxUltra ? 34 : 16;
+    const count = gfxUltra ? 76 : 30;
     for (let i = 0; i < count; i++) {
       ambientDust.push({
         bx: (Math.random() - 0.5) * 13.2,
@@ -8387,8 +8439,8 @@
         sy: 0.12 + Math.random() * 0.34,
         sz: 0.18 + Math.random() * 0.42,
         ph: Math.random() * Math.PI * 2,
-        size: 0.012 + Math.random() * 0.030,
-        alpha: 0.075 + Math.random() * 0.105
+        size: 0.014 + Math.random() * 0.038,
+        alpha: 0.10 + Math.random() * 0.15
       });
     }
   }
@@ -8473,7 +8525,8 @@
     let n = 0;
     if (showAmbient) {
       const isHall = state.stageId === 'prayerhall';
-      const ar = isHall ? 1.0 : 0.82, ag = isHall ? 0.84 : 0.90, ab = isHall ? 0.52 : 1.0;
+      const isCourt = state.stageId === 'basketball';
+      const ar = isHall ? 1.05 : (isCourt ? 1.0 : 0.86), ag = isHall ? 0.66 : (isCourt ? 0.84 : 0.92), ab = isHall ? 0.30 : (isCourt ? 0.55 : 1.0);
       for (let i = 0; i < ambientDust.length && n < FX_PARTICLE_MAX; i++) {
         const d = ambientDust[i];
         const x = d.bx + Math.sin(timeSec * d.sx + d.ph) * d.ax;
@@ -8566,6 +8619,8 @@
   window.addEventListener('blur', clearLocalInputs);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearLocalInputs(); });
 
+  document.addEventListener('touchmove', (e) => { if (state.playing) e.preventDefault(); }, { passive: false });
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
   const touchPadEl = document.getElementById('touch-pad');
   if (touchPadEl) touchPadEl.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -8703,7 +8758,7 @@
     stageId: 'basketball',
     mode: 'cpu',
     diff: 'normal',
-    playing: false,
+    playing: false, paused: false,
     introPlaying: false, introStartMs: 0,
     round: 1, p1Wins: 0, p2Wins: 0,
     timer: 99, timerAccum: 0,
@@ -8776,6 +8831,65 @@
     while (calloutFeed.children.length > 4) calloutFeed.lastChild.remove();
     setTimeout(() => el.remove(), 1400);
   }
+
+
+  /* ===== CINEMATIC REALISM PACK: damage numbers, pause, letterbox ===== */
+  function spawnDamageNumber(x, y, z, dmg, cls) {
+    try {
+      const layer = document.getElementById('dmg-layer');
+      if (!layer || !vpMat) return;
+      const m = vpMat;
+      const cx = m[0]*x + m[4]*y + m[8]*z + m[12];
+      const cy = m[1]*x + m[5]*y + m[9]*z + m[13];
+      const cw = m[3]*x + m[7]*y + m[11]*z + m[15];
+      if (!cw || cw <= 0.01) return;
+      const sx = (cx / cw * 0.5 + 0.5) * 100;
+      const sy = (0.5 - cy / cw * 0.5) * 100;
+      if (sx < -5 || sx > 105 || sy < -5 || sy > 105) return;
+      const el = document.createElement('div');
+      el.className = 'dmg-num' + (cls ? ' ' + cls : '');
+      el.textContent = '-' + Math.max(1, Math.round(dmg));
+      el.style.left = (sx + (Math.random() - 0.5) * 3) + '%';
+      el.style.top = sy + '%';
+      el.style.fontSize = Math.min(44, 17 + dmg * 1.15) + 'px';
+      layer.appendChild(el);
+      while (layer.children.length > 14) layer.firstChild.remove();
+      setTimeout(() => el.remove(), 900);
+    } catch (_) {}
+  }
+
+  function setPaused(on) {
+    if (!state.playing) return;
+    if (state.mode === 'online') { pushCallout('ONLINE MEIN PAUSE NAHI!', 'wall'); return; }
+    state.paused = !!on;
+    const pm = document.getElementById('pause-modal');
+    if (pm) pm.classList.toggle('open', state.paused);
+    if (state.paused) { clearLocalInputs(); stopBGM(); }
+    else if (state.roundPhase !== 'ko') startBGM();
+  }
+  function togglePause() { setPaused(!state.paused); }
+
+  (function wireCinePack() {
+    const bp = document.getElementById('btn-pause');
+    if (bp) bp.onclick = () => togglePause();
+    const br = document.getElementById('btn-resume');
+    if (br) br.onclick = () => setPaused(false);
+    const bm = document.getElementById('btn-pause-rematch');
+    if (bm) bm.onclick = () => { state.paused = false; const pm = document.getElementById('pause-modal'); if (pm) pm.classList.remove('open'); startMatch(false); };
+    const bx = document.getElementById('btn-pause-menu');
+    if (bx) bx.onclick = () => { state.paused = false; const pm = document.getElementById('pause-modal'); if (pm) pm.classList.remove('open'); backToMenu(false); };
+    const bc = document.getElementById('btn-cine');
+    if (bc) bc.onclick = () => {
+      const forced = document.body.classList.toggle('cine-force');
+      bc.textContent = forced ? 'CINE: ON' : 'CINE: AUTO';
+    };
+    window.addEventListener('keydown', (e) => {
+      const k = (e.key || '').toLowerCase();
+      if (!state.playing) return;
+      if (k === 'p') togglePause();
+      else if (k === 'escape' && state.paused) setPaused(false);
+    });
+  })();
 
   let _hudEls = null;
   const _hudLast = {};
@@ -9103,6 +9217,9 @@
     if (width <= 960 || window.innerWidth <= 960 || 'ontouchstart' in window || navigator.maxTouchPoints > 0) {
       touchPad.classList.add('visible');
     }
+    state.paused = false;
+    const _pm2 = document.getElementById('pause-modal');
+    if (_pm2) _pm2.classList.remove('open');
     state.p1Wins = 0;
     state.p2Wins = 0;
     state.matchDialogCount = 0;
@@ -9332,6 +9449,7 @@
     const hPan = panOf(hx);
 
     if (blocked) {
+      spawnDamageNumber(hx, hy + 0.35, hz, m.dmg * 0.15, 'block');
       def.hp = Math.max(1, def.hp - m.dmg * 0.15);
       def.blockstun = 11;
       def.vx = fx * m.push * 0.14; def.vz = fz * m.push * 0.14;
@@ -9350,6 +9468,7 @@
     const scale = def.comboHits > 0 ? Math.max(0.35, 1 - def.comboHits * 0.14) : 1.0;
     const finalDmg = m.dmg * att.def.dmgMul * scale * (att.rage ? 1.15 : 1.0) * (isCounter ? 1.25 : 1.0);
 
+    spawnDamageNumber(hx, hy + 0.4, hz, finalDmg, isCounter ? 'counter' : (finalDmg >= 13 ? 'big' : ''));
     def.hp = Math.max(0, def.hp - finalDmg);
     def.move = null; def.queuedMove = null;
     def.hitstun = m.stun + (isCounter ? 6 : 0);
@@ -9398,6 +9517,7 @@
 
   function applyGanjaBeat(att, def, fx, fz, pct, sparkCol, sndName, yLaunch, isFinisher) {
     const dmg = def.maxHp * pct;
+    spawnDamageNumber((att.x + def.x) * 0.5, def.y + 1.8, (att.z + def.z) * 0.5, dmg, isFinisher ? 'counter' : 'big');
     def.hp = Math.max(0, def.hp - dmg);
     def.move = null; def.queuedMove = null; def.guarding = false;
     def.hitstun = isFinisher ? 34 : 18;
@@ -9690,6 +9810,8 @@
     const rawDt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     const timeSec = now * 0.001;
+    if (state.paused && state.playing) { renderScene3D(timeSec, 0); return; }
+    document.body.classList.toggle('cine', !!(state.playing && (state.roundPhase === 'intro' || state.roundPhase === 'ko' || state.rageCutscene > 0 || state.xrayTimer > 0)));
 
     if (state.playing && f1 && f2) {
       if (state.hitStop > 0) {
@@ -10929,6 +11051,10 @@
       }
     }
     state.playing = false;
+    state.paused = false;
+    document.body.classList.remove('cine');
+    const _pm = document.getElementById('pause-modal');
+    if (_pm) _pm.classList.remove('open');
     if (state.introPlaying && typeof dismissStartupIntro === 'function') dismissStartupIntro(true);
     state.stormLinesTimer = 0;
     state.motionBlur = 0;
