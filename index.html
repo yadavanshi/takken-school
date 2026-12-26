@@ -3505,6 +3505,23 @@
       meshes.displaceFloor = makeBufferMesh(dPos, dNorm, dUv, dIdx);
     }
 
+    // 4d. Crossed Double-Sided Alpha-Cut Foliage / Grass Tuft Card (bottom anchored at y=0 -> top y=1)
+    {
+      const fPos = [
+        -0.5, 0.0,  0.0,   0.5, 0.0,  0.0,   0.5, 1.0,  0.0,  -0.5, 1.0,  0.0,
+         0.0, 0.0, -0.5,   0.0, 0.0,  0.5,   0.0, 1.0,  0.5,   0.0, 1.0, -0.5
+      ];
+      const fNorm = [
+        0, 0.45, 0.89,  0, 0.45, 0.89,  0, 0.72, 0.69,  0, 0.72, 0.69,
+        0.89, 0.45, 0,  0.89, 0.45, 0,  0.69, 0.72, 0,  0.69, 0.72, 0
+      ];
+      const fUv = [
+        0, 0,  1, 0,  1, 1,  0, 1,
+        0, 0,  1, 0,  1, 1,  0, 1
+      ];
+      meshes.foliageCard = makeBufferMesh(fPos, fNorm, fUv, [0,1,2, 0,2,3, 4,5,6, 4,6,7]);
+    }
+
     // 5. Razor-Tapered Curved 3D Anime Hair Blade (wide scalp root at y=-0.5 -> arching crescent -> needle tip at y=+0.5)
     meshes.animeLock = buildSculptedPart(18, 16, (t, c, s, py) => {
       const wProfile = Math.pow(t, 0.72);
@@ -3522,6 +3539,7 @@
     prog = null;
     postProg = null;
     fxPointProg = null;
+    if (typeof instProg !== 'undefined') instProg = null;
     sceneFBO = sceneTex = sceneDepth = null;
     bloomFBO = [null, null]; bloomTex = [null, null];
     if (canvas && canvas.parentNode && typeof canvas.cloneNode === 'function') {
@@ -3572,6 +3590,7 @@
         uniform mat4 uBones[20];
         uniform mediump vec4 uDisplace;
         uniform mediump vec4 uImpactWave;
+        uniform mediump float uTime;
         varying vec3 vNorm;
         varying vec3 vWorld;
         varying vec2 vUV;
@@ -3653,10 +3672,16 @@
               w.x += sin(dTime * 1.3 + w.y * 1.2) * dAmp * 0.22;
               wn = wn + vec3(f2 - f1, 0.15 * f3, f1 - f2) * 0.32;
               wn = wn / max(length(wn), 0.0001);
-            } else {
+            } else if (dispMode < 3.5) {
               float flutter = sin(w.x * 6.5 + w.y * 8.0 - dTime * 4.2) * cos(w.z * 5.5 + dTime * 2.6);
               float hemWeight = clamp(1.28 - w.y, 0.0, 1.0);
               w.xz += wn.xz * (flutter * dAmp * hemWeight);
+            } else {
+              // Mode 4: Ground-anchored alpha-cut foliage / grass wind sway
+              float tipW = clamp(lPos.y, 0.0, 1.0);
+              float gSway = sin(w.x * 1.85 + w.z * 1.45 + uTime * 2.6) * cos(w.z * 1.25 - uTime * 1.7);
+              w.x += gSway * dAmp * tipW * tipW;
+              w.z += cos(w.z * 2.1 + uTime * 2.2) * dAmp * 0.65 * tipW * tipW;
             }
           }
           vNorm = wn;
@@ -3696,6 +3721,8 @@
         uniform vec4 uFlags;
         uniform mediump vec4 uDisplace;
         uniform mediump vec4 uImpactWave;
+        uniform mediump float uTime;
+        uniform mediump float uMirrorPass;
         uniform sampler2D uTex;
         varying vec3 vNorm;
         varying vec3 vWorld;
@@ -3721,6 +3748,7 @@
           return v;
         }
         void main() {
+          if (uMirrorPass > 0.5 && vWorld.y > 0.03) discard;
           if (uFlags.w > 0.5) {
             gl_FragColor = vec4(0.05, 0.04, 0.08, 1.0);
             return;
@@ -3728,7 +3756,7 @@
           vec2 uvDisp = vUV;
           float dispHeight = 0.5;
           float mTypePre = uFlags.z;
-          if (uFlags.x > 0.5 && uFlags.y < 0.5 && abs(mTypePre - 4.0) > 0.5) {
+          if (uFlags.x > 0.5 && uFlags.y < 0.5 && abs(mTypePre - 4.0) > 0.5 && abs(mTypePre - 6.0) > 0.5) {
             vec4 rawS = texture2D(uTex, vUV);
             dispHeight = dot(rawS.rgb, vec3(0.299, 0.587, 0.114));
             vec3 nPre = vNorm / max(length(vNorm), 0.0001);
@@ -3740,7 +3768,8 @@
             dispHeight = fbm2(vWorld.xz * 2.4 + vec2(vWorld.y * 1.7, 0.0));
           }
           vec4 texSample = uFlags.x > 0.5 ? texture2D(uTex, uvDisp) : vec4(1.0);
-          if (uFlags.x > 0.5 && texSample.a < 0.02) discard;
+          float alphaCut = (mTypePre > 5.5 && mTypePre < 6.5) ? 0.36 : 0.02;
+          if (uFlags.x > 0.5 && texSample.a < alphaCut) discard;
           vec3 baseCol = uFlags.x > 0.5 ? texSample.rgb : uColor;
           if (uFlags.z > 3.5 && uFlags.z < 4.5) {
             // Ground shadow pass: pure black with soft texture alpha, ignores lighting/fog
@@ -3773,10 +3802,27 @@
             float pore = fbm2(vWorld.xy * 36.0 + vWorld.z * 24.0) - 0.5;
             vec3 nPert = n + vec3(pore, 0.0, -pore) * 0.048;
             n = nPert / max(length(nPert), 0.001);
+          } else if (mType > 6.5) {
+            // Animated Water Normals: scrolling dual-layer fBm waves + fountain concentric ripples
+            vec2 wp = vWorld.xz;
+            float wWave1 = fbm2(wp * 2.6 + vec2(uTime * 0.44, -uTime * 0.31)) - 0.5;
+            float wWave2 = fbm2(wp * 5.2 - vec2(uTime * 0.35, uTime * 0.27)) - 0.5;
+            vec2 fd = wp - vec2(0.0, -7.2);
+            float fr = length(fd);
+            float fRing = sin(fr * 20.0 - uTime * 5.4) * exp(-fr * 0.65);
+            vec2 frDir = fd / max(fr, 0.001);
+            vec3 nPert = n + vec3(wWave1 * 0.32 + wWave2 * 0.18 + frDir.x * fRing * 0.22, 0.0, wWave2 * 0.32 - wWave1 * 0.18 + frDir.y * fRing * 0.22);
+            n = nPert / max(length(nPert), 0.001);
+          } else if (mType > 5.5 && mType < 6.5) {
+            // Animated Leaf Normals: swaying shimmering leaf vein perturbation
+            float lShimmer = fbm2(vUV * 6.5 + vec2(sin(uTime * 1.4), cos(uTime * 1.1)) * 0.45) - 0.5;
+            vec3 nPert = n + vec3(lShimmer * 0.28, lShimmer * 0.18, -lShimmer * 0.28);
+            n = nPert / max(length(nPert), 0.001);
           } else if (mType < 0.5) {
             float fGrain = fbm2(vUV * 42.0 + vWorld.xz * 6.0) - 0.5;
             float weave = sin((vUV.x + vUV.y) * 180.0) * 0.5 + sin((vUV.x - vUV.y) * 180.0) * 0.5;
-            vec3 nPert = n + vec3(weave * 0.022 + fGrain * 0.08, 0.0, -weave * 0.022 + fGrain * 0.06);
+            float silkWave = sin((vUV.x + vUV.y) * 28.0 - uTime * 2.2) * 0.016;
+            vec3 nPert = n + vec3(weave * 0.022 + fGrain * 0.08 + silkWave, 0.0, -weave * 0.022 + fGrain * 0.06 - silkWave);
             n = nPert / max(length(nPert), 0.001);
           } else {
             float surfN = fbm2(vWorld.xz * 7.5 + vWorld.y * 4.5) - 0.5;
@@ -3810,14 +3856,18 @@
           float isMetal = ((mType > 2.5) && (mType < 3.5)) ? 1.0 : 0.0;
           float isSkin = ((mType > 0.5) && (mType < 1.5)) ? 1.0 : 0.0;
           float isHair = ((mType > 1.5) && (mType < 2.5)) ? 1.0 : 0.0;
-          float isEye = (mType > 4.5) ? 1.0 : 0.0;
-          float isCloth = (1.0 - isMetal) * (1.0 - isSkin) * (1.0 - isHair) * (1.0 - isEye);
+          float isEye = ((mType > 4.5) && (mType < 5.5)) ? 1.0 : 0.0;
+          float isFoliage = ((mType > 5.5) && (mType < 6.5)) ? 1.0 : 0.0;
+          float isWater = (mType > 6.5) ? 1.0 : 0.0;
+          float isCloth = (1.0 - isMetal) * (1.0 - isSkin) * (1.0 - isHair) * (1.0 - isEye) * (1.0 - isFoliage) * (1.0 - isWater);
 
           float rough = clamp(mix(0.96, 0.22, clamp(uSpec, 0.0, 1.0)) + (0.5 - hC) * 0.24, 0.16, 0.98);
           if (isSkin > 0.5) rough = 0.58;
           if (isHair > 0.5) rough = 0.40;
           if (isMetal > 0.5) rough = 0.24;
           if (isEye > 0.5) rough = mix(0.20, 0.06, clamp(uSpec, 0.0, 1.0));
+          if (isFoliage > 0.5) rough = 0.52;
+          if (isWater > 0.5) rough = 0.06;
 
           // GGX specular distribution + Smith geometry + Schlick Fresnel
           float a2 = rough * rough;
@@ -3873,13 +3923,17 @@
           float envUp = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
           vec3 envRefl = mix(uGroundColor * 0.55, uSkyColor * 1.15, envUp);
           float fres = pow(1.0 - ndv, 3.0);
-          vec3 envSpec = envRefl * fres * (isMetal * 0.90 + isHair * 0.22 + isCloth * 0.08 + isSkin * 0.05 + isEye * 0.55);
+          vec3 envSpec = envRefl * fres * (isMetal * 0.90 + isWater * 0.95 + isHair * 0.22 + isCloth * 0.08 + isSkin * 0.05 + isEye * 0.55);
 
-          // Skin subsurface scattering + backlit translucency
+          // Multi-Material Subsurface Scattering: Dual-lobe Skin SSS + Botanical Foliage Translucency + Cloth Rim Wrap
           float sssBand = smoothstep(-0.34, 0.20, ndlRaw) * (1.0 - smoothstep(0.32, 0.90, ndlRaw));
-          vec3 sssCol = vec3(0.46, 0.075, 0.032) * sssBand * 0.58 * isSkin;
+          float sssDeep = smoothstep(-0.55, 0.05, ndlRaw) * 0.34;
+          vec3 sssCol = (vec3(0.48, 0.08, 0.035) * sssBand * 0.58 + vec3(0.38, 0.04, 0.02) * sssDeep) * isSkin;
           float backScatter = max(dot(-v, l), 0.0);
-          vec3 trans = vec3(0.52, 0.11, 0.045) * pow(backScatter, 3.0) * 0.24 * isSkin;
+          vec3 trans = vec3(0.55, 0.12, 0.045) * pow(backScatter, 2.8) * 0.34 * isSkin;
+          float leafScatter = pow(backScatter, 2.2) * 0.85 + clamp((ndlRaw + 0.45) * 0.60, 0.0, 1.0) * 0.45;
+          vec3 foliageSSS = baseCol * vec3(0.52, 0.96, 0.26) * uSunColor * leafScatter * 0.62 * isFoliage;
+          vec3 clothSSS = baseCol * uSunColor * pow(backScatter, 3.2) * 0.18 * (isCloth * 0.6 + isHair * 0.4);
 
           // Hair anisotropic glint
           vec3 upRef = abs(n.x) < 0.85 ? vec3(1.0, 0.12, 0.0) : vec3(0.0, 0.12, 1.0);
@@ -3898,7 +3952,7 @@
           vec3 eyeGlint = vec3(1.0, 0.985, 0.95) * eyeSun * 1.65;
 
           vec3 col = baseCol * (direct + ambient + fill + point) * kd
-                   + directSpec + pointSpec + envSpec + sssCol + trans + hairSpec + sheen + eyeGlint + uEmissive;
+                   + directSpec + pointSpec + envSpec + sssCol + trans + foliageSSS + clothSSS + hairSpec + sheen + eyeGlint;
 
           // Subtle realistic rim light on fighters
           if (uCharRim > 0.5) {
@@ -3906,18 +3960,27 @@
             col += mix(vec3(0.55, 0.72, 1.0), vec3(1.0, 0.84, 0.62), 0.45) * rim * 0.34;
           }
 
-          // Filmic ACES tone mapping + subtle cinematic grade
+          // Filmic ACES tone mapping + HDR Emissive post-ACES punch + Volumetric Light-Shaft Fog
           col *= 1.14;
           col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
           float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
           vec3 coolShadow = vec3(0.97, 0.99, 1.05);
           vec3 warmHigh = vec3(1.04, 1.01, 0.96);
           col *= mix(coolShadow, warmHigh, smoothstep(0.10, 0.72, luma));
+          float emPeak = max(uEmissive.r, max(uEmissive.g, uEmissive.b));
+          col += uEmissive * (0.95 + 0.65 * emPeak);
+          if (uMirrorPass > 0.5) {
+            col *= mix(0.86, 0.24, clamp(-vWorld.y * 0.28, 0.0, 1.0));
+          }
           col = clamp(col, 0.0, 1.0);
 
           float d = length(vWorld - uCamPos);
-          float fog = clamp(1.0 - exp(-max(0.0, d - 5.0) * uFogDensity), 0.0, 0.85);
-          gl_FragColor = vec4(mix(col, uFogColor, fog), uAlpha);
+          float hFog = exp(-max(0.0, vWorld.y - 0.15) * 0.28) * 0.62 + 0.38;
+          float shaft = 0.80 + 0.38 * fbm2(vec2(vWorld.x * 0.20 + vWorld.y * 0.14 - uTime * 0.035, vWorld.z * 0.16));
+          float mie = pow(max(dot(-v, l), 0.0), 4.5);
+          float fog = clamp((1.0 - exp(-max(0.0, d - 4.5) * uFogDensity * hFog * shaft)) + mie * 0.08 * smoothstep(4.0, 26.0, d), 0.0, 0.86);
+          vec3 volFogCol = mix(uFogColor, uSunColor * 0.74, mie * 0.55);
+          gl_FragColor = vec4(mix(col, volFogCol, fog), uAlpha);
         }
       `;
       function comp(type, src) {
@@ -3972,6 +4035,8 @@
         uCharRim: gl.getUniformLocation(prog, 'uCharRim'),
         uDisplace: gl.getUniformLocation(prog, 'uDisplace'),
         uImpactWave: gl.getUniformLocation(prog, 'uImpactWave'),
+        uTime: gl.getUniformLocation(prog, 'uTime'),
+        uMirrorPass: gl.getUniformLocation(prog, 'uMirrorPass'),
         uTex: gl.getUniformLocation(prog, 'uTex')
       };
 
@@ -3982,6 +4047,8 @@
       if (loc.uSkinned) gl.uniform1f(loc.uSkinned, 0.0);
       if (loc.uDisplace) gl.uniform4f(loc.uDisplace, 0.0, 1.0, 0.0, 0.0);
       if (loc.uImpactWave) gl.uniform4f(loc.uImpactWave, 0.0, 0.0, 0.0, 1.0);
+      if (loc.uTime) gl.uniform1f(loc.uTime, 0.0);
+      if (loc.uMirrorPass) gl.uniform1f(loc.uMirrorPass, 0.0);
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.CULL_FACE);
     } else {
@@ -4089,8 +4156,9 @@
                     texture2D(uScene, vUV + vec2( h.x, -h.y)).rgb +
                     texture2D(uScene, vUV + vec2(-h.x,  h.y)).rgb +
                     texture2D(uScene, vUV + vec2( h.x,  h.y)).rgb) * 0.25;
-          float br = smoothstep(0.58, 0.94, luma(c));
-          gl_FragColor = vec4(c * br, 1.0);
+          float peak = max(c.r, max(c.g, c.b));
+          float br = smoothstep(0.55, 0.94, peak) * 0.88 + smoothstep(0.64, 0.96, luma(c)) * 0.24;
+          gl_FragColor = vec4(c * clamp(br, 0.0, 1.25), 1.0);
           return;
         }
         if (uMode < 1.5) {
@@ -4257,7 +4325,8 @@
     gl.uniform1i(postLoc.uBloom, 1);
     gl.uniform2f(postLoc.uTexel, texelX, texelY);
     gl.uniform1f(postLoc.uTime, timeSec || 0);
-    gl.uniform1f(postLoc.uBloomStrength, 0.38);
+    const dynamicBloom = (state.impactFlash || state.rageCutscene > 0 || (f1 && f1.rage) || (f2 && f2.rage)) ? 0.66 : 0.48;
+    gl.uniform1f(postLoc.uBloomStrength, dynamicBloom);
     let _grade = [0.02, 1.07, 1.13];
     try {
       const _env = STAGE_ENV[state.stageId];
@@ -4391,7 +4460,7 @@
 
   function setMatType(kind) {
     skinMode = (kind === 'skin');
-    matClass = kind === 'skin' ? 1.0 : ((kind === 'hair' || kind === 'silk') ? 2.0 : (kind === 'metal' ? 3.0 : (kind === 'eye' ? 5.0 : 0.0)));
+    matClass = kind === 'skin' ? 1.0 : ((kind === 'hair' || kind === 'silk') ? 2.0 : (kind === 'metal' ? 3.0 : (kind === 'eye' ? 5.0 : (kind === 'foliage' ? 6.0 : (kind === 'water' ? 7.0 : 0.0)))));
   }
 
   function syncGfxUI() {
@@ -5271,6 +5340,14 @@
               r = (cA[0] + (cB[0] - cA[0]) * ring) * seam;
               gg = (cA[1] + (cB[1] - cA[1]) * ring) * seam;
               b = (cA[2] + (cB[2] - cA[2]) * ring) * seam;
+            } else if (kind === 'water') {
+              const w1 = procFbm(u, v, 3, 4, 211);
+              const w2 = procWorley(u, v, 5, 223);
+              const caustic = Math.pow(Math.max(0, 1.0 - w2.edge * 2.2), 2.0);
+              const tone = 0.68 + w1 * 0.32;
+              r = cA[0] * tone + cB[0] * caustic * 0.72;
+              gg = cA[1] * tone + cB[1] * caustic * 0.85;
+              b = cA[2] * tone + cB[2] * caustic * 0.96;
             } else {
               const br = procValueNoise(u * 4, v * 28, 28, 179);
               const t = 0.72 + br * 0.34;
@@ -5293,6 +5370,62 @@
         g.fillStyle = grad; g.fillRect(0, 0, w, h);
       }
     }, true);
+  }
+
+  // Alpha-Cutout Foliage & Grass Blade Texture (transparent background + crisp leaf/blade silhouettes)
+  function getAlphaFoliageTexture(variant) {
+    const key = 'alpha_foliage_' + (variant || 'leaf');
+    return createCanvasTex(key, 256, 256, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      if (variant === 'grass') {
+        for (let i = 0; i < 18; i++) {
+          const seed = procHash(i, 7, 31);
+          const bx = w * (0.10 + 0.80 * (i / 17)) + (seed - 0.5) * 14;
+          const bh = h * (0.58 + 0.38 * procHash(i, 13, 97));
+          const lean = (procHash(i, 23, 53) - 0.5) * 48;
+          const bw = 9 + procHash(i, 3, 19) * 7;
+          const gr = g.createLinearGradient(bx, h, bx + lean, h - bh);
+          gr.addColorStop(0.0, '#14532d');
+          gr.addColorStop(0.55, i % 3 === 0 ? '#16a34a' : '#22c55e');
+          gr.addColorStop(1.0, i % 4 === 0 ? '#a3e635' : '#84cc16');
+          g.fillStyle = gr;
+          g.beginPath();
+          g.moveTo(bx - bw * 0.5, h);
+          g.quadraticCurveTo(bx + lean * 0.35 - bw * 0.15, h - bh * 0.55, bx + lean, h - bh);
+          g.quadraticCurveTo(bx + lean * 0.45 + bw * 0.25, h - bh * 0.55, bx + bw * 0.5, h);
+          g.closePath();
+          g.fill();
+        }
+      } else {
+        const isBlossom = variant === 'blossom';
+        const count = 26;
+        for (let i = 0; i < count; i++) {
+          const rx = w * (0.18 + 0.64 * procHash(i, 11, 43));
+          const ry = h * (0.14 + 0.70 * procHash(i, 17, 61));
+          const ang = procHash(i, 29, 73) * Math.PI * 2;
+          const lLen = 28 + procHash(i, 37, 89) * 26;
+          const lWid = lLen * 0.46;
+          g.save();
+          if (typeof g.translate === 'function') g.translate(rx, ry);
+          if (typeof g.rotate === 'function') g.rotate(ang);
+          const ox = typeof g.translate === 'function' ? 0 : rx;
+          const oy = typeof g.translate === 'function' ? 0 : ry;
+          g.fillStyle = isBlossom
+            ? (i % 3 === 0 ? '#fda4af' : (i % 2 === 0 ? '#f472b6' : '#f9a8d4'))
+            : (i % 4 === 0 ? '#84cc16' : (i % 2 === 0 ? '#22c55e' : '#15803d'));
+          g.beginPath();
+          g.moveTo(ox, oy - lLen * 0.5);
+          g.quadraticCurveTo(ox + lWid, oy, ox, oy + lLen * 0.5);
+          g.quadraticCurveTo(ox - lWid, oy, ox, oy - lLen * 0.5);
+          g.closePath();
+          g.fill();
+          g.strokeStyle = isBlossom ? '#ffe4e6' : '#bef264';
+          g.lineWidth = 1.6;
+          g.beginPath(); g.moveTo(ox, oy - lLen * 0.42); g.lineTo(ox, oy + lLen * 0.42); g.stroke();
+          g.restore();
+        }
+      }
+    }, false);
   }
 
   function getFloorTexture(stageId) {
@@ -6228,19 +6361,70 @@
     drawPrim('cube', w, h, d, bgHex || '#1b4d8a', null, 0.1, tex, true, [line1, line2]);
   }
 
-  // Soft alpha-blended radial contact shadow (realistic grounding, no hard black discs)
+  // Gaussian Dual-Penumbra Soft Shadow Texture
   function getSoftShadowTexture() {
     return createCanvasTex('soft_shadow', 128, 128, (g, w, h) => {
-      g.clearRect(0, 0, w, h);
-      const grad = g.createRadialGradient(w * 0.5, h * 0.5, 0, w * 0.5, h * 0.5, w * 0.5);
-      grad.addColorStop(0.0, 'rgba(0,0,0,0.95)');
-      grad.addColorStop(0.38, 'rgba(0,0,0,0.68)');
-      grad.addColorStop(0.68, 'rgba(0,0,0,0.28)');
-      grad.addColorStop(0.88, 'rgba(0,0,0,0.08)');
-      grad.addColorStop(1.0, 'rgba(0,0,0,0)');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, w, h);
+      if (typeof g.createImageData === 'function' && typeof g.putImageData === 'function') {
+        const img = g.createImageData(w, h);
+        const d = img.data;
+        for (let py = 0; py < h; py++) {
+          const dy = (py / (h - 1)) * 2 - 1;
+          for (let px = 0; px < w; px++) {
+            const dx = (px / (w - 1)) * 2 - 1;
+            const r2 = dx * dx + dy * dy;
+            const core = Math.exp(-r2 * 5.8) * 0.75;
+            const penumbra = Math.exp(-r2 * 2.4) * 0.35;
+            const edgeFade = Math.max(0, 1 - Math.max(0, Math.sqrt(r2) - 0.72) / 0.28);
+            const a = Math.min(1, (core + penumbra) * edgeFade);
+            const i = (py * w + px) * 4;
+            d[i] = 0; d[i + 1] = 0; d[i + 2] = 0;
+            d[i + 3] = Math.round(a * 255);
+          }
+        }
+        g.putImageData(img, 0, 0);
+      } else {
+        g.clearRect(0, 0, w, h);
+        const grad = g.createRadialGradient(w * 0.5, h * 0.5, 0, w * 0.5, h * 0.5, w * 0.5);
+        grad.addColorStop(0.0, 'rgba(0,0,0,0.95)');
+        grad.addColorStop(0.45, 'rgba(0,0,0,0.60)');
+        grad.addColorStop(0.75, 'rgba(0,0,0,0.22)');
+        grad.addColorStop(1.0, 'rgba(0,0,0,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, w, h);
+      }
     });
+  }
+
+  let _mirrorPass = false;
+  let _planarReflActive = false;
+  function drawDirectionalShadow(x, z, sx, sz, alpha, objH) {
+    if (!gl || !meshes.quad || _mirrorPass) return;
+    const env = STAGE_ENV[state.stageId] || STAGE_ENV.basketball;
+    const ly = Math.max(0.38, env.light[1] || 0.8);
+    const dirX = -(env.light[0] || 0) / ly;
+    const dirZ = -(env.light[2] || 0) / ly;
+    const shift = Math.min(0.95, (objH || 1.2) * 0.26);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    drawSoftShadowQuad(x + dirX * shift, z + dirZ * shift, sx, sz, alpha);
+    gl.enable(gl.CULL_FACE);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  function drawAlphaFoliageCard(tx, ty, tz, sx, sy, rotY, variant, windAmp) {
+    const texLeaf = getAlphaFoliageTexture(variant || 'leaf');
+    const prevMat = matClass;
+    setMatType('foliage');
+    if (gl) gl.disable(gl.CULL_FACE);
+    pushMat(M4.rotY(M4.translate(topMat(), tx, ty, tz), rotY || 0));
+    drawDisplacedPrim(4, windAmp || 0.16, 1.4, _stageWindT, 'foliageCard', sx, sy, sx, '#ffffff', null, 0.12, texLeaf, false, null, true);
+    popMat();
+    if (gl) gl.enable(gl.CULL_FACE);
+    matClass = prevMat;
+    skinMode = (matClass === 1.0);
   }
 
   function drawSoftShadowQuad(x, z, sx, sz, alpha) {
@@ -6285,22 +6469,30 @@
   };
 
   function renderTree3D(tx, tz) {
+    drawDirectionalShadow(tx, tz, 4.6, 4.0, 0.44, 3.2);
     const texBark = getProceduralTexture('bark', '#6b4426', '#3b2312', '#1d1007');
     const texFoliage = getProceduralTexture('foliage', '#146b2c', '#2eb84f', '#84cc16');
     pushMat(M4.translate(topMat(), tx, 1.45, tz)); drawTaper(0.30, 2.9, 0.46, '#5c3a21', null, 0.04, false, texBark); popMat();
-    pushMat(M4.translate(topMat(), tx, 3.25, tz)); drawDisplacedPrim(2, 0.24, 1.35, _stageWindT, 'sphere', 2.5, 2.0, 2.5, '#ffffff', null, 0.16, texFoliage); popMat();
-    pushMat(M4.translate(topMat(), tx - 0.65, 3.75, tz + 0.35)); drawSphere(1.55, 1.35, 1.55, '#2bb854', null, 0.16); popMat();
-    pushMat(M4.translate(topMat(), tx + 0.65, 3.55, tz - 0.25)); drawSphere(1.65, 1.45, 1.65, '#f472b6', '#fbcfe8', 0.22); popMat();
-    pushMat(M4.translate(topMat(), tx, 4.15, tz + 0.1)); drawSphere(1.3, 1.1, 1.3, '#f9a8d4', null, 0.18); popMat();
+    setMatType('foliage');
+    pushMat(M4.translate(topMat(), tx, 3.25, tz)); drawDisplacedPrim(2, 0.24, 1.35, _stageWindT, 'sphere', 2.4, 1.9, 2.4, '#ffffff', null, 0.16, texFoliage); popMat();
+    setMatType('cloth');
+    // Crossed Double-Sided Alpha-Cutout Foliage Canopies & Blossom Tuft Collar
+    drawAlphaFoliageCard(tx - 0.85, 2.35, tz + 0.55, 2.1, 1.85, 0.4, 'leaf', 0.18);
+    drawAlphaFoliageCard(tx + 0.85, 2.45, tz - 0.45, 2.2, 1.95, 1.1, 'blossom', 0.20);
+    drawAlphaFoliageCard(tx + 0.05, 3.15, tz + 0.72, 2.4, 2.0, 0.8, 'blossom', 0.22);
+    drawAlphaFoliageCard(tx - 0.35, 3.25, tz - 0.68, 2.3, 1.9, 2.1, 'leaf', 0.20);
+    drawAlphaFoliageCard(tx, -0.02, tz + 0.4, 1.45, 0.85, 0.35, 'grass', 0.14);
   }
 
   function renderBench(bx, bz, rotY) {
-    pushMat(M4.rotY(M4.translate(topMat(), bx, 0, bz), rotY || 0));
-    pushMat(M4.translate(topMat(), 0, 0.42, 0)); drawBox(2.6, 0.09, 0.56, '#92400e', null, 0.22); popMat();
+    drawDirectionalShadow(bx, bz, 3.0, 1.15, 0.34, 0.85);
     const texWood = getProceduralTexture('wood', '#9c622d', '#5c3312', '#3d1e08');
+    const texBenchMetal = getProceduralTexture('metal', '#475569', '#1e293b', '#94a3b8');
+    pushMat(M4.rotY(M4.translate(topMat(), bx, 0, bz), rotY || 0));
+    pushMat(M4.translate(topMat(), 0, 0.42, 0)); drawBox(2.6, 0.09, 0.56, '#ffffff', null, 0.26, false, texWood); popMat();
     pushMat(M4.translate(topMat(), 0, 0.78, -0.24)); drawBox(2.6, 0.34, 0.07, '#ffffff', null, 0.28, false, texWood); popMat();
     for (const lx of [-1.05, 1.05]) {
-      pushMat(M4.translate(topMat(), lx, 0.21, 0)); drawCyl(0.06, 0.42, 0.06, '#334155', null, 0.5); popMat();
+      pushMat(M4.translate(topMat(), lx, 0.21, 0)); drawCyl(0.06, 0.42, 0.06, '#cbd5e1', null, 0.72, false, texBenchMetal); popMat();
     }
     popMat();
   }
@@ -6426,11 +6618,19 @@
   function renderStage3D(stageId, t) {
     _stageWindT = t || 0;
     if (stageId === 'basketball') {
-      pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawDisplacedPrim(1, 0.55, 0.92, t, 'displaceFloor', 74, 0.5, 62, '#ffffff', null, 0.08, getProceduralTexture('grass', '#2c6b36', '#4c9445', '#6e8c3f')); popMat();
-      // Expanded Championship Maple Hardwood Court with Navy & Crimson Apron
+      // Expanded Championship Maple Hardwood Court FIRST so Planar Reflection blends cleanly before outer grass
       pushMat(M4.translate(topMat(), 0, -0.01, 0));
-      drawDisplacedPrim(1, 0.0, 1.0, t, 'displaceFloor', 20.6, 0.05, 12.6, '#c8783c', null, 0.70, getFloorTexture('basketball'), false);
+      if (gl && _planarReflActive) {
+        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 0.85);
+      }
+      drawDisplacedPrim(1, 0.0, 1.0, t, 'displaceFloor', 20.6, 0.05, 12.6, '#c8783c', null, 0.78, getFloorTexture('basketball'), false);
+      if (gl && _planarReflActive) {
+        if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
+        gl.disable(gl.BLEND);
+      }
       popMat();
+      pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawDisplacedPrim(1, 0.55, 0.92, t, 'displaceFloor', 74, 0.5, 62, '#ffffff', null, 0.08, getProceduralTexture('grass', '#2c6b36', '#4c9445', '#6e8c3f')); popMat();
       // 3-Tier Stadium Spectator Bleachers along Sides & Sideline Gallery
       for (const side of [-1, 1]) {
         const bx = side * 13.6;
@@ -6442,20 +6642,26 @@
         }
         pushMat(M4.translate(topMat(), bx - side * 0.45, 0.42, 6.2)); drawSchoolMedallion(0.75, 0.06, '#ffd54a', true); popMat();
       }
-      // 4 Tall Championship Stadium Floodlight Pylons
+      // 4 Tall Championship Stadium Floodlight Pylons (Brushed Steel + HDR Bloom Luminaires)
+      const texPylonMetal = getProceduralTexture('metal', '#475569', '#1e293b', '#94a3b8');
       for (const side of [-1, 1]) {
         const fx = side * 14.4;
-        pushMat(M4.translate(topMat(), fx, 4.7, -8.6)); drawCyl(0.18, 9.4, 0.18, '#334155', null, 0.78); popMat();
+        setMatType('metal');
+        pushMat(M4.translate(topMat(), fx, 4.7, -8.6)); drawCyl(0.18, 9.4, 0.18, '#cbd5e1', null, 0.85, false, texPylonMetal); popMat();
+        setMatType('cloth');
         pushMat(M4.rotY(M4.translate(topMat(), fx, 9.3, -8.5), side * -0.4));
         drawBox(2.3, 0.95, 0.22, '#0f172a', null, 0.65);
-        pushMat(M4.translate(topMat(), 0, 0, 0.13)); drawBox(2.05, 0.74, 0.06, '#fef9c3', '#fde68a', 0.92); popMat();
+        pushMat(M4.translate(topMat(), 0, 0, 0.13)); drawBox(2.05, 0.74, 0.06, '#fffef0', '#fde047', 0.96, true); popMat();
         popMat();
       }
       // Upgraded Pro Basketball Hoops with LED Shot-Clock Boxes & School-Branded Glass Backboards
       const texBB = getBackboardTexture();
       for (const side of [-1, 1]) {
         const px = side * 9.6;
-        pushMat(M4.translate(topMat(), px, 2.55, 0)); drawCyl(0.24, 5.1, 0.24, '#1e293b', null, 0.58); popMat();
+        drawDirectionalShadow(px, 0, 2.2, 2.0, 0.42, 4.6);
+        setMatType('metal');
+        pushMat(M4.translate(topMat(), px, 2.55, 0)); drawCyl(0.24, 5.1, 0.24, '#cbd5e1', null, 0.75, false, texPylonMetal); popMat();
+        setMatType('cloth');
         pushMat(M4.translate(topMat(), px, 0.98, 0)); drawCyl(0.36, 1.95, 0.36, '#991b1b', null, 0.28); popMat();
         pushMat(M4.translate(topMat(), px, 1.25, 0.36)); drawSchoolMedallion(0.50, 0.04, '#ffd54a', true); popMat();
         pushMat(M4.translate(topMat(), px - side * 0.72, 4.60, 0)); drawBox(1.45, 0.15, 0.15, '#334155', null, 0.52); popMat();
@@ -6544,12 +6750,24 @@
       pushMat(M4.translate(topMat(), 0.38, 1.25,  2.2)); drawBox(0.76, 0.10, 0.10, '#cbd5e1', null, 0.55); popMat();
       popMat();
       pushMat(M4.translate(topMat(), 7.8, 0.22, -2.6)); drawSphere(0.42, 0.42, 0.42, '#f8fafc', '#1e293b', 0.35); popMat();
-      // Courtyard Campus Water Fountain in front of school entrance + Science & IT Showcase + Flag Plaza
-      pushMat(M4.translate(topMat(), 0, 0.20, -7.2)); drawCyl(1.75, 0.40, 1.75, '#e2d7c1', null, 0.28); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.42, -7.2)); drawCyl(1.48, 0.08, 1.48, '#38bdf8', '#0284c7', 0.85); popMat();
-      pushMat(M4.translate(topMat(), 0, 0.85, -7.2)); drawCyl(0.28, 1.15, 0.28, '#e8dcc0', null, 0.32); popMat();
-      pushMat(M4.translate(topMat(), 0, 1.45, -7.2)); drawCyl(0.88, 0.16, 0.88, '#ffd54a', '#b45309', 0.88); popMat();
-      pushMat(M4.translate(topMat(), 0, 1.78, -7.2)); drawSphere(0.32, 0.42 + Math.sin(t * 7) * 0.06, 0.32, '#bae6fd', '#38bdf8', 0.92); popMat();
+      // Courtyard Campus Water Fountain (Procedural Stone + Animated Water Normals) + Alpha-Cut Shrubs + Flag Plaza
+      const texPlazaStone = getProceduralTexture('stone', '#e8dcc4', '#c9b898', '#8c7a5b');
+      const texFountainWater = getProceduralTexture('water', '#0284c7', '#bae6fd', '#0369a1');
+      drawDirectionalShadow(0, -7.2, 4.2, 3.8, 0.42, 1.8);
+      pushMat(M4.translate(topMat(), 0, 0.20, -7.2)); drawCyl(1.75, 0.40, 1.75, '#ffffff', null, 0.28, false, texPlazaStone); popMat();
+      setMatType('water');
+      pushMat(M4.translate(topMat(), 0, 0.42, -7.2)); drawCyl(1.48, 0.08, 1.48, '#7dd3fc', '#0369a1', 0.96, false, texFountainWater); popMat();
+      setMatType('cloth');
+      pushMat(M4.translate(topMat(), 0, 0.85, -7.2)); drawCyl(0.28, 1.15, 0.28, '#ffffff', null, 0.32, false, texPlazaStone); popMat();
+      setMatType('metal');
+      pushMat(M4.translate(topMat(), 0, 1.45, -7.2)); drawCyl(0.88, 0.16, 0.88, '#ffd54a', '#b45309', 0.92); popMat();
+      setMatType('water');
+      pushMat(M4.translate(topMat(), 0, 1.78, -7.2)); drawSphere(0.32, 0.42 + Math.sin(t * 7) * 0.06, 0.32, '#bae6fd', '#38bdf8', 0.96, false, texFountainWater); popMat();
+      setMatType('cloth');
+      drawAlphaFoliageCard(-2.2, -0.02, -7.6, 1.5, 1.2, 0.3, 'blossom', 0.18);
+      drawAlphaFoliageCard( 2.2, -0.02, -7.6, 1.5, 1.2, 1.4, 'blossom', 0.18);
+      drawAlphaFoliageCard(-6.8, -0.02, -7.6, 1.6, 1.1, 0.7, 'leaf', 0.16);
+      drawAlphaFoliageCard( 6.8, -0.02, -7.6, 1.6, 1.1, 2.0, 'leaf', 0.16);
       renderBench(-3.2, -7.2, 0);
       renderBench( 3.2, -7.2, 0);
       pushMat(M4.translate(topMat(), -5.5, 0.30, -7.0)); drawCyl(0.36, 0.60, 0.36, '#0f172a', null, 0.45); popMat();
@@ -6569,8 +6787,8 @@
       pushMat(M4.translate(topMat(), 9.4, 1.65, -6.40)); drawSchoolMedallion(0.75, 0.06, '#ffd54a', true); popMat();
       pushMat(M4.rotZ(M4.translate(topMat(), 7.8, 1.2, -7.0), -0.58)); drawBox(3.0, 0.15, 0.95, '#facc15', null, 0.50); popMat();
       // 3-Step Sandstone Ceremonial Tricolor Flag Plaza
-      pushMat(M4.translate(topMat(), -12.6, 0.16, -7.6)); drawCyl(1.45, 0.32, 1.45, '#b45309', null, 0.25); popMat();
-      pushMat(M4.translate(topMat(), -12.6, 0.42, -7.6)); drawCyl(1.02, 0.26, 1.02, '#e2d7c1', null, 0.30); popMat();
+      pushMat(M4.translate(topMat(), -12.6, 0.16, -7.6)); drawCyl(1.45, 0.32, 1.45, '#d97706', null, 0.25, false, texPlazaStone); popMat();
+      pushMat(M4.translate(topMat(), -12.6, 0.42, -7.6)); drawCyl(1.02, 0.26, 1.02, '#ffffff', null, 0.30, false, texPlazaStone); popMat();
       pushMat(M4.translate(topMat(), -12.6, 4.05, -7.6)); drawCyl(0.11, 7.6, 0.11, '#e2e8f0', null, 0.82); popMat();
       pushMat(M4.rotY(M4.translate(topMat(), -11.75, 7.25, -7.6), Math.sin(t * 4) * 0.18));
       pushMat(M4.translate(topMat(), 0,  0.30, 0)); drawBox(1.55, 0.30, 0.05, '#ff9933', null, 0.1); popMat();
@@ -6591,16 +6809,25 @@
       drawPrim('cube', 90, 32, 0.2, '#3a2216', null, 0, getSkyTexture(true), true);
       popMat();
       pushMat(M4.translate(topMat(), 0, -0.01, 0));
-      drawDisplacedPrim(1, 0.0, 1.0, t, 'displaceFloor', 42, 0.05, 34, '#e7dcc8', null, 0.80, getFloorTexture('prayerhall'), false);
+      if (gl && _planarReflActive) {
+        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 0.72);
+      }
+      drawDisplacedPrim(1, 0.0, 1.0, t, 'displaceFloor', 42, 0.05, 34, '#e7dcc8', null, 0.88, getFloorTexture('prayerhall'), false);
+      if (gl && _planarReflActive) {
+        if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
+        gl.disable(gl.BLEND);
+      }
       popMat();
       pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawBox(46, 0.5, 38, '#d8ccb4', null, 0.2); popMat();
 
       // Grand Carved Rajasthan Sandstone & Teakwood Rear Hall Wall (46m wide x 13.8m tall at z = -17.2) + High Coffered Vault Ceiling
+      const texTeakWood = getProceduralTexture('wood', '#5c2c16', '#331507', '#7c2d12');
       pushMat(M4.translate(topMat(), 0, 6.9, -17.2)); drawBox(46, 13.8, 0.7, '#efe2ca', null, 0.18, false, texPrayerWall); popMat();
-      pushMat(M4.translate(topMat(), 0, 13.5, -4.5)); drawBox(44, 0.65, 28, '#5c2c16', null, 0.28); popMat();
+      pushMat(M4.translate(topMat(), 0, 13.5, -4.5)); drawBox(44, 0.65, 28, '#8a4824', null, 0.32, false, texTeakWood); popMat();
       // Ornate Dark Teak Ceiling Rafters & Golden Glowing Ceiling Coves
       for (const rz of [-14.0, -9.0, -4.0, 1.0]) {
-        pushMat(M4.translate(topMat(), 0, 12.85, rz)); drawBox(42, 0.55, 0.55, '#421e0d', '#92400e', 0.45); popMat();
+        pushMat(M4.translate(topMat(), 0, 12.85, rz)); drawBox(42, 0.55, 0.55, '#6b3216', '#92400e', 0.45, false, texTeakWood); popMat();
       }
       // Enclosed Side Auditorium Colonnade Walls (x = +-19.8) with Stained-Glass Sunlit Arch Windows
       for (const side of [-1, 1]) {
@@ -6609,8 +6836,9 @@
         popMat();
         for (const wz of [-12.5, -7.2, -1.8]) {
           pushMat(M4.translate(topMat(), side * 19.35, 5.8, wz));
-          drawBox(0.18, 5.6, 2.8, '#fff3b0', '#f59e0b', 0.55);
+          drawBox(0.18, 5.6, 2.8, '#fff7cc', '#fbbf24', 0.55, true);
           popMat();
+          drawDirectionalShadow(side * 17.4, wz, 2.0, 2.0, 0.36, 4.0);
           pushMat(M4.translate(topMat(), side * 17.4, 5.9, wz)); drawCyl(0.56, 11.8, 0.56, '#8f1d24', null, 0.48, false, texMarblePillar); popMat();
           pushMat(M4.translate(topMat(), side * 17.4, 11.5, wz)); drawCyl(0.84, 0.42, 0.84, '#ffd54a', null, 0.90); popMat();
           pushMat(M4.translate(topMat(), side * 17.4, 0.25, wz)); drawCyl(0.84, 0.42, 0.84, '#ffd54a', null, 0.90); popMat();
@@ -7906,23 +8134,42 @@
     const texSaree = isSaree ? getClothTexture(def, 'cloth') : null;
     const motionWave = Math.sin(time * 5.2 + (f.side || 1)) * (0.06 + Math.abs(f.vx || 0) * 0.9);
 
-    // Soft realistic contact shadows + Aura Rings (NO cartoon black outlines)
+    // Soft Articulated Multi-Tier Directional Penumbra + Contact Shadows (skipped on mirror reflection pass)
     setToonStyle(false, 0);
     setMatType('cloth');
-    const shScale = Math.max(0.48, 1.18 - f.y * 0.22);
-    if (gl && meshes.quad) {
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      gl.disable(gl.CULL_FACE);
-      drawSoftShadowQuad(f.x, f.z, 2.05 * shScale, 1.72 * shScale, gfxUltra ? 0.80 : 0.66);
-      gl.enable(gl.CULL_FACE);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-    } else if (gfxUltra) {
-      pushMat(M4.translate(topMat(), f.x, 0.022, f.z));
-      drawCyl(1.18 * shScale, 0.012, 1.04 * shScale, '#090b12', null, 0.02, true);
-      popMat();
+    const shScale = Math.max(0.45, 1.20 - f.y * 0.22);
+    if (!_mirrorPass) {
+      if (gl && meshes.quad) {
+        const sEnv = STAGE_ENV[state.stageId] || STAGE_ENV.basketball;
+        const sLy = Math.max(0.38, sEnv.light[1] || 0.8);
+        const sOffX = -(sEnv.light[0] || 0) / sLy * (0.36 + f.y * 0.32);
+        const sOffZ = -(sEnv.light[2] || 0) / sLy * (0.36 + f.y * 0.32);
+        const cyYaw = Math.cos(f.curYaw), snYaw = Math.sin(f.curYaw);
+        const footStr = Math.max(0, 1 - f.y * 1.4);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.disable(gl.CULL_FACE);
+        // Sun-projected broad soft penumbra shadow
+        drawSoftShadowQuad(f.x + sOffX, f.z + sOffZ, 2.25 * shScale, 1.88 * shScale, (gfxUltra ? 0.44 : 0.34) * shScale);
+        // Tight contact core + left/right foot contact AO
+        drawSoftShadowQuad(f.x, f.z, 1.45 * shScale, 1.22 * shScale, gfxUltra ? 0.62 : 0.50);
+        if (footStr > 0.1) {
+          const lx = f.x + cyYaw * 0.19 - snYaw * ((j.hipLx || 0) * 0.32);
+          const lz = f.z - snYaw * 0.19 - cyYaw * ((j.hipLx || 0) * 0.32);
+          const rx = f.x - cyYaw * 0.19 - snYaw * ((j.hipRx || 0) * 0.32);
+          const rz = f.z + snYaw * 0.19 - cyYaw * ((j.hipRx || 0) * 0.32);
+          drawSoftShadowQuad(lx, lz, 0.54, 0.48, (gfxUltra ? 0.46 : 0.34) * footStr);
+          drawSoftShadowQuad(rx, rz, 0.54, 0.48, (gfxUltra ? 0.46 : 0.34) * footStr);
+        }
+        gl.enable(gl.CULL_FACE);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+      } else if (gfxUltra) {
+        pushMat(M4.translate(topMat(), f.x, 0.022, f.z));
+        drawCyl(1.18 * shScale, 0.012, 1.04 * shScale, '#090b12', null, 0.02, true);
+        popMat();
+      }
     }
     pushMat(M4.translate(topMat(), f.x, 0.022, f.z));
     if (f.ganjaCharge >= 100 && !f.ganjaUsed && !f.ko) {
@@ -7972,7 +8219,7 @@
       if (!f._trail) f._trail = [];
       const spd = Math.hypot(f.vx || 0, f.vz || 0);
       const isActiveMotion = (spd > 0.10 || f.sidestepTimer > 0 || f.y > 0.16 || !!f.move || f.rage);
-      if (isActiveMotion && f._trail.length > 0 && gl) {
+      if (!_mirrorPass && isActiveMotion && f._trail.length > 0 && gl) {
         if (loc.uCharRim) gl.uniform1f(loc.uCharRim, 0.0);
         setMatType('cloth');
         const gCol = f.rage ? '#ff2a40' : (def.accent || '#38bdf8');
@@ -8000,9 +8247,11 @@
           popMat();
         }
       }
-      f._trail.push({ x: f.x, y: f.y, z: f.z, yaw: f.curYaw, hopY: animMeta.hopY, lungeZ: animMeta.lungeZ || 0, mv: !!f.move });
-      if (f._trail.length > 3) f._trail.shift();
-    } else if (f._trail) {
+      if (!_mirrorPass) {
+        f._trail.push({ x: f.x, y: f.y, z: f.z, yaw: f.curYaw, hopY: animMeta.hopY, lungeZ: animMeta.lungeZ || 0, mv: !!f.move });
+        if (f._trail.length > 3) f._trail.shift();
+      }
+    } else if (!_mirrorPass && f._trail) {
       f._trail.length = 0;
     }
 
@@ -8939,6 +9188,229 @@
     gl.disableVertexAttribArray(fxPointLoc.aColor);
     gl.disableVertexAttribArray(fxPointLoc.aAlpha);
     lastBoundMesh = null;
+  }
+
+  /* ============================================================
+     HARDWARE INSTANCING (ANGLE_instanced_arrays + Alpha-Cut Flora)
+     Renders 200+ waving alpha-cut grass/flora & ambient particles
+     ============================================================ */
+  let instExt = null, instProg = null, instLoc = null, instFailed = false;
+  let instGrassData = null, instGrassMetaArr = null, instGrassPosBuf = null, instGrassMetaBuf = null, instGrassCount = 0;
+  let instPetalPosBuf = null, instPetalMetaBuf = null, instPetalData = null, instPetalMeta = null;
+  const INST_PETAL_MAX = 84;
+
+  function initInstancing() {
+    if (instProg) return true;
+    if (!gl || instFailed) return false;
+    try { instExt = gl.getExtension('ANGLE_instanced_arrays') || null; } catch (_) { instExt = null; }
+    const ivs = `
+      attribute vec3 aPos;
+      attribute vec2 aUV;
+      attribute vec4 aInstPos;
+      attribute vec4 aInstMeta;
+      uniform mat4 uVP;
+      uniform mediump float uTime;
+      varying vec2 vUV;
+      varying vec3 vWorld;
+      varying float vTint;
+      varying float vMode;
+      void main() {
+        float rot = aInstMeta.x;
+        float ph = aInstMeta.y;
+        float swayAmp = aInstMeta.z;
+        float mode = aInstMeta.w;
+        vec3 p = aPos * aInstPos.w;
+        if (mode > 1.5) {
+          float spin = uTime * (1.8 + ph * 0.4) + ph;
+          float cs = cos(spin), ss = sin(spin);
+          p.xy = vec2(p.x * cs - p.y * ss, p.x * ss + p.y * cs);
+          rot += uTime * 1.4;
+        }
+        float c = cos(rot), s = sin(rot);
+        vec3 wp = vec3(p.x * c - p.z * s, p.y, p.x * s + p.z * c) + aInstPos.xyz;
+        if (mode < 1.5) {
+          float tip = clamp(aPos.y, 0.0, 1.0);
+          wp.x += sin(wp.x * 1.4 + wp.z * 1.1 + uTime * 2.5 + ph) * swayAmp * tip * tip;
+          wp.z += cos(wp.z * 1.6 - uTime * 1.9 + ph) * swayAmp * 0.65 * tip * tip;
+        }
+        vWorld = wp;
+        vUV = aUV;
+        vTint = 0.78 + 0.34 * fract(ph * 0.37);
+        vMode = mode;
+        gl_Position = uVP * vec4(wp, 1.0);
+      }
+    `;
+    const ifs = `
+      precision mediump float;
+      uniform mediump float uTime;
+      uniform vec3 uLightDir;
+      uniform vec3 uSunColor;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      uniform vec3 uCamPos;
+      uniform sampler2D uTex;
+      varying vec2 vUV;
+      varying vec3 vWorld;
+      varying float vTint;
+      varying float vMode;
+      void main() {
+        vec3 l = uLightDir / max(length(uLightDir), 0.001);
+        vec3 v = (uCamPos - vWorld) / max(length(uCamPos - vWorld), 0.001);
+        vec3 col = vec3(1.0);
+        if (vMode > 1.5) {
+          float petalMask = 1.0 - smoothstep(0.18, 0.48, length(vUV - vec2(0.5)));
+          if (petalMask < 0.08) discard;
+          vec3 petalCol = vMode > 2.5 ? vec3(1.0, 0.85, 0.25) : vec3(0.98, 0.56, 0.76);
+          col = petalCol * (0.95 + 0.35 * sin(uTime * 3.0 + vTint * 6.0));
+        } else {
+          vec4 tx = texture2D(uTex, vUV);
+          if (tx.a < 0.36) discard;
+          float backlit = pow(max(dot(-v, l), 0.0), 2.2);
+          float shimmer = 0.86 + 0.22 * sin(vWorld.x * 3.0 + uTime * 2.2 + vUV.y * 5.0);
+          vec3 sss = tx.rgb * vec3(0.55, 0.96, 0.28) * uSunColor * (backlit * 0.78 + 0.28);
+          col = (tx.rgb * vTint * shimmer * (0.58 + 0.45 * clamp(l.y, 0.0, 1.0)) + sss);
+        }
+        float d = length(vWorld - uCamPos);
+        float fog = clamp(1.0 - exp(-max(0.0, d - 5.0) * uFogDensity), 0.0, 0.82);
+        gl_FragColor = vec4(mix(clamp(col, 0.0, 1.0), uFogColor, fog), 1.0);
+      }
+    `;
+    const compI = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        console.warn('Instanced shader failed:', gl.getShaderInfoLog(s));
+        return null;
+      }
+      return s;
+    };
+    const vsO = compI(gl.VERTEX_SHADER, ivs);
+    const fsO = compI(gl.FRAGMENT_SHADER, ifs);
+    if (!vsO || !fsO) { instFailed = true; return false; }
+    const p = gl.createProgram();
+    gl.attachShader(p, vsO); gl.attachShader(p, fsO); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.warn('Instanced link failed:', gl.getProgramInfoLog(p));
+      instFailed = true; return false;
+    }
+    instProg = p;
+    instLoc = {
+      aPos: gl.getAttribLocation(p, 'aPos'),
+      aUV: gl.getAttribLocation(p, 'aUV'),
+      aInstPos: gl.getAttribLocation(p, 'aInstPos'),
+      aInstMeta: gl.getAttribLocation(p, 'aInstMeta'),
+      uVP: gl.getUniformLocation(p, 'uVP'),
+      uTime: gl.getUniformLocation(p, 'uTime'),
+      uLightDir: gl.getUniformLocation(p, 'uLightDir'),
+      uSunColor: gl.getUniformLocation(p, 'uSunColor'),
+      uFogColor: gl.getUniformLocation(p, 'uFogColor'),
+      uFogDensity: gl.getUniformLocation(p, 'uFogDensity'),
+      uCamPos: gl.getUniformLocation(p, 'uCamPos'),
+      uTex: gl.getUniformLocation(p, 'uTex')
+    };
+    // Deterministic 200 instanced grass/fern clusters around outer perimeter (r = 8.2m..23.5m)
+    const gc = 200;
+    const gPos = new Float32Array(gc * 4);
+    const gMeta = new Float32Array(gc * 4);
+    for (let i = 0; i < gc; i++) {
+      const a = procHash(i, 5, 13) * Math.PI * 2;
+      const r = 8.4 + procHash(i, 11, 29) * 14.5;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r * 0.85 - 2.2;
+      const sc = 0.65 + procHash(i, 19, 47) * 0.85;
+      gPos[i * 4] = x; gPos[i * 4 + 1] = -0.04; gPos[i * 4 + 2] = z; gPos[i * 4 + 3] = sc;
+      gMeta[i * 4] = procHash(i, 23, 59) * Math.PI * 2;
+      gMeta[i * 4 + 1] = procHash(i, 31, 71) * 6.283;
+      gMeta[i * 4 + 2] = 0.16 + procHash(i, 37, 83) * 0.16;
+      gMeta[i * 4 + 3] = 1.0;
+    }
+    instGrassData = gPos;
+    instGrassMetaArr = gMeta;
+    instGrassCount = gc;
+    instGrassPosBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, instGrassPosBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, gPos, gl.STATIC_DRAW);
+    instGrassMetaBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, instGrassMetaBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, gMeta, gl.STATIC_DRAW);
+
+    instPetalData = new Float32Array(INST_PETAL_MAX * 4);
+    instPetalMeta = new Float32Array(INST_PETAL_MAX * 4);
+    instPetalPosBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, instPetalPosBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, instPetalData.byteLength, gl.DYNAMIC_DRAW);
+    instPetalMetaBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, instPetalMetaBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, instPetalMeta.byteLength, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    return true;
+  }
+
+  function renderInstancedFlora(stageId, timeSec, env, isHall) {
+    const wt = (timeSec || 0) % 628.3185;
+    if (gl && meshes.foliageCard && initInstancing()) {
+      const m = meshes.foliageCard;
+      gl.useProgram(instProg);
+      gl.disable(gl.CULL_FACE);
+      gl.uniformMatrix4fv(instLoc.uVP, false, vpMat);
+      gl.uniform1f(instLoc.uTime, wt);
+      gl.uniform3f(instLoc.uLightDir, env.light[0], env.light[1], env.light[2]);
+      const sc = env.sunCol || [1.3, 1.2, 1.0];
+      gl.uniform3f(instLoc.uSunColor, sc[0], sc[1], sc[2]);
+      const fg = hexToRgb(env.fog);
+      gl.uniform3f(instLoc.uFogColor, fg[0], fg[1], fg[2]);
+      gl.uniform1f(instLoc.uFogDensity, env.fogDens);
+      gl.uniform3f(instLoc.uCamPos, state.camPos[0], state.camPos[1], state.camPos[2]);
+
+      const drawBatches = (posBuf, metaBuf, count, texObj, idxCount, srcPos, srcMeta) => {
+        gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.enableVertexAttribArray(instLoc.aPos); gl.vertexAttribPointer(instLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, m.u); gl.enableVertexAttribArray(instLoc.aUV); gl.vertexAttribPointer(instLoc.aUV, 2, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i);
+        if (texObj) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texObj); gl.uniform1i(instLoc.uTex, 0); }
+        if (instExt && instLoc.aInstPos >= 0 && instLoc.aInstMeta >= 0) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.enableVertexAttribArray(instLoc.aInstPos); gl.vertexAttribPointer(instLoc.aInstPos, 4, gl.FLOAT, false, 0, 0);
+          instExt.vertexAttribDivisorANGLE(instLoc.aInstPos, 1);
+          gl.bindBuffer(gl.ARRAY_BUFFER, metaBuf); gl.enableVertexAttribArray(instLoc.aInstMeta); gl.vertexAttribPointer(instLoc.aInstMeta, 4, gl.FLOAT, false, 0, 0);
+          instExt.vertexAttribDivisorANGLE(instLoc.aInstMeta, 1);
+          instExt.drawElementsInstancedANGLE(gl.TRIANGLES, idxCount || m.count, gl.UNSIGNED_SHORT, 0, count);
+          instExt.vertexAttribDivisorANGLE(instLoc.aInstPos, 0);
+          instExt.vertexAttribDivisorANGLE(instLoc.aInstMeta, 0);
+          gl.disableVertexAttribArray(instLoc.aInstPos);
+          gl.disableVertexAttribArray(instLoc.aInstMeta);
+        } else {
+          // Non-extension WebGL1 batch fallback using exact instance arrays
+          const step = Math.min(count, 28);
+          for (let i = 0; i < step; i++) {
+            const o = i * 4;
+            if (instLoc.aInstPos >= 0 && srcPos) { gl.disableVertexAttribArray(instLoc.aInstPos); gl.vertexAttrib4f(instLoc.aInstPos, srcPos[o], srcPos[o + 1], srcPos[o + 2], srcPos[o + 3]); }
+            if (instLoc.aInstMeta >= 0 && srcMeta) { gl.disableVertexAttribArray(instLoc.aInstMeta); gl.vertexAttrib4f(instLoc.aInstMeta, srcMeta[o], srcMeta[o + 1], srcMeta[o + 2], srcMeta[o + 3]); }
+            gl.drawElements(gl.TRIANGLES, idxCount || m.count, gl.UNSIGNED_SHORT, 0);
+          }
+        }
+      };
+
+      if (!isHall && (stageId === 'playground' || stageId === 'basketball')) {
+        const texGrass = getAlphaFoliageTexture('grass');
+        drawBatches(instGrassPosBuf, instGrassMetaBuf, gfxUltra ? instGrassCount : 100, texGrass, m.count, instGrassData, instGrassMetaArr);
+      }
+
+      const pCount = gfxUltra ? INST_PETAL_MAX : 36;
+      for (let k = 0; k < pCount; k++) {
+        const o = k * 4;
+        const px = Math.sin(timeSec * 0.35 + k * 1.7) * (isHall ? 11.5 : 10.5);
+        const py = 0.5 + ((k * 0.55 + (isHall ? timeSec * 0.36 : -timeSec * 0.48)) % 5.6 + 5.6) % 5.6;
+        const pz = (isHall ? -7.2 : -5.6) + Math.cos(timeSec * 0.32 + k * 2.1) * (isHall ? 6.0 : 5.2);
+        instPetalData[o] = px; instPetalData[o + 1] = py; instPetalData[o + 2] = pz; instPetalData[o + 3] = isHall ? 0.08 : 0.14;
+        instPetalMeta[o] = k * 0.6; instPetalMeta[o + 1] = k * 0.4; instPetalMeta[o + 2] = 0.08; instPetalMeta[o + 3] = isHall ? 3.0 : 2.0;
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, instPetalPosBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, instPetalData.subarray(0, pCount * 4));
+      gl.bindBuffer(gl.ARRAY_BUFFER, instPetalMetaBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, instPetalMeta.subarray(0, pCount * 4));
+      drawBatches(instPetalPosBuf, instPetalMetaBuf, pCount, null, 6, instPetalData, instPetalMeta);
+
+      gl.enable(gl.CULL_FACE);
+      gl.useProgram(prog);
+      lastBoundMesh = null;
+    }
   }
 
   /* ============================================================
@@ -10395,6 +10867,8 @@
       if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
       if (loc.uCharRim) gl.uniform1f(loc.uCharRim, 0.0);
       if (loc.uSpec) gl.uniform1f(loc.uSpec, 0.12);
+      if (loc.uTime) gl.uniform1f(loc.uTime, (timeSec || 0) % 628.3185);
+      if (loc.uMirrorPass) gl.uniform1f(loc.uMirrorPass, 0.0);
 
       if (loc.uLightDir) gl.uniform3f(loc.uLightDir, env.light[0], env.light[1], env.light[2]);
       if (loc.uSunColor) {
@@ -10441,6 +10915,35 @@
       if (loc.uFogColor) gl.uniform3f(loc.uFogColor, fog[0], fog[1], fog[2]);
       if (loc.uFogDensity) gl.uniform1f(loc.uFogDensity, env.fogDens);
 
+      // Planar Reflection Mirror Pass on Polished Marble (Prayer Hall) & Glossy Maple Court (Basketball)
+      _planarReflActive = !xrayOn && (state.stageId === 'prayerhall' || state.stageId === 'basketball');
+      if (_planarReflActive) {
+        _mirrorPass = true;
+        if (loc.uMirrorPass) gl.uniform1f(loc.uMirrorPass, 1.0);
+        gl.cullFace(gl.FRONT);
+        pushMat(M4.scale(topMat(), 1, -1, 1));
+        if (state.playing && f1 && f2) {
+          renderFighter3D(f1, timeSec, 0);
+          renderFighter3D(f2, timeSec, 0);
+        } else {
+          const [mf1, mf2] = getMenuShowcaseFighters();
+          if (mf1 && mf2) { renderFighter3D(mf1, timeSec, 0); renderFighter3D(mf2, timeSec, 0); }
+        }
+        if (state.stageId === 'prayerhall') {
+          for (const dx of [-6.2, 6.2]) {
+            pushMat(M4.translate(topMat(), dx, 3.25, -12.6)); drawSphere(0.32, 0.46, 0.32, '#fffbeb', '#ff9800', 0.94); popMat();
+          }
+          for (const cx of [-7.4, 0, 7.4]) {
+            pushMat(M4.translate(topMat(), cx, 10.0, -8.4)); drawSphere(0.65, 0.65, 0.65, '#fffbeb', '#fde047', 0.9); popMat();
+          }
+        }
+        _mirrorPass = false;
+        if (loc.uMirrorPass) gl.uniform1f(loc.uMirrorPass, 0.0);
+        gl.cullFace(gl.BACK);
+        popMat();
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+      }
+
       if (!xrayOn) renderStage3D(state.stageId, timeSec);
       if (state.playing && f1 && f2) {
         renderFighter3D(f1, timeSec, dtScale);
@@ -10464,19 +10967,7 @@
         popMat();
       }
       if (!xrayOn) {
-        const isHall = state.stageId === 'prayerhall';
-        const pCount = gfxUltra ? 14 : 6;
-        for (let k = 0; k < pCount; k++) {
-          const px = Math.sin(timeSec * 0.45 + k * 1.7) * (isHall ? 9.5 : 7.4);
-          const py = 0.6 + ((k * 0.65 + (isHall ? timeSec * 0.38 : -timeSec * 0.52)) % (isHall ? 5.4 : 4.4) + (isHall ? 5.4 : 4.4)) % (isHall ? 5.4 : 4.4);
-          const pz = (isHall ? -7.0 : -5.6) + Math.cos(timeSec * 0.38 + k * 2.1) * (isHall ? 5.2 : 4.0);
-          const isLeaf = !isHall && (k % 3 === 0);
-          const pCol = isHall ? '#fde047' : (isLeaf ? '#4ade80' : '#f472b6');
-          const pEm = isHall ? '#f59e0b' : (isLeaf ? '#22c55e' : '#fbcfe8');
-          pushMat(M4.rotZ(M4.rotY(M4.translate(topMat(), px, py, pz), timeSec * 1.9 + k), timeSec * 1.4 + k));
-          drawBox(isHall ? 0.06 : 0.11, isHall ? 0.06 : 0.045, 0.02, pCol, pEm, 0.92, true);
-          popMat();
-        }
+        renderInstancedFlora(state.stageId, timeSec, env, state.stageId === 'prayerhall');
       }
       updateAndDrawFX(1, timeSec, !xrayOn);
       if (usePost) renderPostFX(timeSec);
