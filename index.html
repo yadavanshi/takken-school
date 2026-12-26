@@ -3461,6 +3461,50 @@
       [0, 1, 2,  0, 2, 3]
     );
 
+    // 4c. Subdivided Terrain / Arena Displacement Slab (44x28 top grid + skirts, WebGL1 safe)
+    {
+      const nx = 44, nz = 28;
+      const dPos = [], dNorm = [], dUv = [], dIdx = [];
+      for (let iz = 0; iz <= nz; iz++) {
+        const vz = iz / nz;
+        const z = -0.5 + vz;
+        for (let ix = 0; ix <= nx; ix++) {
+          const vx = ix / nx;
+          const x = -0.5 + vx;
+          dPos.push(x, 0.5, z);
+          dNorm.push(0, 1, 0);
+          dUv.push(vx, vz);
+        }
+      }
+      const stride = nx + 1;
+      for (let iz = 0; iz < nz; iz++) {
+        for (let ix = 0; ix < nx; ix++) {
+          const a = iz * stride + ix;
+          const b = a + 1;
+          const c = a + stride + 1;
+          const d = a + stride;
+          dIdx.push(a, d, c, a, c, b);
+        }
+      }
+      const sideSpecs = [
+        { p: [[-0.5,-0.5,0.5],[0.5,-0.5,0.5],[0.5,0.5,0.5],[-0.5,0.5,0.5]], n: [0,0,1] },
+        { p: [[0.5,-0.5,-0.5],[-0.5,-0.5,-0.5],[-0.5,0.5,-0.5],[0.5,0.5,-0.5]], n: [0,0,-1] },
+        { p: [[0.5,-0.5,0.5],[0.5,-0.5,-0.5],[0.5,0.5,-0.5],[0.5,0.5,0.5]], n: [1,0,0] },
+        { p: [[-0.5,-0.5,-0.5],[-0.5,-0.5,0.5],[-0.5,0.5,0.5],[-0.5,0.5,-0.5]], n: [-1,0,0] },
+        { p: [[-0.5,-0.5,-0.5],[0.5,-0.5,-0.5],[0.5,-0.5,0.5],[-0.5,-0.5,0.5]], n: [0,-1,0] }
+      ];
+      for (const sd of sideSpecs) {
+        const base = dPos.length / 3;
+        for (let k = 0; k < 4; k++) {
+          dPos.push(sd.p[k][0], sd.p[k][1], sd.p[k][2]);
+          dNorm.push(sd.n[0], sd.n[1], sd.n[2]);
+          dUv.push(k === 1 || k === 2 ? 1 : 0, k >= 2 ? 1 : 0);
+        }
+        dIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+      meshes.displaceFloor = makeBufferMesh(dPos, dNorm, dUv, dIdx);
+    }
+
     // 5. Razor-Tapered Curved 3D Anime Hair Blade (wide scalp root at y=-0.5 -> arching crescent -> needle tip at y=+0.5)
     meshes.animeLock = buildSculptedPart(18, 16, (t, c, s, py) => {
       const wProfile = Math.pow(t, 0.72);
@@ -3497,6 +3541,8 @@
         uniform float uOutline;
         uniform float uSkinned;
         uniform mat4 uBones[20];
+        uniform vec4 uDisplace;
+        uniform vec4 uImpactWave;
         varying vec3 vNorm;
         varying vec3 vWorld;
         varying vec2 vUV;
@@ -3539,7 +3585,52 @@
             lNorm = (skinM * vec4(aNorm, 0.0)).xyz;
           }
           vec4 w = uModel * vec4(lPos, 1.0);
-          vNorm = (uModel * vec4(lNorm, 0.0)).xyz;
+          vec3 wn = (uModel * vec4(lNorm, 0.0)).xyz;
+          float dispMode = uDisplace.w;
+          if (dispMode > 0.5) {
+            float dAmp = uDisplace.x;
+            float dFreq = max(uDisplace.y, 0.05);
+            float dTime = uDisplace.z;
+            if (dispMode < 1.5) {
+              float topMask = smoothstep(-0.02, 0.05, lPos.y);
+              float outerMask = smoothstep(7.6, 11.8, length(w.xz));
+              float px = w.x * 0.24 * dFreq + w.z * 0.14;
+              float pz = w.z * 0.28 * dFreq - w.x * 0.17;
+              float px2 = (w.x + w.z) * 0.55 * dFreq;
+              float hTerr = (sin(px) * 0.52 + cos(pz) * 0.48 + sin(px2) * 0.24) * dAmp * outerMask * topMask;
+              float dhx = (cos(px) * 0.52 * 0.24 * dFreq + sin(pz) * 0.48 * 0.17 + cos(px2) * 0.24 * 0.55 * dFreq) * dAmp * outerMask * topMask;
+              float dhz = (cos(px) * 0.52 * 0.14 - sin(pz) * 0.48 * 0.28 * dFreq + cos(px2) * 0.24 * 0.55 * dFreq) * dAmp * outerMask * topMask;
+              if (uImpactWave.z > 0.001) {
+                vec2 di = w.xz - uImpactWave.xy;
+                float ri = length(di);
+                float dr = ri - uImpactWave.w;
+                float env = exp(-dr * dr * 1.35) * exp(-ri * 0.12) * uImpactWave.z * topMask;
+                float phase = dr * 5.2;
+                hTerr += cos(phase) * 0.16 * env;
+                float radialSlope = (-sin(phase) * 5.2 - cos(phase) * 2.7 * dr) * 0.16 * env;
+                vec2 rDir = di / max(ri, 0.001);
+                dhx += radialSlope * rDir.x;
+                dhz += radialSlope * rDir.y;
+              }
+              w.y += hTerr;
+              wn = wn + vec3(-dhx, 0.0, -dhz);
+              wn = wn / max(length(wn), 0.0001);
+            } else if (dispMode < 2.5) {
+              float f1 = sin(w.x * 2.6 * dFreq + w.y * 2.1 + dTime * 1.4);
+              float f2 = cos(w.z * 2.9 * dFreq - w.y * 1.8 - dTime * 1.1);
+              float f3 = sin((w.x + w.z) * 4.4 * dFreq + dTime * 0.7);
+              vec3 nDir = wn / max(length(wn), 0.0001);
+              w.xyz += nDir * ((f1 * 0.48 + f2 * 0.34 + f3 * 0.18) * dAmp);
+              w.x += sin(dTime * 1.3 + w.y * 1.2) * dAmp * 0.22;
+              wn = wn + vec3(f2 - f1, 0.15 * f3, f1 - f2) * 0.32;
+              wn = wn / max(length(wn), 0.0001);
+            } else {
+              float flutter = sin(w.x * 6.5 + w.y * 8.0 - dTime * 4.2) * cos(w.z * 5.5 + dTime * 2.6);
+              float hemWeight = clamp(1.28 - w.y, 0.0, 1.0);
+              w.xz += wn.xz * (flutter * dAmp * hemWeight);
+            }
+          }
+          vNorm = wn;
           if (uOutline > 0.0001) {
             vec3 radial = length(lPos) > 0.001 ? normalize(lPos) : lNorm;
             vec3 wOut = (uModel * vec4(radial, 0.0)).xyz;
@@ -3574,16 +3665,51 @@
         uniform float uAlpha;
         uniform vec3 uSunColor;
         uniform vec4 uFlags;
+        uniform vec4 uDisplace;
+        uniform vec4 uImpactWave;
         uniform sampler2D uTex;
         varying vec3 vNorm;
         varying vec3 vWorld;
         varying vec2 vUV;
+        float hash2(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          float a = hash2(i);
+          float b = hash2(i + vec2(1.0, 0.0));
+          float c = hash2(i + vec2(0.0, 1.0));
+          float d = hash2(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+        float fbm2(vec2 p) {
+          float v = 0.55 * vnoise(p);
+          v += 0.30 * vnoise(p * 2.07 + vec2(13.1, 7.7));
+          v += 0.15 * vnoise(p * 4.19 - vec2(5.3, 19.4));
+          return v;
+        }
         void main() {
           if (uFlags.w > 0.5) {
             gl_FragColor = vec4(0.05, 0.04, 0.08, 1.0);
             return;
           }
-          vec4 texSample = uFlags.x > 0.5 ? texture2D(uTex, vUV) : vec4(1.0);
+          vec2 uvDisp = vUV;
+          float dispHeight = 0.5;
+          float mTypePre = uFlags.z;
+          if (uFlags.x > 0.5 && uFlags.y < 0.5 && abs(mTypePre - 4.0) > 0.5) {
+            vec4 rawS = texture2D(uTex, vUV);
+            dispHeight = dot(rawS.rgb, vec3(0.299, 0.587, 0.114));
+            vec3 nPre = vNorm / max(length(vNorm), 0.0001);
+            vec3 vPre = (uCamPos - vWorld) / max(length(uCamPos - vWorld), 0.0001);
+            vec3 vTan = vPre - nPre * dot(vPre, nPre);
+            float pDepth = (abs(nPre.y) > 0.55 || uDisplace.w > 0.5) ? 0.015 : 0.006;
+            uvDisp = vUV + vec2(vTan.x + vTan.y * 0.35, vTan.z - vTan.y * 0.35) * ((dispHeight - 0.5) * pDepth);
+          } else {
+            dispHeight = fbm2(vWorld.xz * 2.4 + vec2(vWorld.y * 1.7, 0.0));
+          }
+          vec4 texSample = uFlags.x > 0.5 ? texture2D(uTex, uvDisp) : vec4(1.0);
           if (uFlags.x > 0.5 && texSample.a < 0.02) discard;
           vec3 baseCol = uFlags.x > 0.5 ? texSample.rgb : uColor;
           if (uFlags.z > 3.5 && uFlags.z < 4.5) {
@@ -3597,16 +3723,42 @@
           }
           float nLen = max(length(vNorm), 0.0001);
           vec3 n = vNorm / nLen;
-          // Procedural micro-detail normal perturbation for Tekken 7 pore / fabric grain
+          // Procedural multi-octave height-gradient parallax normal & cavity AO
           float mType = uFlags.z;
+          float cavityAO = 1.0;
+          float hC = dispHeight;
+          if (uFlags.x > 0.5 && abs(mType - 4.0) > 0.5) {
+            hC = mix(dot(texSample.rgb, vec3(0.299, 0.587, 0.114)), fbm2(vWorld.xz * 4.5 + vUV * 6.0), 0.28);
+            float eps = 0.008;
+            float hX = dot(texture2D(uTex, uvDisp + vec2(eps, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+            float hY = dot(texture2D(uTex, uvDisp + vec2(0.0, eps)).rgb, vec3(0.299, 0.587, 0.114));
+            float bumpStr = ((mType > 0.5) && (mType < 1.5)) ? 0.24 : (abs(n.y) > 0.6 ? 0.62 : 0.42);
+            vec3 gradU = vec3(hC - hX, 0.0, 0.0);
+            vec3 gradV = abs(n.y) > 0.6 ? vec3(0.0, 0.0, hC - hY) : vec3(0.0, hC - hY, 0.0);
+            vec3 nPert = n + (gradU + gradV) * (bumpStr * 12.0);
+            n = nPert / max(length(nPert), 0.001);
+            cavityAO = mix(0.76, 1.05, smoothstep(0.14, 0.86, hC));
+          }
           if (mType > 0.5 && mType < 1.5) {
-            vec3 pore = vec3(sin(vWorld.x * 95.0 + vWorld.z * 60.0), 0.0, cos(vWorld.y * 105.0 - vWorld.x * 45.0));
-            vec3 nPert = n + pore * 0.024;
+            float pore = fbm2(vWorld.xy * 36.0 + vWorld.z * 24.0) - 0.5;
+            vec3 nPert = n + vec3(pore, 0.0, -pore) * 0.048;
             n = nPert / max(length(nPert), 0.001);
           } else if (mType < 0.5) {
+            float fGrain = fbm2(vUV * 42.0 + vWorld.xz * 6.0) - 0.5;
             float weave = sin((vUV.x + vUV.y) * 180.0) * 0.5 + sin((vUV.x - vUV.y) * 180.0) * 0.5;
-            vec3 nPert = n + vec3(weave, 0.0, -weave) * 0.020;
+            vec3 nPert = n + vec3(weave * 0.022 + fGrain * 0.08, 0.0, -weave * 0.022 + fGrain * 0.06);
             n = nPert / max(length(nPert), 0.001);
+          } else {
+            float surfN = fbm2(vWorld.xz * 7.5 + vWorld.y * 4.5) - 0.5;
+            vec3 nPert = n + vec3(surfN * 0.08, 0.0, -surfN * 0.08);
+            n = nPert / max(length(nPert), 0.001);
+          }
+          if (uImpactWave.z > 0.001 && vWorld.y < 0.14) {
+            float riW = length(vWorld.xz - uImpactWave.xy);
+            float dw = abs(riW - uImpactWave.w);
+            float crest = exp(-dw * dw * 4.2) * uImpactWave.z;
+            baseCol += vec3(0.28, 0.24, 0.18) * crest;
+            hC = clamp(hC + crest * 0.35, 0.0, 1.0);
           }
 
           vec3 l = uLightDir / max(length(uLightDir), 0.001);
@@ -3631,7 +3783,7 @@
           float isEye = (mType > 4.5) ? 1.0 : 0.0;
           float isCloth = (1.0 - isMetal) * (1.0 - isSkin) * (1.0 - isHair) * (1.0 - isEye);
 
-          float rough = mix(0.96, 0.22, clamp(uSpec, 0.0, 1.0));
+          float rough = clamp(mix(0.96, 0.22, clamp(uSpec, 0.0, 1.0)) + (0.5 - hC) * 0.24, 0.16, 0.98);
           if (isSkin > 0.5) rough = 0.58;
           if (isHair > 0.5) rough = 0.40;
           if (isMetal > 0.5) rough = 0.24;
@@ -3666,7 +3818,7 @@
           vec3 ambSky = uSkyColor * (0.52 + 0.48 * hemiMix);
           vec3 ambGround = uGroundColor * 0.30 * (1.0 - hemiMix);
           vec3 ambient = (ambSky + ambGround) * 0.80;
-          ambient *= mix(0.72, 1.0, smoothstep(-0.55, 0.15, n.y));
+          ambient *= mix(0.72, 1.0, smoothstep(-0.55, 0.15, n.y)) * cavityAO;
 
           // Soft fill light
           float fillD = max(dot(n, lFill), 0.0);
@@ -3790,6 +3942,8 @@
         uAlpha: gl.getUniformLocation(prog, 'uAlpha'),
         uSpec: gl.getUniformLocation(prog, 'uSpec'),
         uCharRim: gl.getUniformLocation(prog, 'uCharRim'),
+        uDisplace: gl.getUniformLocation(prog, 'uDisplace'),
+        uImpactWave: gl.getUniformLocation(prog, 'uImpactWave'),
         uTex: gl.getUniformLocation(prog, 'uTex')
       };
 
@@ -3798,6 +3952,8 @@
       if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
       if (loc.uSunColor) gl.uniform3f(loc.uSunColor, 1.12, 1.05, 0.96);
       if (loc.uSkinned) gl.uniform1f(loc.uSkinned, 0.0);
+      if (loc.uDisplace) gl.uniform4f(loc.uDisplace, 0.0, 1.0, 0.0, 0.0);
+      if (loc.uImpactWave) gl.uniform4f(loc.uImpactWave, 0.0, 0.0, 0.0, 1.0);
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.CULL_FACE);
     } else {
@@ -4826,6 +4982,7 @@
         gl.uniform1i(loc.uTex, 0);
       }
       if (loc.uFlags) gl.uniform4f(loc.uFlags, mObj.tex ? 1.0 : 0.0, 0.0, matClass, 0.0);
+      if (loc.uDisplace) gl.uniform4f(loc.uDisplace, 0.0, 1.0, 0.0, 0.0);
       gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
       return true;
     }
@@ -4974,6 +5131,137 @@
       g.strokeStyle = '#dc2626'; g.lineWidth = 10; g.strokeRect(w * 0.30, h * 0.50, w * 0.40, h * 0.42);
       drawSchoolLogoOnCtx(g, w / 2, 104, 68, '#ffffff', '#ffd54a', 1);
     });
+  }
+
+  let _stageWindT = 0;
+  function setDisplace(amp, freq, time, mode) {
+    if (gl && loc.uDisplace) gl.uniform4f(loc.uDisplace, amp || 0, freq || 1, time || 0, mode || 0);
+  }
+  function drawDisplacedPrim(dispMode, amp, freq, t, type, w, h, d, colorHex, emissiveHex, spec, texObj, unlit, signLines, noOutline) {
+    setDisplace(amp, freq, t, dispMode);
+    drawPrim(type, w, h, d, colorHex, emissiveHex, spec, texObj, unlit, signLines, noOutline);
+    setDisplace(0, 1, 0, 0);
+  }
+
+  // Deterministic Tileable Multi-Octave Procedural Texture Engine (fBm + Worley)
+  function procHash(ix, iy, seed) {
+    let n = (ix * 374761393 + iy * 668265263 + seed * 1442695041) | 0;
+    n = (n ^ (n >> 13)) * 1274126177;
+    return ((n ^ (n >> 16)) >>> 0) / 4294967295;
+  }
+  function procValueNoise(x, y, period, seed) {
+    const p = period | 0;
+    const fx = Math.floor(x), fy = Math.floor(y);
+    const tx = x - fx, ty = y - fy;
+    const ux = tx * tx * (3 - 2 * tx), uy = ty * ty * (3 - 2 * ty);
+    const x0 = ((fx % p) + p) % p, y0 = ((fy % p) + p) % p;
+    const x1 = (x0 + 1) % p, y1 = (y0 + 1) % p;
+    const a = procHash(x0, y0, seed), b = procHash(x1, y0, seed);
+    const c = procHash(x0, y1, seed), d = procHash(x1, y1, seed);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  }
+  function procFbm(u, v, octaves, basePeriod, seed) {
+    let val = 0, amp = 0.55, norm = 0, per = basePeriod;
+    for (let o = 0; o < octaves; o++) {
+      val += amp * procValueNoise(u * per, v * per, per, seed + o * 31);
+      norm += amp;
+      amp *= 0.5;
+      per *= 2;
+    }
+    return val / Math.max(0.0001, norm);
+  }
+  function procWorley(u, v, period, seed) {
+    const x = u * period, y = v * period;
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    let d1 = 9, d2 = 9;
+    for (let oy = -1; oy <= 1; oy++) {
+      for (let ox = -1; ox <= 1; ox++) {
+        const cx = ((ix + ox) % period + period) % period;
+        const cy = ((iy + oy) % period + period) % period;
+        const px = ox + 0.15 + 0.70 * procHash(cx, cy, seed);
+        const py = oy + 0.15 + 0.70 * procHash(cx, cy, seed + 97);
+        const dx = fx - px, dy = fy - py;
+        const dd = dx * dx + dy * dy;
+        if (dd < d1) { d2 = d1; d1 = dd; }
+        else if (dd < d2) { d2 = dd; }
+      }
+    }
+    return { f1: Math.sqrt(d1), edge: Math.sqrt(d2) - Math.sqrt(d1) };
+  }
+  function getProceduralTexture(kind, colA, colB, accent) {
+    const k = 'proc_' + kind + '_' + (colA || '') + '_' + (colB || '') + '_' + (accent || '');
+    return createCanvasTex(k, 128, 128, (g, w, h) => {
+      const cA = hexToRgb(colA || '#3a7a42');
+      const cB = hexToRgb(colB || '#5aa352');
+      const cC = hexToRgb(accent || '#8c9b48');
+      if (typeof g.createImageData === 'function' && typeof g.putImageData === 'function') {
+        const img = g.createImageData(w, h);
+        const d = img.data;
+        for (let py = 0; py < h; py++) {
+          const v = py / h;
+          for (let px = 0; px < w; px++) {
+            const u = px / w;
+            let r = 0, gg = 0, b = 0;
+            if (kind === 'grass') {
+              const baseN = procFbm(u, v, 3, 4, 17);
+              const blade = procFbm((u * 3 + baseN * 0.25) % 1, (v * 1.2) % 1, 2, 8, 53);
+              const tip = Math.max(0, Math.min(1, blade * 1.35 - 0.18));
+              const patch = Math.max(0, baseN - 0.52) * 1.6;
+              r = cA[0] + (cB[0] - cA[0]) * tip + (cC[0] - cB[0]) * patch * 0.5;
+              gg = cA[1] + (cB[1] - cA[1]) * tip + (cC[1] - cB[1]) * patch * 0.5;
+              b = cA[2] + (cB[2] - cA[2]) * tip + (cC[2] - cB[2]) * patch * 0.5;
+            } else if (kind === 'foliage') {
+              const wCell = procWorley(u, v, 6, 41);
+              const fN = procFbm(u, v, 3, 4, 71);
+              const leafRim = Math.max(0, Math.min(1, (1.0 - wCell.f1 * 1.3) * 0.8 + fN * 0.35));
+              const gap = wCell.edge < 0.08 ? 0.62 : 1.0;
+              r = (cA[0] + (cB[0] - cA[0]) * leafRim + (cC[0] - cB[0]) * Math.max(0, leafRim - 0.68)) * gap;
+              gg = (cA[1] + (cB[1] - cA[1]) * leafRim + (cC[1] - cB[1]) * Math.max(0, leafRim - 0.68)) * gap;
+              b = (cA[2] + (cB[2] - cA[2]) * leafRim + (cC[2] - cB[2]) * Math.max(0, leafRim - 0.68)) * gap;
+            } else if (kind === 'bark') {
+              const fVert = procFbm((u * 2.5) % 1, v * 0.5, 3, 6, 23);
+              const fissure = Math.abs(Math.sin(u * Math.PI * 10 + fVert * 4.2));
+              const ridge = Math.pow(fissure, 0.55) * (0.65 + 0.35 * fVert);
+              r = cB[0] + (cA[0] - cB[0]) * ridge + (cC[0] - cB[0]) * (1 - ridge) * 0.5;
+              gg = cB[1] + (cA[1] - cB[1]) * ridge + (cC[1] - cB[1]) * (1 - ridge) * 0.5;
+              b = cB[2] + (cA[2] - cB[2]) * ridge + (cC[2] - cB[2]) * (1 - ridge) * 0.5;
+            } else if (kind === 'stone') {
+              const wc = procWorley(u, v, 4, 83);
+              const grain = procFbm(u, v, 3, 6, 113);
+              const mortar = wc.edge < 0.065 ? 0.58 : (0.86 + grain * 0.24);
+              r = (cA[0] + (cB[0] - cA[0]) * grain) * mortar;
+              gg = (cA[1] + (cB[1] - cA[1]) * grain) * mortar;
+              b = (cA[2] + (cB[2] - cA[2]) * grain) * mortar;
+            } else if (kind === 'wood') {
+              const fW = procFbm(u, v, 3, 4, 137);
+              const ring = 0.5 + 0.5 * Math.sin(u * Math.PI * 12 + fW * 7.2);
+              const seam = (py % 32 < 2) ? 0.55 : 1.0;
+              r = (cA[0] + (cB[0] - cA[0]) * ring) * seam;
+              gg = (cA[1] + (cB[1] - cA[1]) * ring) * seam;
+              b = (cA[2] + (cB[2] - cA[2]) * ring) * seam;
+            } else {
+              const br = procValueNoise(u * 4, v * 28, 28, 179);
+              const t = 0.72 + br * 0.34;
+              r = (cA[0] + (cB[0] - cA[0]) * 0.4) * t;
+              gg = (cA[1] + (cB[1] - cA[1]) * 0.4) * t;
+              b = (cA[2] + (cB[2] - cA[2]) * 0.4) * t;
+            }
+            const idx = (py * w + px) * 4;
+            d[idx] = Math.max(0, Math.min(255, Math.round(r * 255)));
+            d[idx + 1] = Math.max(0, Math.min(255, Math.round(gg * 255)));
+            d[idx + 2] = Math.max(0, Math.min(255, Math.round(b * 255)));
+            d[idx + 3] = 255;
+          }
+        }
+        g.putImageData(img, 0, 0);
+      } else {
+        const grad = g.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, colA || '#3a7a42');
+        grad.addColorStop(1, colB || '#5aa352');
+        g.fillStyle = grad; g.fillRect(0, 0, w, h);
+      }
+    }, true);
   }
 
   function getFloorTexture(stageId) {
@@ -5966,9 +6254,10 @@
   };
 
   function renderTree3D(tx, tz) {
-    const texBark = getWallTexture('bark', '#5c3a21', '#3b2312', 'tile');
+    const texBark = getProceduralTexture('bark', '#6b4426', '#3b2312', '#1d1007');
+    const texFoliage = getProceduralTexture('foliage', '#146b2c', '#2eb84f', '#84cc16');
     pushMat(M4.translate(topMat(), tx, 1.45, tz)); drawTaper(0.30, 2.9, 0.46, '#5c3a21', null, 0.04, false, texBark); popMat();
-    pushMat(M4.translate(topMat(), tx, 3.25, tz)); drawSphere(2.5, 2.0, 2.5, '#198038', null, 0.14); popMat();
+    pushMat(M4.translate(topMat(), tx, 3.25, tz)); drawDisplacedPrim(2, 0.24, 1.35, _stageWindT, 'sphere', 2.5, 2.0, 2.5, '#ffffff', null, 0.16, texFoliage); popMat();
     pushMat(M4.translate(topMat(), tx - 0.65, 3.75, tz + 0.35)); drawSphere(1.55, 1.35, 1.55, '#2bb854', null, 0.16); popMat();
     pushMat(M4.translate(topMat(), tx + 0.65, 3.55, tz - 0.25)); drawSphere(1.65, 1.45, 1.65, '#f472b6', '#fbcfe8', 0.22); popMat();
     pushMat(M4.translate(topMat(), tx, 4.15, tz + 0.1)); drawSphere(1.3, 1.1, 1.3, '#f9a8d4', null, 0.18); popMat();
@@ -5977,7 +6266,8 @@
   function renderBench(bx, bz, rotY) {
     pushMat(M4.rotY(M4.translate(topMat(), bx, 0, bz), rotY || 0));
     pushMat(M4.translate(topMat(), 0, 0.42, 0)); drawBox(2.6, 0.09, 0.56, '#92400e', null, 0.22); popMat();
-    pushMat(M4.translate(topMat(), 0, 0.78, -0.24)); drawBox(2.6, 0.34, 0.07, '#78350f', null, 0.22); popMat();
+    const texWood = getProceduralTexture('wood', '#9c622d', '#5c3312', '#3d1e08');
+    pushMat(M4.translate(topMat(), 0, 0.78, -0.24)); drawBox(2.6, 0.34, 0.07, '#ffffff', null, 0.28, false, texWood); popMat();
     for (const lx of [-1.05, 1.05]) {
       pushMat(M4.translate(topMat(), lx, 0.21, 0)); drawCyl(0.06, 0.42, 0.06, '#334155', null, 0.5); popMat();
     }
@@ -6007,7 +6297,7 @@
     popMat();
 
     // Distant Rolling Hills + Heritage Sandstone Boundary Wall & Pier Pillars
-    pushMat(M4.translate(topMat(), -22, 2.2, -26)); drawSphere(28, 6.5, 8, '#3f7d45', null, 0.04); popMat();
+    pushMat(M4.translate(topMat(), -22, 2.2, -26)); drawDisplacedPrim(2, 0.42, 0.42, 0.0, 'sphere', 28, 6.5, 8, '#ffffff', null, 0.06, getProceduralTexture('grass', '#2d6834', '#4b8f42', '#6a8238')); popMat();
     pushMat(M4.translate(topMat(),  22, 2.5, -26)); drawSphere(30, 7.2, 8, '#468a4d', null, 0.04); popMat();
     pushMat(M4.translate(topMat(), 0, 1.15, -20.5)); drawBox(68, 2.3, 0.6, '#c4b49a', null, 0.04, false, texStucco); popMat();
     for (const wx of [-24, -18, 18, 24]) {
@@ -6064,7 +6354,8 @@
     }
 
     // Grand Projecting Marble Veranda Portico + 3-Step Ceremonial Entrance Stairs + 4 Fluted Corinthian Columns
-    pushMat(M4.translate(topMat(), 0, 0.16, -10.8)); drawBox(11.4, 0.32, 3.0, '#e8dcc4', null, 0.25, false, texMarble); popMat();
+    const texStepStone = getProceduralTexture('stone', '#e8dcc4', '#c9b898', '#8c7a5b');
+    pushMat(M4.translate(topMat(), 0, 0.16, -10.8)); drawBox(11.4, 0.32, 3.0, '#e8dcc4', null, 0.25, false, texStepStone); popMat();
     pushMat(M4.translate(topMat(), 0, 0.40, -11.15)); drawBox(9.2, 0.24, 2.2, '#efe5d0', null, 0.25, false, texMarble); popMat();
     pushMat(M4.translate(topMat(), 0, 0.62, -11.45)); drawBox(7.2, 0.22, 1.6, '#f5ebd8', null, 0.25, false, texMarble); popMat();
     // Carved Mahogany Double Doors & Arch Fanlight
@@ -6102,11 +6393,12 @@
   }
 
   function renderStage3D(stageId, t) {
+    _stageWindT = t || 0;
     if (stageId === 'basketball') {
-      pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawBox(74, 0.5, 62, '#3a7a42', null, 0.02); popMat();
+      pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawDisplacedPrim(1, 0.55, 0.92, t, 'displaceFloor', 74, 0.5, 62, '#ffffff', null, 0.08, getProceduralTexture('grass', '#2c6b36', '#4c9445', '#6e8c3f')); popMat();
       // Expanded Championship Maple Hardwood Court with Navy & Crimson Apron
       pushMat(M4.translate(topMat(), 0, -0.01, 0));
-      drawPrim('cube', 20.6, 0.05, 12.6, '#c8783c', null, 0.70, getFloorTexture('basketball'), false);
+      drawDisplacedPrim(1, 0.0, 1.0, t, 'displaceFloor', 20.6, 0.05, 12.6, '#c8783c', null, 0.70, getFloorTexture('basketball'), false);
       popMat();
       // 3-Tier Stadium Spectator Bleachers along Sides & Sideline Gallery
       for (const side of [-1, 1]) {
@@ -6187,13 +6479,15 @@
       renderSchoolBackdrop('BASKETBALL GROUND', 'sign_basketball', '#1b4d8a', t);
     } else if (stageId === 'playground') {
       pushMat(M4.translate(topMat(), 0, -0.02, 0));
-      drawPrim('cube', 25.5, 0.05, 20.5, '#44924a', null, 0.06, getFloorTexture('playground'), false);
+      drawDisplacedPrim(1, 0.14, 1.2, t, 'displaceFloor', 25.5, 0.05, 20.5, '#44924a', null, 0.09, getFloorTexture('playground'), false);
       popMat();
-      pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawBox(74, 0.5, 62, '#38853f', null, 0.02); popMat();
+      pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawDisplacedPrim(1, 0.58, 0.95, t, 'displaceFloor', 74, 0.5, 62, '#ffffff', null, 0.08, getProceduralTexture('grass', '#2a7034', '#4d9c44', '#709440')); popMat();
       // Left Park Play Zone: Animated Swing Set & Balancing Seesaw
-      pushMat(M4.translate(topMat(), -10.0, 1.9, -5.6)); drawCyl(0.14, 3.8, 0.14, '#dc2626', null, 0.45); popMat();
-      pushMat(M4.translate(topMat(),  -7.6, 1.9, -5.6)); drawCyl(0.14, 3.8, 0.14, '#dc2626', null, 0.45); popMat();
-      pushMat(M4.translate(topMat(),  -8.8, 3.75, -5.6)); drawBox(2.8, 0.16, 0.16, '#facc15', null, 0.45); popMat();
+      const texSwingRed = getProceduralTexture('metal', '#dc2626', '#991b1b', '#fca5a5');
+      const texSwingGold = getProceduralTexture('metal', '#facc15', '#b45309', '#fef08a');
+      pushMat(M4.translate(topMat(), -10.0, 1.9, -5.6)); drawCyl(0.14, 3.8, 0.14, '#ffffff', null, 0.72, false, texSwingRed); popMat();
+      pushMat(M4.translate(topMat(),  -7.6, 1.9, -5.6)); drawCyl(0.14, 3.8, 0.14, '#ffffff', null, 0.72, false, texSwingRed); popMat();
+      pushMat(M4.translate(topMat(),  -8.8, 3.75, -5.6)); drawBox(2.8, 0.16, 0.16, '#ffffff', null, 0.72, false, texSwingGold); popMat();
       pushMat(M4.translate(topMat(),  -8.8, 3.75, -5.46)); drawSchoolMedallion(0.55, 0.05, '#ffd54a', true); popMat();
       const sw = Math.sin(t * 2.4) * 0.26;
       pushMat(M4.rotX(M4.translate(topMat(), -8.8, 3.65, -5.6), sw));
@@ -6266,7 +6560,7 @@
       drawPrim('cube', 90, 32, 0.2, '#3a2216', null, 0, getSkyTexture(true), true);
       popMat();
       pushMat(M4.translate(topMat(), 0, -0.01, 0));
-      drawPrim('cube', 42, 0.05, 34, '#e7dcc8', null, 0.80, getFloorTexture('prayerhall'), false);
+      drawDisplacedPrim(1, 0.0, 1.0, t, 'displaceFloor', 42, 0.05, 34, '#e7dcc8', null, 0.80, getFloorTexture('prayerhall'), false);
       popMat();
       pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawBox(46, 0.5, 38, '#d8ccb4', null, 0.2); popMat();
 
@@ -7259,8 +7553,13 @@
           gl.uniform1i(loc.uTex, 0);
         }
         if (loc.uFlags) gl.uniform4f(loc.uFlags, texObj ? 1.0 : 0.0, 0.0, matClass, 0.0);
+        if (loc.uDisplace) {
+          if (part.matType === 'cloth') gl.uniform4f(loc.uDisplace, 0.011, 1.0, time, 3.0);
+          else gl.uniform4f(loc.uDisplace, 0.0, 1.0, 0.0, 0.0);
+        }
         gl.drawElements(gl.TRIANGLES, pm.count, gl.UNSIGNED_SHORT, 0);
       }
+      if (loc.uDisplace) gl.uniform4f(loc.uDisplace, 0.0, 1.0, 0.0, 0.0);
       disableSkinAttribs();
     }
 
@@ -8314,6 +8613,7 @@
     shockwaves.push({ x, y, z, color: '#ffffff', life: 8, maxLife: 8, maxR: r * 0.68 });
     const rgb = hexToRgb(col);
     state.impactFlash = { x, y, z, r: rgb[0] * 1.9, g: rgb[1] * 1.9, b: rgb[2] * 1.9, life: 9, maxLife: 9 };
+    state.impactWave = { x, z, amp: Math.min(1.35, 0.55 + r * 0.28), life: 22, maxLife: 22, maxR: Math.max(4.5, r * 3.8) };
   }
   function updateAndDrawShockwaves(dtScale) {
     setToonStyle(false, 0);
@@ -8798,7 +9098,7 @@
     stormLinesTimer: 0,
     matchDialogCount: 0,
     rageCutscene: 0, rageAttacker: null,
-    impactFlash: null, fightAnnounced: false,
+    impactFlash: null, impactWave: null, fightAnnounced: false,
     camPos: [0, 2.5, 7.2],
     camTarget: [0, 1.15, 0]
   };
@@ -9109,6 +9409,7 @@
     state.rageCutscene = 0;
     state.rageAttacker = null;
     state.impactFlash = null;
+    state.impactWave = null;
     state.fightAnnounced = false;
     state.camTarget = [0, 1.15, 0];
     state.camPos = [0, 2.35, 6.4];
@@ -9679,7 +9980,10 @@
         const landV = Math.max(0, -prevVy);
         f.y = 0; f.vy = 0;
         f.landTimer = Math.min(16, 5 + landV * 34);
-        if (landV > 0.08) spawnDustPuff(f.x, 0.035, f.z, 3 + Math.round(landV * 14), 0.8 + landV * 1.4, '#d6c7aa', 0.95);
+        if (landV > 0.08) {
+          spawnDustPuff(f.x, 0.035, f.z, 3 + Math.round(landV * 14), 0.8 + landV * 1.4, '#d6c7aa', 0.95);
+          state.impactWave = { x: f.x, z: f.z, amp: Math.min(1.0, 0.35 + landV * 2.4), life: 16, maxLife: 16, maxR: 5.2 };
+        }
         triggerImpactFX({ x: f.x, y: 0.06, z: f.z, col: '#cbd5e1', cnt: 5, spd: 0.08, sfx: 'land', p: panOf(f.x) });
         if (f.hitstun > 0) f.hitstun = Math.min(f.hitstun, 10);
       }
@@ -10069,6 +10373,17 @@
 
       let ptPos = env.ptPos || [0, 5, 3];
       let ptCol = env.ptCol || [0.3, 0.3, 0.3];
+      if (state.impactWave && state.impactWave.life > 0 && gl && loc.uImpactWave) {
+        const iw = state.impactWave;
+        iw.life = Math.max(0, iw.life - dtScale);
+        const progW = 1 - iw.life / iw.maxLife;
+        const curAmp = iw.amp * (1 - progW) * (1 - progW * 0.45);
+        const curR = 0.45 + iw.maxR * progW;
+        gl.uniform4f(loc.uImpactWave, iw.x, iw.z, curAmp, curR);
+        if (iw.life <= 0) state.impactWave = null;
+      } else if (gl && loc.uImpactWave) {
+        gl.uniform4f(loc.uImpactWave, 0.0, 0.0, 0.0, 1.0);
+      }
       if (state.impactFlash && state.impactFlash.life > 0) {
         const fl = state.impactFlash;
         const att = fl.life / fl.maxLife;

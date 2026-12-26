@@ -316,6 +316,11 @@
   }
   #hud-actions.open #hud-menu-drawer { display: grid; animation: modalPop 0.18s ease-out; }
   #hud-menu-drawer .mini-btn { padding: 8px 10px; font-size: 10.5px; text-align: center; border-radius: 6px; }
+  #brightness-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 6px;
+    background: linear-gradient(180deg, rgba(24,32,52,0.92), rgba(13,18,32,0.94)); border: 1px solid rgba(250,204,21,0.35); }
+  #brightness-row label { font-size: 10.5px; font-weight: 900; letter-spacing: 0.8px; color: var(--gold); white-space: nowrap; }
+  #brightness-val { font-size: 10.5px; font-weight: 900; color: #fff; min-width: 38px; text-align: right; }
+  #brightness-slider { flex: 1; min-width: 0; accent-color: #facc15; height: 22px; cursor: pointer; touch-action: pan-x; }
   .mini-btn.on { border-color: rgba(52, 211, 153, 0.55); color: #a7f3d0; }
   .mini-btn.off { border-color: rgba(100, 116, 139, 0.32); color: #94a3b8; opacity: 0.85; }
   #btn-menu { border-color: rgba(244, 63, 94, 0.45); color: #fda4af; }
@@ -791,8 +796,8 @@
   #cine-grade {
     position: absolute; inset: 0; pointer-events: none; z-index: 6;
     background:
-      radial-gradient(ellipse at 50% 44%, rgba(0,0,0,0) 46%, rgba(4,8,16,0.14) 78%, rgba(3,6,14,0.30) 100%),
-      linear-gradient(180deg, rgba(255,196,128,0.045) 0%, rgba(255,196,128,0) 24%, rgba(0,0,0,0) 74%, rgba(12,22,40,0.08) 100%);
+      radial-gradient(ellipse at 50% 44%, rgba(0,0,0,0) 58%, rgba(4,8,16,0.05) 82%, rgba(3,6,14,0.13) 100%),
+      linear-gradient(180deg, rgba(255,196,128,0.03) 0%, rgba(255,196,128,0) 24%, rgba(0,0,0,0) 78%, rgba(12,22,40,0.035) 100%);
   }
   .move-tag {
     position: absolute; top: 90px; pointer-events: none; z-index: 11; display: none;
@@ -1293,6 +1298,25 @@
   #btn-skip-intro:hover, #btn-skip-intro:active {
     background: rgba(250, 204, 21, 0.28); color: #fde047; transform: scale(1.06);
   }
+
+  /* ===== CINEMATIC REALISM PACK (2026-12-22) ===== */
+  .letterbox { position:absolute; left:0; right:0; height:0; background:#000; z-index:9; pointer-events:none; transition:height .45s cubic-bezier(.22,1,.36,1); }
+  #lb-top { top:0; } #lb-bot { bottom:0; }
+  body.cine .letterbox, body.cine-force .letterbox { height:7.5vh; }
+  #dmg-layer { position:absolute; inset:0; z-index:11; pointer-events:none; overflow:hidden; }
+  .dmg-num { position:absolute; transform:translate(-50%,-50%); font-family:'Arial Black',Impact,system-ui,sans-serif;
+    font-weight:900; color:#fff; text-shadow:0 2px 0 #7c2d12,0 4px 14px rgba(0,0,0,.85); letter-spacing:.5px;
+    animation:dmgFloat .85s cubic-bezier(.16,1,.3,1) forwards; will-change:transform,opacity; }
+  .dmg-num.big { color:#fde047; } .dmg-num.counter { color:#fb7185; } .dmg-num.block { color:#7dd3fc; font-size:15px !important; }
+  @keyframes dmgFloat {
+    0% { opacity:0; transform:translate(-50%,-30%) scale(.55) rotate(-4deg); }
+    16% { opacity:1; transform:translate(-50%,-62%) scale(1.22) rotate(2deg); }
+    34% { transform:translate(-50%,-86%) scale(1) rotate(0deg); }
+    100% { opacity:0; transform:translate(-50%,-190%) scale(.94); }
+  }
+  #pause-modal .modal-card { text-align:center; max-width:380px; }
+  #pause-modal .pause-btns { display:flex; flex-direction:column; gap:10px; margin-top:14px; }
+  #pause-modal .pause-btns button { padding:12px 18px; font-size:13px; }
 </style>
 </head>
 <body>
@@ -1399,6 +1423,8 @@
     </button>
     <div id="hud-menu-drawer">
       <button class="mini-btn" id="btn-gfx">GFX: ULTRA</button>
+      <button class="mini-btn" id="btn-pause">PAUSE</button>
+      <button class="mini-btn" id="btn-cine">CINE: AUTO</button>
       <button class="mini-btn" id="btn-sfx">SFX: ON</button>
       <button class="mini-btn" id="btn-bgm">BGM: ON</button>
       <button class="mini-btn" id="btn-pad">PAD</button>
@@ -1406,9 +1432,17 @@
       <button class="mini-btn" id="btn-orient">LAND: ON</button>
       <button class="mini-btn" id="btn-fs">FULL</button>
       <button class="mini-btn" id="btn-menu">EXIT MENU</button>
+      <div id="brightness-row">
+        <label for="brightness-slider">BRIGHTNESS</label>
+        <input type="range" id="brightness-slider" min="0.6" max="1.6" step="0.05" value="1" aria-label="Brightness">
+        <span id="brightness-val">100%</span>
+      </div>
     </div>
   </div>
   <div id="net-pill">ONLINE · P2P</div>
+  <div class="letterbox" id="lb-top"></div>
+  <div class="letterbox" id="lb-bot"></div>
+  <div id="dmg-layer"></div>
 
   <div id="p1-move-tag" class="move-tag p1"></div>
   <div id="p2-move-tag" class="move-tag p2"></div>
@@ -1755,6 +1789,19 @@
         </div>
 
         <p id="online-status" style="font-size:11px;color:#cbd5e1;min-height:15px;">Create a room or enter friend's 5-digit code.</p>
+      </div>
+    </div>
+  </div>
+
+  
+  <div class="modal" id="pause-modal">
+    <div class="modal-card">
+      <h3 style="font-size:26px;letter-spacing:2px;">PAUSED</h3>
+      <p style="color:#cbd5e1;font-size:12px;font-weight:700;margin-top:4px;">Saans lo, phir ladai jaari rakho!</p>
+      <div class="pause-btns">
+        <button class="start-btn" id="btn-resume" type="button">RESUME</button>
+        <button class="mini-btn" id="btn-pause-rematch" type="button">REMATCH</button>
+        <button class="mini-btn" id="btn-pause-menu" type="button">EXIT MENU</button>
       </div>
     </div>
   </div>
@@ -3414,6 +3461,50 @@
       [0, 1, 2,  0, 2, 3]
     );
 
+    // 4c. Subdivided Terrain / Arena Displacement Slab (44x28 top grid + skirts, WebGL1 safe)
+    {
+      const nx = 44, nz = 28;
+      const dPos = [], dNorm = [], dUv = [], dIdx = [];
+      for (let iz = 0; iz <= nz; iz++) {
+        const vz = iz / nz;
+        const z = -0.5 + vz;
+        for (let ix = 0; ix <= nx; ix++) {
+          const vx = ix / nx;
+          const x = -0.5 + vx;
+          dPos.push(x, 0.5, z);
+          dNorm.push(0, 1, 0);
+          dUv.push(vx, vz);
+        }
+      }
+      const stride = nx + 1;
+      for (let iz = 0; iz < nz; iz++) {
+        for (let ix = 0; ix < nx; ix++) {
+          const a = iz * stride + ix;
+          const b = a + 1;
+          const c = a + stride + 1;
+          const d = a + stride;
+          dIdx.push(a, d, c, a, c, b);
+        }
+      }
+      const sideSpecs = [
+        { p: [[-0.5,-0.5,0.5],[0.5,-0.5,0.5],[0.5,0.5,0.5],[-0.5,0.5,0.5]], n: [0,0,1] },
+        { p: [[0.5,-0.5,-0.5],[-0.5,-0.5,-0.5],[-0.5,0.5,-0.5],[0.5,0.5,-0.5]], n: [0,0,-1] },
+        { p: [[0.5,-0.5,0.5],[0.5,-0.5,-0.5],[0.5,0.5,-0.5],[0.5,0.5,0.5]], n: [1,0,0] },
+        { p: [[-0.5,-0.5,-0.5],[-0.5,-0.5,0.5],[-0.5,0.5,0.5],[-0.5,0.5,-0.5]], n: [-1,0,0] },
+        { p: [[-0.5,-0.5,-0.5],[0.5,-0.5,-0.5],[0.5,-0.5,0.5],[-0.5,-0.5,0.5]], n: [0,-1,0] }
+      ];
+      for (const sd of sideSpecs) {
+        const base = dPos.length / 3;
+        for (let k = 0; k < 4; k++) {
+          dPos.push(sd.p[k][0], sd.p[k][1], sd.p[k][2]);
+          dNorm.push(sd.n[0], sd.n[1], sd.n[2]);
+          dUv.push(k === 1 || k === 2 ? 1 : 0, k >= 2 ? 1 : 0);
+        }
+        dIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+      meshes.displaceFloor = makeBufferMesh(dPos, dNorm, dUv, dIdx);
+    }
+
     // 5. Razor-Tapered Curved 3D Anime Hair Blade (wide scalp root at y=-0.5 -> arching crescent -> needle tip at y=+0.5)
     meshes.animeLock = buildSculptedPart(18, 16, (t, c, s, py) => {
       const wProfile = Math.pow(t, 0.72);
@@ -3450,6 +3541,8 @@
         uniform float uOutline;
         uniform float uSkinned;
         uniform mat4 uBones[20];
+        uniform vec4 uDisplace;
+        uniform vec4 uImpactWave;
         varying vec3 vNorm;
         varying vec3 vWorld;
         varying vec2 vUV;
@@ -3492,7 +3585,52 @@
             lNorm = (skinM * vec4(aNorm, 0.0)).xyz;
           }
           vec4 w = uModel * vec4(lPos, 1.0);
-          vNorm = (uModel * vec4(lNorm, 0.0)).xyz;
+          vec3 wn = (uModel * vec4(lNorm, 0.0)).xyz;
+          float dispMode = uDisplace.w;
+          if (dispMode > 0.5) {
+            float dAmp = uDisplace.x;
+            float dFreq = max(uDisplace.y, 0.05);
+            float dTime = uDisplace.z;
+            if (dispMode < 1.5) {
+              float topMask = smoothstep(-0.02, 0.05, lPos.y);
+              float outerMask = smoothstep(7.6, 11.8, length(w.xz));
+              float px = w.x * 0.24 * dFreq + w.z * 0.14;
+              float pz = w.z * 0.28 * dFreq - w.x * 0.17;
+              float px2 = (w.x + w.z) * 0.55 * dFreq;
+              float hTerr = (sin(px) * 0.52 + cos(pz) * 0.48 + sin(px2) * 0.24) * dAmp * outerMask * topMask;
+              float dhx = (cos(px) * 0.52 * 0.24 * dFreq + sin(pz) * 0.48 * 0.17 + cos(px2) * 0.24 * 0.55 * dFreq) * dAmp * outerMask * topMask;
+              float dhz = (cos(px) * 0.52 * 0.14 - sin(pz) * 0.48 * 0.28 * dFreq + cos(px2) * 0.24 * 0.55 * dFreq) * dAmp * outerMask * topMask;
+              if (uImpactWave.z > 0.001) {
+                vec2 di = w.xz - uImpactWave.xy;
+                float ri = length(di);
+                float dr = ri - uImpactWave.w;
+                float env = exp(-dr * dr * 1.35) * exp(-ri * 0.12) * uImpactWave.z * topMask;
+                float phase = dr * 5.2;
+                hTerr += cos(phase) * 0.16 * env;
+                float radialSlope = (-sin(phase) * 5.2 - cos(phase) * 2.7 * dr) * 0.16 * env;
+                vec2 rDir = di / max(ri, 0.001);
+                dhx += radialSlope * rDir.x;
+                dhz += radialSlope * rDir.y;
+              }
+              w.y += hTerr;
+              wn = wn + vec3(-dhx, 0.0, -dhz);
+              wn = wn / max(length(wn), 0.0001);
+            } else if (dispMode < 2.5) {
+              float f1 = sin(w.x * 2.6 * dFreq + w.y * 2.1 + dTime * 1.4);
+              float f2 = cos(w.z * 2.9 * dFreq - w.y * 1.8 - dTime * 1.1);
+              float f3 = sin((w.x + w.z) * 4.4 * dFreq + dTime * 0.7);
+              vec3 nDir = wn / max(length(wn), 0.0001);
+              w.xyz += nDir * ((f1 * 0.48 + f2 * 0.34 + f3 * 0.18) * dAmp);
+              w.x += sin(dTime * 1.3 + w.y * 1.2) * dAmp * 0.22;
+              wn = wn + vec3(f2 - f1, 0.15 * f3, f1 - f2) * 0.32;
+              wn = wn / max(length(wn), 0.0001);
+            } else {
+              float flutter = sin(w.x * 6.5 + w.y * 8.0 - dTime * 4.2) * cos(w.z * 5.5 + dTime * 2.6);
+              float hemWeight = clamp(1.28 - w.y, 0.0, 1.0);
+              w.xz += wn.xz * (flutter * dAmp * hemWeight);
+            }
+          }
+          vNorm = wn;
           if (uOutline > 0.0001) {
             vec3 radial = length(lPos) > 0.001 ? normalize(lPos) : lNorm;
             vec3 wOut = (uModel * vec4(radial, 0.0)).xyz;
@@ -3527,16 +3665,51 @@
         uniform float uAlpha;
         uniform vec3 uSunColor;
         uniform vec4 uFlags;
+        uniform vec4 uDisplace;
+        uniform vec4 uImpactWave;
         uniform sampler2D uTex;
         varying vec3 vNorm;
         varying vec3 vWorld;
         varying vec2 vUV;
+        float hash2(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          float a = hash2(i);
+          float b = hash2(i + vec2(1.0, 0.0));
+          float c = hash2(i + vec2(0.0, 1.0));
+          float d = hash2(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+        float fbm2(vec2 p) {
+          float v = 0.55 * vnoise(p);
+          v += 0.30 * vnoise(p * 2.07 + vec2(13.1, 7.7));
+          v += 0.15 * vnoise(p * 4.19 - vec2(5.3, 19.4));
+          return v;
+        }
         void main() {
           if (uFlags.w > 0.5) {
             gl_FragColor = vec4(0.05, 0.04, 0.08, 1.0);
             return;
           }
-          vec4 texSample = uFlags.x > 0.5 ? texture2D(uTex, vUV) : vec4(1.0);
+          vec2 uvDisp = vUV;
+          float dispHeight = 0.5;
+          float mTypePre = uFlags.z;
+          if (uFlags.x > 0.5 && uFlags.y < 0.5 && abs(mTypePre - 4.0) > 0.5) {
+            vec4 rawS = texture2D(uTex, vUV);
+            dispHeight = dot(rawS.rgb, vec3(0.299, 0.587, 0.114));
+            vec3 nPre = vNorm / max(length(vNorm), 0.0001);
+            vec3 vPre = (uCamPos - vWorld) / max(length(uCamPos - vWorld), 0.0001);
+            vec3 vTan = vPre - nPre * dot(vPre, nPre);
+            float pDepth = (abs(nPre.y) > 0.55 || uDisplace.w > 0.5) ? 0.015 : 0.006;
+            uvDisp = vUV + vec2(vTan.x + vTan.y * 0.35, vTan.z - vTan.y * 0.35) * ((dispHeight - 0.5) * pDepth);
+          } else {
+            dispHeight = fbm2(vWorld.xz * 2.4 + vec2(vWorld.y * 1.7, 0.0));
+          }
+          vec4 texSample = uFlags.x > 0.5 ? texture2D(uTex, uvDisp) : vec4(1.0);
           if (uFlags.x > 0.5 && texSample.a < 0.02) discard;
           vec3 baseCol = uFlags.x > 0.5 ? texSample.rgb : uColor;
           if (uFlags.z > 3.5 && uFlags.z < 4.5) {
@@ -3550,16 +3723,42 @@
           }
           float nLen = max(length(vNorm), 0.0001);
           vec3 n = vNorm / nLen;
-          // Procedural micro-detail normal perturbation for Tekken 7 pore / fabric grain
+          // Procedural multi-octave height-gradient parallax normal & cavity AO
           float mType = uFlags.z;
+          float cavityAO = 1.0;
+          float hC = dispHeight;
+          if (uFlags.x > 0.5 && abs(mType - 4.0) > 0.5) {
+            hC = mix(dot(texSample.rgb, vec3(0.299, 0.587, 0.114)), fbm2(vWorld.xz * 4.5 + vUV * 6.0), 0.28);
+            float eps = 0.008;
+            float hX = dot(texture2D(uTex, uvDisp + vec2(eps, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+            float hY = dot(texture2D(uTex, uvDisp + vec2(0.0, eps)).rgb, vec3(0.299, 0.587, 0.114));
+            float bumpStr = ((mType > 0.5) && (mType < 1.5)) ? 0.24 : (abs(n.y) > 0.6 ? 0.62 : 0.42);
+            vec3 gradU = vec3(hC - hX, 0.0, 0.0);
+            vec3 gradV = abs(n.y) > 0.6 ? vec3(0.0, 0.0, hC - hY) : vec3(0.0, hC - hY, 0.0);
+            vec3 nPert = n + (gradU + gradV) * (bumpStr * 12.0);
+            n = nPert / max(length(nPert), 0.001);
+            cavityAO = mix(0.76, 1.05, smoothstep(0.14, 0.86, hC));
+          }
           if (mType > 0.5 && mType < 1.5) {
-            vec3 pore = vec3(sin(vWorld.x * 95.0 + vWorld.z * 60.0), 0.0, cos(vWorld.y * 105.0 - vWorld.x * 45.0));
-            vec3 nPert = n + pore * 0.024;
+            float pore = fbm2(vWorld.xy * 36.0 + vWorld.z * 24.0) - 0.5;
+            vec3 nPert = n + vec3(pore, 0.0, -pore) * 0.048;
             n = nPert / max(length(nPert), 0.001);
           } else if (mType < 0.5) {
+            float fGrain = fbm2(vUV * 42.0 + vWorld.xz * 6.0) - 0.5;
             float weave = sin((vUV.x + vUV.y) * 180.0) * 0.5 + sin((vUV.x - vUV.y) * 180.0) * 0.5;
-            vec3 nPert = n + vec3(weave, 0.0, -weave) * 0.020;
+            vec3 nPert = n + vec3(weave * 0.022 + fGrain * 0.08, 0.0, -weave * 0.022 + fGrain * 0.06);
             n = nPert / max(length(nPert), 0.001);
+          } else {
+            float surfN = fbm2(vWorld.xz * 7.5 + vWorld.y * 4.5) - 0.5;
+            vec3 nPert = n + vec3(surfN * 0.08, 0.0, -surfN * 0.08);
+            n = nPert / max(length(nPert), 0.001);
+          }
+          if (uImpactWave.z > 0.001 && vWorld.y < 0.14) {
+            float riW = length(vWorld.xz - uImpactWave.xy);
+            float dw = abs(riW - uImpactWave.w);
+            float crest = exp(-dw * dw * 4.2) * uImpactWave.z;
+            baseCol += vec3(0.28, 0.24, 0.18) * crest;
+            hC = clamp(hC + crest * 0.35, 0.0, 1.0);
           }
 
           vec3 l = uLightDir / max(length(uLightDir), 0.001);
@@ -3584,7 +3783,7 @@
           float isEye = (mType > 4.5) ? 1.0 : 0.0;
           float isCloth = (1.0 - isMetal) * (1.0 - isSkin) * (1.0 - isHair) * (1.0 - isEye);
 
-          float rough = mix(0.96, 0.22, clamp(uSpec, 0.0, 1.0));
+          float rough = clamp(mix(0.96, 0.22, clamp(uSpec, 0.0, 1.0)) + (0.5 - hC) * 0.24, 0.16, 0.98);
           if (isSkin > 0.5) rough = 0.58;
           if (isHair > 0.5) rough = 0.40;
           if (isMetal > 0.5) rough = 0.24;
@@ -3618,12 +3817,12 @@
           // Hemisphere sky/ground ambient bounce
           vec3 ambSky = uSkyColor * (0.52 + 0.48 * hemiMix);
           vec3 ambGround = uGroundColor * 0.30 * (1.0 - hemiMix);
-          vec3 ambient = (ambSky + ambGround) * 0.68;
-          ambient *= mix(0.60, 1.0, smoothstep(-0.55, 0.15, n.y));
+          vec3 ambient = (ambSky + ambGround) * 0.80;
+          ambient *= mix(0.72, 1.0, smoothstep(-0.55, 0.15, n.y)) * cavityAO;
 
           // Soft fill light
           float fillD = max(dot(n, lFill), 0.0);
-          vec3 fill = mix(uSkyColor, vec3(1.0, 0.97, 0.92), 0.32) * fillD * 0.24;
+          vec3 fill = mix(uSkyColor, vec3(1.0, 0.97, 0.92), 0.32) * fillD * 0.32;
 
           // Point light (impact flash / rage aura)
           vec3 pVec = uPointPos - vWorld;
@@ -3648,7 +3847,7 @@
 
           // Skin subsurface scattering + backlit translucency
           float sssBand = smoothstep(-0.34, 0.20, ndlRaw) * (1.0 - smoothstep(0.32, 0.90, ndlRaw));
-          vec3 sssCol = vec3(0.46, 0.075, 0.032) * sssBand * 0.42 * isSkin;
+          vec3 sssCol = vec3(0.46, 0.075, 0.032) * sssBand * 0.58 * isSkin;
           float backScatter = max(dot(-v, l), 0.0);
           vec3 trans = vec3(0.52, 0.11, 0.045) * pow(backScatter, 3.0) * 0.24 * isSkin;
 
@@ -3673,12 +3872,12 @@
 
           // Subtle realistic rim light on fighters
           if (uCharRim > 0.5) {
-            float rim = pow(1.0 - ndv, 3.0) * smoothstep(-0.15, 0.65, ndlRaw);
-            col += mix(vec3(0.55, 0.72, 1.0), vec3(1.0, 0.86, 0.68), 0.35) * rim * 0.18;
+            float rim = pow(1.0 - ndv, 2.4) * smoothstep(-0.15, 0.65, ndlRaw);
+            col += mix(vec3(0.55, 0.72, 1.0), vec3(1.0, 0.84, 0.62), 0.45) * rim * 0.34;
           }
 
           // Filmic ACES tone mapping + subtle cinematic grade
-          col *= 1.05;
+          col *= 1.14;
           col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
           float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
           vec3 coolShadow = vec3(0.97, 0.99, 1.05);
@@ -3743,6 +3942,8 @@
         uAlpha: gl.getUniformLocation(prog, 'uAlpha'),
         uSpec: gl.getUniformLocation(prog, 'uSpec'),
         uCharRim: gl.getUniformLocation(prog, 'uCharRim'),
+        uDisplace: gl.getUniformLocation(prog, 'uDisplace'),
+        uImpactWave: gl.getUniformLocation(prog, 'uImpactWave'),
         uTex: gl.getUniformLocation(prog, 'uTex')
       };
 
@@ -3751,6 +3952,8 @@
       if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
       if (loc.uSunColor) gl.uniform3f(loc.uSunColor, 1.12, 1.05, 0.96);
       if (loc.uSkinned) gl.uniform1f(loc.uSkinned, 0.0);
+      if (loc.uDisplace) gl.uniform4f(loc.uDisplace, 0.0, 1.0, 0.0, 0.0);
+      if (loc.uImpactWave) gl.uniform4f(loc.uImpactWave, 0.0, 0.0, 0.0, 1.0);
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.CULL_FACE);
     } else {
@@ -3767,6 +3970,25 @@
   let bloomFBO = [null, null], bloomTex = [null, null];
   let postW = 0, postH = 0, bloomW = 0, bloomH = 0;
   let postQuad = null, postFailed = false;
+  // User brightness (MENU slider), 0.6-1.6, persisted. Applied via post exposure
+  // when post-FX is on, else via CSS filter so Canvas2D/SMOOTH also respond.
+  let brightnessVal = (() => {
+    try {
+      const v = parseFloat(localStorage.getItem('ksvm_t7_brightness'));
+      return isFinite(v) ? Math.min(1.6, Math.max(0.6, v)) : 1.0;
+    } catch (_) { return 1.0; }
+  })();
+  function applyBrightness() {
+    try {
+      const usePost = !!(typeof gl !== 'undefined' && gl && gfxUltra && !postFailed);
+      const want = usePost ? '' : ('brightness(' + brightnessVal.toFixed(2) + ')');
+      if (canvas.style.filter !== want) canvas.style.filter = want;
+      const sl = document.getElementById('brightness-slider');
+      const vl = document.getElementById('brightness-val');
+      if (sl && Math.abs(parseFloat(sl.value) - brightnessVal) > 0.001) sl.value = String(brightnessVal);
+      if (vl) vl.textContent = Math.round(brightnessVal * 100) + '%';
+    } catch (_) {}
+  }
 
   function postShader(type, src) {
     const s = gl.createShader(type);
@@ -3800,6 +4022,7 @@
       uniform float uBloomStrength;
       uniform float uMode;
       uniform float uExposure;
+      uniform vec3 uGrade;
 
       float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -3860,22 +4083,29 @@
         }
 
         vec3 col = fxaa(vUV, uTexel);
+        vec2 caQ = vUV - 0.5;
+        float caAmt = dot(caQ, caQ) * 0.005;
+        col.r = mix(col.r, texture2D(uScene, vUV + caQ * caAmt).r, 0.5);
+        col.b = mix(col.b, texture2D(uScene, vUV - caQ * caAmt).b, 0.5);
         vec3 bloom = texture2D(uBloom, vUV).rgb;
         col += bloom * uBloomStrength;
 
         col *= uExposure;
+        col *= vec3(1.0 + uGrade.x, 1.0, 1.0 - uGrade.x);
         float l = luma(col);
-        col = mix(vec3(l), col, 1.10);
+        col = mix(vec3(l), col, uGrade.y);
+        col = col * col * (3.0 - 2.0 * col) * 0.12 + col * 0.88;
+        col = mix(col, pow(max(col, vec3(0.0)), vec3(0.90)), 0.45); // lift shadows, phone clarity
         float shadows = 1.0 - smoothstep(0.08, 0.62, l);
         col *= mix(vec3(0.965, 0.99, 1.045), vec3(1.035, 1.005, 0.965), 1.0 - shadows);
-        col = (col - 0.5) * 1.045 + 0.5;
+        col = (col - 0.5) * 1.02 + 0.515;
 
         vec2 q = vUV - 0.5;
-        float vig = 1.0 - smoothstep(0.24, 0.72, length(q) * 1.25);
-        col *= mix(0.72, 1.0, vig);
+        float vig = 1.0 - smoothstep(0.36, 0.88, length(q) * 1.25);
+        col *= mix(0.84, 1.0, vig);
 
         float grain = hash(vUV * vec2(1733.0, 977.0) + uTime * vec2(12.0, 7.0)) - 0.5;
-        col += grain * 0.015;
+        col += grain * 0.008;
         gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
       }
     `;
@@ -3901,7 +4131,8 @@
       uTime: gl.getUniformLocation(p, 'uTime'),
       uBloomStrength: gl.getUniformLocation(p, 'uBloomStrength'),
       uMode: gl.getUniformLocation(p, 'uMode'),
-      uExposure: gl.getUniformLocation(p, 'uExposure')
+      uExposure: gl.getUniformLocation(p, 'uExposure'),
+      uGrade: gl.getUniformLocation(p, 'uGrade')
     };
     postQuad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, postQuad);
@@ -3998,8 +4229,15 @@
     gl.uniform1i(postLoc.uBloom, 1);
     gl.uniform2f(postLoc.uTexel, texelX, texelY);
     gl.uniform1f(postLoc.uTime, timeSec || 0);
-    gl.uniform1f(postLoc.uBloomStrength, 0.42);
-    gl.uniform1f(postLoc.uExposure, 1.02);
+    gl.uniform1f(postLoc.uBloomStrength, 0.38);
+    let _grade = [0.02, 1.07, 1.13];
+    try {
+      const _env = STAGE_ENV[state.stageId];
+      if (_env && _env.grade) _grade = _env.grade;
+      if (state.roundPhase === 'ko') _grade = [_grade[0] + 0.02, _grade[1] + 0.05, _grade[2] + 0.03];
+    } catch (_) {}
+    gl.uniform1f(postLoc.uExposure, _grade[2] * brightnessVal);
+    if (postLoc.uGrade) gl.uniform3f(postLoc.uGrade, _grade[0], _grade[1], _grade[2]);
     gl.uniform1f(postLoc.uMode, mode);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
@@ -4744,6 +4982,7 @@
         gl.uniform1i(loc.uTex, 0);
       }
       if (loc.uFlags) gl.uniform4f(loc.uFlags, mObj.tex ? 1.0 : 0.0, 0.0, matClass, 0.0);
+      if (loc.uDisplace) gl.uniform4f(loc.uDisplace, 0.0, 1.0, 0.0, 0.0);
       gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
       return true;
     }
@@ -4892,6 +5131,137 @@
       g.strokeStyle = '#dc2626'; g.lineWidth = 10; g.strokeRect(w * 0.30, h * 0.50, w * 0.40, h * 0.42);
       drawSchoolLogoOnCtx(g, w / 2, 104, 68, '#ffffff', '#ffd54a', 1);
     });
+  }
+
+  let _stageWindT = 0;
+  function setDisplace(amp, freq, time, mode) {
+    if (gl && loc.uDisplace) gl.uniform4f(loc.uDisplace, amp || 0, freq || 1, time || 0, mode || 0);
+  }
+  function drawDisplacedPrim(dispMode, amp, freq, t, type, w, h, d, colorHex, emissiveHex, spec, texObj, unlit, signLines, noOutline) {
+    setDisplace(amp, freq, t, dispMode);
+    drawPrim(type, w, h, d, colorHex, emissiveHex, spec, texObj, unlit, signLines, noOutline);
+    setDisplace(0, 1, 0, 0);
+  }
+
+  // Deterministic Tileable Multi-Octave Procedural Texture Engine (fBm + Worley)
+  function procHash(ix, iy, seed) {
+    let n = (ix * 374761393 + iy * 668265263 + seed * 1442695041) | 0;
+    n = (n ^ (n >> 13)) * 1274126177;
+    return ((n ^ (n >> 16)) >>> 0) / 4294967295;
+  }
+  function procValueNoise(x, y, period, seed) {
+    const p = period | 0;
+    const fx = Math.floor(x), fy = Math.floor(y);
+    const tx = x - fx, ty = y - fy;
+    const ux = tx * tx * (3 - 2 * tx), uy = ty * ty * (3 - 2 * ty);
+    const x0 = ((fx % p) + p) % p, y0 = ((fy % p) + p) % p;
+    const x1 = (x0 + 1) % p, y1 = (y0 + 1) % p;
+    const a = procHash(x0, y0, seed), b = procHash(x1, y0, seed);
+    const c = procHash(x0, y1, seed), d = procHash(x1, y1, seed);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  }
+  function procFbm(u, v, octaves, basePeriod, seed) {
+    let val = 0, amp = 0.55, norm = 0, per = basePeriod;
+    for (let o = 0; o < octaves; o++) {
+      val += amp * procValueNoise(u * per, v * per, per, seed + o * 31);
+      norm += amp;
+      amp *= 0.5;
+      per *= 2;
+    }
+    return val / Math.max(0.0001, norm);
+  }
+  function procWorley(u, v, period, seed) {
+    const x = u * period, y = v * period;
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    let d1 = 9, d2 = 9;
+    for (let oy = -1; oy <= 1; oy++) {
+      for (let ox = -1; ox <= 1; ox++) {
+        const cx = ((ix + ox) % period + period) % period;
+        const cy = ((iy + oy) % period + period) % period;
+        const px = ox + 0.15 + 0.70 * procHash(cx, cy, seed);
+        const py = oy + 0.15 + 0.70 * procHash(cx, cy, seed + 97);
+        const dx = fx - px, dy = fy - py;
+        const dd = dx * dx + dy * dy;
+        if (dd < d1) { d2 = d1; d1 = dd; }
+        else if (dd < d2) { d2 = dd; }
+      }
+    }
+    return { f1: Math.sqrt(d1), edge: Math.sqrt(d2) - Math.sqrt(d1) };
+  }
+  function getProceduralTexture(kind, colA, colB, accent) {
+    const k = 'proc_' + kind + '_' + (colA || '') + '_' + (colB || '') + '_' + (accent || '');
+    return createCanvasTex(k, 128, 128, (g, w, h) => {
+      const cA = hexToRgb(colA || '#3a7a42');
+      const cB = hexToRgb(colB || '#5aa352');
+      const cC = hexToRgb(accent || '#8c9b48');
+      if (typeof g.createImageData === 'function' && typeof g.putImageData === 'function') {
+        const img = g.createImageData(w, h);
+        const d = img.data;
+        for (let py = 0; py < h; py++) {
+          const v = py / h;
+          for (let px = 0; px < w; px++) {
+            const u = px / w;
+            let r = 0, gg = 0, b = 0;
+            if (kind === 'grass') {
+              const baseN = procFbm(u, v, 3, 4, 17);
+              const blade = procFbm((u * 3 + baseN * 0.25) % 1, (v * 1.2) % 1, 2, 8, 53);
+              const tip = Math.max(0, Math.min(1, blade * 1.35 - 0.18));
+              const patch = Math.max(0, baseN - 0.52) * 1.6;
+              r = cA[0] + (cB[0] - cA[0]) * tip + (cC[0] - cB[0]) * patch * 0.5;
+              gg = cA[1] + (cB[1] - cA[1]) * tip + (cC[1] - cB[1]) * patch * 0.5;
+              b = cA[2] + (cB[2] - cA[2]) * tip + (cC[2] - cB[2]) * patch * 0.5;
+            } else if (kind === 'foliage') {
+              const wCell = procWorley(u, v, 6, 41);
+              const fN = procFbm(u, v, 3, 4, 71);
+              const leafRim = Math.max(0, Math.min(1, (1.0 - wCell.f1 * 1.3) * 0.8 + fN * 0.35));
+              const gap = wCell.edge < 0.08 ? 0.62 : 1.0;
+              r = (cA[0] + (cB[0] - cA[0]) * leafRim + (cC[0] - cB[0]) * Math.max(0, leafRim - 0.68)) * gap;
+              gg = (cA[1] + (cB[1] - cA[1]) * leafRim + (cC[1] - cB[1]) * Math.max(0, leafRim - 0.68)) * gap;
+              b = (cA[2] + (cB[2] - cA[2]) * leafRim + (cC[2] - cB[2]) * Math.max(0, leafRim - 0.68)) * gap;
+            } else if (kind === 'bark') {
+              const fVert = procFbm((u * 2.5) % 1, v * 0.5, 3, 6, 23);
+              const fissure = Math.abs(Math.sin(u * Math.PI * 10 + fVert * 4.2));
+              const ridge = Math.pow(fissure, 0.55) * (0.65 + 0.35 * fVert);
+              r = cB[0] + (cA[0] - cB[0]) * ridge + (cC[0] - cB[0]) * (1 - ridge) * 0.5;
+              gg = cB[1] + (cA[1] - cB[1]) * ridge + (cC[1] - cB[1]) * (1 - ridge) * 0.5;
+              b = cB[2] + (cA[2] - cB[2]) * ridge + (cC[2] - cB[2]) * (1 - ridge) * 0.5;
+            } else if (kind === 'stone') {
+              const wc = procWorley(u, v, 4, 83);
+              const grain = procFbm(u, v, 3, 6, 113);
+              const mortar = wc.edge < 0.065 ? 0.58 : (0.86 + grain * 0.24);
+              r = (cA[0] + (cB[0] - cA[0]) * grain) * mortar;
+              gg = (cA[1] + (cB[1] - cA[1]) * grain) * mortar;
+              b = (cA[2] + (cB[2] - cA[2]) * grain) * mortar;
+            } else if (kind === 'wood') {
+              const fW = procFbm(u, v, 3, 4, 137);
+              const ring = 0.5 + 0.5 * Math.sin(u * Math.PI * 12 + fW * 7.2);
+              const seam = (py % 32 < 2) ? 0.55 : 1.0;
+              r = (cA[0] + (cB[0] - cA[0]) * ring) * seam;
+              gg = (cA[1] + (cB[1] - cA[1]) * ring) * seam;
+              b = (cA[2] + (cB[2] - cA[2]) * ring) * seam;
+            } else {
+              const br = procValueNoise(u * 4, v * 28, 28, 179);
+              const t = 0.72 + br * 0.34;
+              r = (cA[0] + (cB[0] - cA[0]) * 0.4) * t;
+              gg = (cA[1] + (cB[1] - cA[1]) * 0.4) * t;
+              b = (cA[2] + (cB[2] - cA[2]) * 0.4) * t;
+            }
+            const idx = (py * w + px) * 4;
+            d[idx] = Math.max(0, Math.min(255, Math.round(r * 255)));
+            d[idx + 1] = Math.max(0, Math.min(255, Math.round(gg * 255)));
+            d[idx + 2] = Math.max(0, Math.min(255, Math.round(b * 255)));
+            d[idx + 3] = 255;
+          }
+        }
+        g.putImageData(img, 0, 0);
+      } else {
+        const grad = g.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, colA || '#3a7a42');
+        grad.addColorStop(1, colB || '#5aa352');
+        g.fillStyle = grad; g.fillRect(0, 0, w, h);
+      }
+    }, true);
   }
 
   function getFloorTexture(stageId) {
@@ -5878,15 +6248,16 @@
      4. STAGE & PRO-LEVEL REALISTIC PBR 3D FIGHTER RENDERING
      ============================================================ */
   const STAGE_ENV = {
-    basketball: { sky: '#4a9fe8', ground: '#8d6b47', fog: '#d7e8f5', fogDens: 0.0060, light: [-0.42, 0.88, 0.58], sunCol: [1.32, 1.18, 0.98], ptPos: [0, 7.5, -2], ptCol: [0.64, 0.52, 0.36] },
-    playground: { sky: '#55abe4', ground: '#658449', fog: '#dbeaf2', fogDens: 0.0062, light: [-0.47, 0.88, 0.55], sunCol: [1.28, 1.16, 0.96], ptPos: [0, 7.5, -2], ptCol: [0.56, 0.48, 0.34] },
-    prayerhall: { sky: '#eccb96', ground: '#9a734a', fog: '#3b2a1c', fogDens: 0.0084, light: [ 0.0,  0.90, 0.68], sunCol: [1.48, 1.10, 0.66], ptPos: [0, 5.2, -9.5], ptCol: [1.42, 0.98, 0.52] }
+    basketball: { sky: '#7db8e8', ground: '#9a7a52', fog: '#f0dfc2', fogDens: 0.0058, light: [-0.58, 0.68, 0.50], sunCol: [1.42, 1.18, 0.88], ptPos: [0, 7.5, -2], ptCol: [0.82, 0.66, 0.44], grade: [0.035, 1.08, 1.14] }, // golden-evening
+    playground: { sky: '#6fc0f2', ground: '#719254', fog: '#e4f2f8', fogDens: 0.0046, light: [-0.45, 0.92, 0.50], sunCol: [1.36, 1.24, 1.04], ptPos: [0, 7.5, -2], ptCol: [0.60, 0.54, 0.40], grade: [0.008, 1.06, 1.12] }, // bright daylight
+    prayerhall: { sky: '#e8c088', ground: '#96754a', fog: '#6b4e33', fogDens: 0.0072, light: [ 0.20, 0.80, 0.66], sunCol: [1.50, 1.18, 0.78], ptPos: [0, 5.2, -9.5], ptCol: [1.55, 1.12, 0.62], grade: [0.050, 1.10, 1.20] } // warm diya-light
   };
 
   function renderTree3D(tx, tz) {
-    const texBark = getWallTexture('bark', '#5c3a21', '#3b2312', 'tile');
+    const texBark = getProceduralTexture('bark', '#6b4426', '#3b2312', '#1d1007');
+    const texFoliage = getProceduralTexture('foliage', '#146b2c', '#2eb84f', '#84cc16');
     pushMat(M4.translate(topMat(), tx, 1.45, tz)); drawTaper(0.30, 2.9, 0.46, '#5c3a21', null, 0.04, false, texBark); popMat();
-    pushMat(M4.translate(topMat(), tx, 3.25, tz)); drawSphere(2.5, 2.0, 2.5, '#198038', null, 0.14); popMat();
+    pushMat(M4.translate(topMat(), tx, 3.25, tz)); drawDisplacedPrim(2, 0.24, 1.35, _stageWindT, 'sphere', 2.5, 2.0, 2.5, '#ffffff', null, 0.16, texFoliage); popMat();
     pushMat(M4.translate(topMat(), tx - 0.65, 3.75, tz + 0.35)); drawSphere(1.55, 1.35, 1.55, '#2bb854', null, 0.16); popMat();
     pushMat(M4.translate(topMat(), tx + 0.65, 3.55, tz - 0.25)); drawSphere(1.65, 1.45, 1.65, '#f472b6', '#fbcfe8', 0.22); popMat();
     pushMat(M4.translate(topMat(), tx, 4.15, tz + 0.1)); drawSphere(1.3, 1.1, 1.3, '#f9a8d4', null, 0.18); popMat();
@@ -5895,7 +6266,8 @@
   function renderBench(bx, bz, rotY) {
     pushMat(M4.rotY(M4.translate(topMat(), bx, 0, bz), rotY || 0));
     pushMat(M4.translate(topMat(), 0, 0.42, 0)); drawBox(2.6, 0.09, 0.56, '#92400e', null, 0.22); popMat();
-    pushMat(M4.translate(topMat(), 0, 0.78, -0.24)); drawBox(2.6, 0.34, 0.07, '#78350f', null, 0.22); popMat();
+    const texWood = getProceduralTexture('wood', '#9c622d', '#5c3312', '#3d1e08');
+    pushMat(M4.translate(topMat(), 0, 0.78, -0.24)); drawBox(2.6, 0.34, 0.07, '#ffffff', null, 0.28, false, texWood); popMat();
     for (const lx of [-1.05, 1.05]) {
       pushMat(M4.translate(topMat(), lx, 0.21, 0)); drawCyl(0.06, 0.42, 0.06, '#334155', null, 0.5); popMat();
     }
@@ -5925,7 +6297,7 @@
     popMat();
 
     // Distant Rolling Hills + Heritage Sandstone Boundary Wall & Pier Pillars
-    pushMat(M4.translate(topMat(), -22, 2.2, -26)); drawSphere(28, 6.5, 8, '#3f7d45', null, 0.04); popMat();
+    pushMat(M4.translate(topMat(), -22, 2.2, -26)); drawDisplacedPrim(2, 0.42, 0.42, 0.0, 'sphere', 28, 6.5, 8, '#ffffff', null, 0.06, getProceduralTexture('grass', '#2d6834', '#4b8f42', '#6a8238')); popMat();
     pushMat(M4.translate(topMat(),  22, 2.5, -26)); drawSphere(30, 7.2, 8, '#468a4d', null, 0.04); popMat();
     pushMat(M4.translate(topMat(), 0, 1.15, -20.5)); drawBox(68, 2.3, 0.6, '#c4b49a', null, 0.04, false, texStucco); popMat();
     for (const wx of [-24, -18, 18, 24]) {
@@ -5982,7 +6354,8 @@
     }
 
     // Grand Projecting Marble Veranda Portico + 3-Step Ceremonial Entrance Stairs + 4 Fluted Corinthian Columns
-    pushMat(M4.translate(topMat(), 0, 0.16, -10.8)); drawBox(11.4, 0.32, 3.0, '#e8dcc4', null, 0.25, false, texMarble); popMat();
+    const texStepStone = getProceduralTexture('stone', '#e8dcc4', '#c9b898', '#8c7a5b');
+    pushMat(M4.translate(topMat(), 0, 0.16, -10.8)); drawBox(11.4, 0.32, 3.0, '#e8dcc4', null, 0.25, false, texStepStone); popMat();
     pushMat(M4.translate(topMat(), 0, 0.40, -11.15)); drawBox(9.2, 0.24, 2.2, '#efe5d0', null, 0.25, false, texMarble); popMat();
     pushMat(M4.translate(topMat(), 0, 0.62, -11.45)); drawBox(7.2, 0.22, 1.6, '#f5ebd8', null, 0.25, false, texMarble); popMat();
     // Carved Mahogany Double Doors & Arch Fanlight
@@ -6020,11 +6393,12 @@
   }
 
   function renderStage3D(stageId, t) {
+    _stageWindT = t || 0;
     if (stageId === 'basketball') {
-      pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawBox(74, 0.5, 62, '#3a7a42', null, 0.02); popMat();
+      pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawDisplacedPrim(1, 0.55, 0.92, t, 'displaceFloor', 74, 0.5, 62, '#ffffff', null, 0.08, getProceduralTexture('grass', '#2c6b36', '#4c9445', '#6e8c3f')); popMat();
       // Expanded Championship Maple Hardwood Court with Navy & Crimson Apron
       pushMat(M4.translate(topMat(), 0, -0.01, 0));
-      drawPrim('cube', 20.6, 0.05, 12.6, '#c8783c', null, 0.70, getFloorTexture('basketball'), false);
+      drawDisplacedPrim(1, 0.0, 1.0, t, 'displaceFloor', 20.6, 0.05, 12.6, '#c8783c', null, 0.70, getFloorTexture('basketball'), false);
       popMat();
       // 3-Tier Stadium Spectator Bleachers along Sides & Sideline Gallery
       for (const side of [-1, 1]) {
@@ -6105,13 +6479,15 @@
       renderSchoolBackdrop('BASKETBALL GROUND', 'sign_basketball', '#1b4d8a', t);
     } else if (stageId === 'playground') {
       pushMat(M4.translate(topMat(), 0, -0.02, 0));
-      drawPrim('cube', 25.5, 0.05, 20.5, '#44924a', null, 0.06, getFloorTexture('playground'), false);
+      drawDisplacedPrim(1, 0.14, 1.2, t, 'displaceFloor', 25.5, 0.05, 20.5, '#44924a', null, 0.09, getFloorTexture('playground'), false);
       popMat();
-      pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawBox(74, 0.5, 62, '#38853f', null, 0.02); popMat();
+      pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawDisplacedPrim(1, 0.58, 0.95, t, 'displaceFloor', 74, 0.5, 62, '#ffffff', null, 0.08, getProceduralTexture('grass', '#2a7034', '#4d9c44', '#709440')); popMat();
       // Left Park Play Zone: Animated Swing Set & Balancing Seesaw
-      pushMat(M4.translate(topMat(), -10.0, 1.9, -5.6)); drawCyl(0.14, 3.8, 0.14, '#dc2626', null, 0.45); popMat();
-      pushMat(M4.translate(topMat(),  -7.6, 1.9, -5.6)); drawCyl(0.14, 3.8, 0.14, '#dc2626', null, 0.45); popMat();
-      pushMat(M4.translate(topMat(),  -8.8, 3.75, -5.6)); drawBox(2.8, 0.16, 0.16, '#facc15', null, 0.45); popMat();
+      const texSwingRed = getProceduralTexture('metal', '#dc2626', '#991b1b', '#fca5a5');
+      const texSwingGold = getProceduralTexture('metal', '#facc15', '#b45309', '#fef08a');
+      pushMat(M4.translate(topMat(), -10.0, 1.9, -5.6)); drawCyl(0.14, 3.8, 0.14, '#ffffff', null, 0.72, false, texSwingRed); popMat();
+      pushMat(M4.translate(topMat(),  -7.6, 1.9, -5.6)); drawCyl(0.14, 3.8, 0.14, '#ffffff', null, 0.72, false, texSwingRed); popMat();
+      pushMat(M4.translate(topMat(),  -8.8, 3.75, -5.6)); drawBox(2.8, 0.16, 0.16, '#ffffff', null, 0.72, false, texSwingGold); popMat();
       pushMat(M4.translate(topMat(),  -8.8, 3.75, -5.46)); drawSchoolMedallion(0.55, 0.05, '#ffd54a', true); popMat();
       const sw = Math.sin(t * 2.4) * 0.26;
       pushMat(M4.rotX(M4.translate(topMat(), -8.8, 3.65, -5.6), sw));
@@ -6184,7 +6560,7 @@
       drawPrim('cube', 90, 32, 0.2, '#3a2216', null, 0, getSkyTexture(true), true);
       popMat();
       pushMat(M4.translate(topMat(), 0, -0.01, 0));
-      drawPrim('cube', 42, 0.05, 34, '#e7dcc8', null, 0.80, getFloorTexture('prayerhall'), false);
+      drawDisplacedPrim(1, 0.0, 1.0, t, 'displaceFloor', 42, 0.05, 34, '#e7dcc8', null, 0.80, getFloorTexture('prayerhall'), false);
       popMat();
       pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawBox(46, 0.5, 38, '#d8ccb4', null, 0.2); popMat();
 
@@ -7177,8 +7553,13 @@
           gl.uniform1i(loc.uTex, 0);
         }
         if (loc.uFlags) gl.uniform4f(loc.uFlags, texObj ? 1.0 : 0.0, 0.0, matClass, 0.0);
+        if (loc.uDisplace) {
+          if (part.matType === 'cloth') gl.uniform4f(loc.uDisplace, 0.011, 1.0, time, 3.0);
+          else gl.uniform4f(loc.uDisplace, 0.0, 1.0, 0.0, 0.0);
+        }
         gl.drawElements(gl.TRIANGLES, pm.count, gl.UNSIGNED_SHORT, 0);
       }
+      if (loc.uDisplace) gl.uniform4f(loc.uDisplace, 0.0, 1.0, 0.0, 0.0);
       disableSkinAttribs();
     }
 
@@ -7503,7 +7884,7 @@
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
       gl.disable(gl.CULL_FACE);
-      drawSoftShadowQuad(f.x, f.z, 1.88 * shScale, 1.58 * shScale, gfxUltra ? 0.70 : 0.60);
+      drawSoftShadowQuad(f.x, f.z, 2.05 * shScale, 1.72 * shScale, gfxUltra ? 0.80 : 0.66);
       gl.enable(gl.CULL_FACE);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
@@ -8232,6 +8613,7 @@
     shockwaves.push({ x, y, z, color: '#ffffff', life: 8, maxLife: 8, maxR: r * 0.68 });
     const rgb = hexToRgb(col);
     state.impactFlash = { x, y, z, r: rgb[0] * 1.9, g: rgb[1] * 1.9, b: rgb[2] * 1.9, life: 9, maxLife: 9 };
+    state.impactWave = { x, z, amp: Math.min(1.35, 0.55 + r * 0.28), life: 22, maxLife: 22, maxR: Math.max(4.5, r * 3.8) };
   }
   function updateAndDrawShockwaves(dtScale) {
     setToonStyle(false, 0);
@@ -8374,7 +8756,7 @@
   function ensureAmbientDust() {
     if (ambientDust) return;
     ambientDust = [];
-    const count = gfxUltra ? 34 : 16;
+    const count = gfxUltra ? 76 : 30;
     for (let i = 0; i < count; i++) {
       ambientDust.push({
         bx: (Math.random() - 0.5) * 13.2,
@@ -8387,8 +8769,8 @@
         sy: 0.12 + Math.random() * 0.34,
         sz: 0.18 + Math.random() * 0.42,
         ph: Math.random() * Math.PI * 2,
-        size: 0.012 + Math.random() * 0.030,
-        alpha: 0.075 + Math.random() * 0.105
+        size: 0.014 + Math.random() * 0.038,
+        alpha: 0.10 + Math.random() * 0.15
       });
     }
   }
@@ -8473,7 +8855,8 @@
     let n = 0;
     if (showAmbient) {
       const isHall = state.stageId === 'prayerhall';
-      const ar = isHall ? 1.0 : 0.82, ag = isHall ? 0.84 : 0.90, ab = isHall ? 0.52 : 1.0;
+      const isCourt = state.stageId === 'basketball';
+      const ar = isHall ? 1.05 : (isCourt ? 1.0 : 0.86), ag = isHall ? 0.66 : (isCourt ? 0.84 : 0.92), ab = isHall ? 0.30 : (isCourt ? 0.55 : 1.0);
       for (let i = 0; i < ambientDust.length && n < FX_PARTICLE_MAX; i++) {
         const d = ambientDust[i];
         const x = d.bx + Math.sin(timeSec * d.sx + d.ph) * d.ax;
@@ -8566,6 +8949,8 @@
   window.addEventListener('blur', clearLocalInputs);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearLocalInputs(); });
 
+  document.addEventListener('touchmove', (e) => { if (state.playing) e.preventDefault(); }, { passive: false });
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
   const touchPadEl = document.getElementById('touch-pad');
   if (touchPadEl) touchPadEl.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -8703,7 +9088,7 @@
     stageId: 'basketball',
     mode: 'cpu',
     diff: 'normal',
-    playing: false,
+    playing: false, paused: false,
     introPlaying: false, introStartMs: 0,
     round: 1, p1Wins: 0, p2Wins: 0,
     timer: 99, timerAccum: 0,
@@ -8713,7 +9098,7 @@
     stormLinesTimer: 0,
     matchDialogCount: 0,
     rageCutscene: 0, rageAttacker: null,
-    impactFlash: null, fightAnnounced: false,
+    impactFlash: null, impactWave: null, fightAnnounced: false,
     camPos: [0, 2.5, 7.2],
     camTarget: [0, 1.15, 0]
   };
@@ -8776,6 +9161,65 @@
     while (calloutFeed.children.length > 4) calloutFeed.lastChild.remove();
     setTimeout(() => el.remove(), 1400);
   }
+
+
+  /* ===== CINEMATIC REALISM PACK: damage numbers, pause, letterbox ===== */
+  function spawnDamageNumber(x, y, z, dmg, cls) {
+    try {
+      const layer = document.getElementById('dmg-layer');
+      if (!layer || !vpMat) return;
+      const m = vpMat;
+      const cx = m[0]*x + m[4]*y + m[8]*z + m[12];
+      const cy = m[1]*x + m[5]*y + m[9]*z + m[13];
+      const cw = m[3]*x + m[7]*y + m[11]*z + m[15];
+      if (!cw || cw <= 0.01) return;
+      const sx = (cx / cw * 0.5 + 0.5) * 100;
+      const sy = (0.5 - cy / cw * 0.5) * 100;
+      if (sx < -5 || sx > 105 || sy < -5 || sy > 105) return;
+      const el = document.createElement('div');
+      el.className = 'dmg-num' + (cls ? ' ' + cls : '');
+      el.textContent = '-' + Math.max(1, Math.round(dmg));
+      el.style.left = (sx + (Math.random() - 0.5) * 3) + '%';
+      el.style.top = sy + '%';
+      el.style.fontSize = Math.min(44, 17 + dmg * 1.15) + 'px';
+      layer.appendChild(el);
+      while (layer.children.length > 14) layer.firstChild.remove();
+      setTimeout(() => el.remove(), 900);
+    } catch (_) {}
+  }
+
+  function setPaused(on) {
+    if (!state.playing) return;
+    if (state.mode === 'online') { pushCallout('ONLINE MEIN PAUSE NAHI!', 'wall'); return; }
+    state.paused = !!on;
+    const pm = document.getElementById('pause-modal');
+    if (pm) pm.classList.toggle('open', state.paused);
+    if (state.paused) { clearLocalInputs(); stopBGM(); }
+    else if (state.roundPhase !== 'ko') startBGM();
+  }
+  function togglePause() { setPaused(!state.paused); }
+
+  (function wireCinePack() {
+    const bp = document.getElementById('btn-pause');
+    if (bp) bp.onclick = () => togglePause();
+    const br = document.getElementById('btn-resume');
+    if (br) br.onclick = () => setPaused(false);
+    const bm = document.getElementById('btn-pause-rematch');
+    if (bm) bm.onclick = () => { state.paused = false; const pm = document.getElementById('pause-modal'); if (pm) pm.classList.remove('open'); startMatch(false); };
+    const bx = document.getElementById('btn-pause-menu');
+    if (bx) bx.onclick = () => { state.paused = false; const pm = document.getElementById('pause-modal'); if (pm) pm.classList.remove('open'); backToMenu(false); };
+    const bc = document.getElementById('btn-cine');
+    if (bc) bc.onclick = () => {
+      const forced = document.body.classList.toggle('cine-force');
+      bc.textContent = forced ? 'CINE: ON' : 'CINE: AUTO';
+    };
+    window.addEventListener('keydown', (e) => {
+      const k = (e.key || '').toLowerCase();
+      if (!state.playing) return;
+      if (k === 'p') togglePause();
+      else if (k === 'escape' && state.paused) setPaused(false);
+    });
+  })();
 
   let _hudEls = null;
   const _hudLast = {};
@@ -8965,6 +9409,7 @@
     state.rageCutscene = 0;
     state.rageAttacker = null;
     state.impactFlash = null;
+    state.impactWave = null;
     state.fightAnnounced = false;
     state.camTarget = [0, 1.15, 0];
     state.camPos = [0, 2.35, 6.4];
@@ -9103,6 +9548,9 @@
     if (width <= 960 || window.innerWidth <= 960 || 'ontouchstart' in window || navigator.maxTouchPoints > 0) {
       touchPad.classList.add('visible');
     }
+    state.paused = false;
+    const _pm2 = document.getElementById('pause-modal');
+    if (_pm2) _pm2.classList.remove('open');
     state.p1Wins = 0;
     state.p2Wins = 0;
     state.matchDialogCount = 0;
@@ -9332,6 +9780,7 @@
     const hPan = panOf(hx);
 
     if (blocked) {
+      spawnDamageNumber(hx, hy + 0.35, hz, m.dmg * 0.15, 'block');
       def.hp = Math.max(1, def.hp - m.dmg * 0.15);
       def.blockstun = 11;
       def.vx = fx * m.push * 0.14; def.vz = fz * m.push * 0.14;
@@ -9350,6 +9799,7 @@
     const scale = def.comboHits > 0 ? Math.max(0.35, 1 - def.comboHits * 0.14) : 1.0;
     const finalDmg = m.dmg * att.def.dmgMul * scale * (att.rage ? 1.15 : 1.0) * (isCounter ? 1.25 : 1.0);
 
+    spawnDamageNumber(hx, hy + 0.4, hz, finalDmg, isCounter ? 'counter' : (finalDmg >= 13 ? 'big' : ''));
     def.hp = Math.max(0, def.hp - finalDmg);
     def.move = null; def.queuedMove = null;
     def.hitstun = m.stun + (isCounter ? 6 : 0);
@@ -9398,6 +9848,7 @@
 
   function applyGanjaBeat(att, def, fx, fz, pct, sparkCol, sndName, yLaunch, isFinisher) {
     const dmg = def.maxHp * pct;
+    spawnDamageNumber((att.x + def.x) * 0.5, def.y + 1.8, (att.z + def.z) * 0.5, dmg, isFinisher ? 'counter' : 'big');
     def.hp = Math.max(0, def.hp - dmg);
     def.move = null; def.queuedMove = null; def.guarding = false;
     def.hitstun = isFinisher ? 34 : 18;
@@ -9529,7 +9980,10 @@
         const landV = Math.max(0, -prevVy);
         f.y = 0; f.vy = 0;
         f.landTimer = Math.min(16, 5 + landV * 34);
-        if (landV > 0.08) spawnDustPuff(f.x, 0.035, f.z, 3 + Math.round(landV * 14), 0.8 + landV * 1.4, '#d6c7aa', 0.95);
+        if (landV > 0.08) {
+          spawnDustPuff(f.x, 0.035, f.z, 3 + Math.round(landV * 14), 0.8 + landV * 1.4, '#d6c7aa', 0.95);
+          state.impactWave = { x: f.x, z: f.z, amp: Math.min(1.0, 0.35 + landV * 2.4), life: 16, maxLife: 16, maxR: 5.2 };
+        }
         triggerImpactFX({ x: f.x, y: 0.06, z: f.z, col: '#cbd5e1', cnt: 5, spd: 0.08, sfx: 'land', p: panOf(f.x) });
         if (f.hitstun > 0) f.hitstun = Math.min(f.hitstun, 10);
       }
@@ -9690,6 +10144,8 @@
     const rawDt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     const timeSec = now * 0.001;
+    if (state.paused && state.playing) { renderScene3D(timeSec, 0); return; }
+    document.body.classList.toggle('cine', !!(state.playing && (state.roundPhase === 'intro' || state.roundPhase === 'ko' || state.rageCutscene > 0 || state.xrayTimer > 0)));
 
     if (state.playing && f1 && f2) {
       if (state.hitStop > 0) {
@@ -9883,6 +10339,8 @@
 
     if (gl) {
       const usePost = gfxUltra && ensurePostTargets();
+      { const _wf = usePost ? '' : ('brightness(' + brightnessVal.toFixed(2) + ')');
+        if (canvas.style.filter !== _wf) canvas.style.filter = _wf; }
       if (usePost) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO);
         gl.viewport(0, 0, postW, postH);
@@ -9915,6 +10373,17 @@
 
       let ptPos = env.ptPos || [0, 5, 3];
       let ptCol = env.ptCol || [0.3, 0.3, 0.3];
+      if (state.impactWave && state.impactWave.life > 0 && gl && loc.uImpactWave) {
+        const iw = state.impactWave;
+        iw.life = Math.max(0, iw.life - dtScale);
+        const progW = 1 - iw.life / iw.maxLife;
+        const curAmp = iw.amp * (1 - progW) * (1 - progW * 0.45);
+        const curR = 0.45 + iw.maxR * progW;
+        gl.uniform4f(loc.uImpactWave, iw.x, iw.z, curAmp, curR);
+        if (iw.life <= 0) state.impactWave = null;
+      } else if (gl && loc.uImpactWave) {
+        gl.uniform4f(loc.uImpactWave, 0.0, 0.0, 0.0, 1.0);
+      }
       if (state.impactFlash && state.impactFlash.life > 0) {
         const fl = state.impactFlash;
         const att = fl.life / fl.maxLife;
@@ -9978,6 +10447,8 @@
       updateAndDrawFX(1, timeSec, !xrayOn);
       if (usePost) renderPostFX(timeSec);
     } else if (ctx2d) {
+      { const _wf = 'brightness(' + brightnessVal.toFixed(2) + ')';
+        if (canvas.style.filter !== _wf) canvas.style.filter = _wf; }
       const xrayOn = state.xrayTimer > 0 && state.xrayTarget;
       ctx2d.fillStyle = xrayOn ? '#030816' : env.sky;
       ctx2d.fillRect(0, 0, canvas.width, canvas.height);
@@ -10929,6 +11400,10 @@
       }
     }
     state.playing = false;
+    state.paused = false;
+    document.body.classList.remove('cine');
+    const _pm = document.getElementById('pause-modal');
+    if (_pm) _pm.classList.remove('open');
     if (state.introPlaying && typeof dismissStartupIntro === 'function') dismissStartupIntro(true);
     state.stormLinesTimer = 0;
     state.motionBlur = 0;
@@ -11172,6 +11647,17 @@
       hudActions.classList.remove('open');
     }
   });
+  const brightnessSlider = document.getElementById('brightness-slider');
+  if (brightnessSlider) {
+    brightnessSlider.addEventListener('input', () => {
+      const v = parseFloat(brightnessSlider.value);
+      brightnessVal = isFinite(v) ? Math.min(1.6, Math.max(0.6, v)) : 1.0;
+      try { localStorage.setItem('ksvm_t7_brightness', String(brightnessVal)); } catch (_) {}
+      applyBrightness();
+    });
+    brightnessSlider.addEventListener('pointerdown', (e) => { if (e) e.stopPropagation(); });
+  }
+  applyBrightness();
   document.getElementById('btn-menu').onclick = () => {
     hudActions.classList.remove('open');
     backToMenu(false);
