@@ -3009,7 +3009,7 @@
   /* ============================================================
      3. ZERO-DEPENDENCY 3D ENGINE (WEBGL1 + CANVAS2D FALLBACK)
      ============================================================ */
-  const canvas = document.getElementById('glcanvas');
+  let canvas = document.getElementById('glcanvas');
   let width = 800, height = 520;
   let gl = null;
   let ctx2d = null;
@@ -3516,11 +3516,40 @@
     });
   }
 
+  function switchToCanvas2D(reason) {
+    if (reason) console.warn('Switching renderer to Canvas2D:', reason);
+    gl = null;
+    prog = null;
+    postProg = null;
+    fxPointProg = null;
+    sceneFBO = sceneTex = sceneDepth = null;
+    bloomFBO = [null, null]; bloomTex = [null, null];
+    if (canvas && canvas.parentNode && typeof canvas.cloneNode === 'function') {
+      const fresh = canvas.cloneNode(false);
+      canvas.parentNode.replaceChild(fresh, canvas);
+      canvas = fresh;
+    }
+    ctx2d = canvas ? canvas.getContext('2d') : null;
+    if (canvas && ctx2d) {
+      canvas.width = width;
+      canvas.height = height;
+      canvas.style.filter = 'brightness(' + brightnessVal.toFixed(2) + ')';
+    }
+  }
+
   function initGraphics() {
     try {
       gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' }) ||
            canvas.getContext('experimental-webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     } catch (_) { gl = null; }
+
+    if (gl && canvas && typeof canvas.addEventListener === 'function' && !canvas._glLostHooked) {
+      canvas._glLostHooked = true;
+      canvas.addEventListener('webglcontextlost', (e) => {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        switchToCanvas2D('WebGL context lost');
+      });
+    }
 
     if (gl) {
       try {
@@ -3541,8 +3570,8 @@
         uniform float uOutline;
         uniform float uSkinned;
         uniform mat4 uBones[20];
-        uniform vec4 uDisplace;
-        uniform vec4 uImpactWave;
+        uniform mediump vec4 uDisplace;
+        uniform mediump vec4 uImpactWave;
         varying vec3 vNorm;
         varying vec3 vWorld;
         varying vec2 vUV;
@@ -3665,14 +3694,15 @@
         uniform float uAlpha;
         uniform vec3 uSunColor;
         uniform vec4 uFlags;
-        uniform vec4 uDisplace;
-        uniform vec4 uImpactWave;
+        uniform mediump vec4 uDisplace;
+        uniform mediump vec4 uImpactWave;
         uniform sampler2D uTex;
         varying vec3 vNorm;
         varying vec3 vWorld;
         varying vec2 vUV;
         float hash2(vec2 p) {
-          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          vec2 mp = mod(p, 64.0);
+          return fract(sin(dot(mp, vec2(12.9898, 78.233))) * 437.5453);
         }
         float vnoise(vec2 p) {
           vec2 i = floor(p);
@@ -3908,9 +3938,7 @@
         gl.linkProgram(prog);
       }
       if (!vsObj || !fsObj || !gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-        console.error('Shader link failed, switching to Canvas2D:', prog ? gl.getProgramInfoLog(prog) : 'compile');
-        gl = null;
-        ctx2d = canvas.getContext('2d');
+        switchToCanvas2D('Shader link failed: ' + (prog ? gl.getProgramInfoLog(prog) : 'compile'));
         return;
       }
       gl.useProgram(prog);
@@ -5135,7 +5163,10 @@
 
   let _stageWindT = 0;
   function setDisplace(amp, freq, time, mode) {
-    if (gl && loc.uDisplace) gl.uniform4f(loc.uDisplace, amp || 0, freq || 1, time || 0, mode || 0);
+    if (gl && loc.uDisplace) {
+      const wt = (time || 0) % 628.3185;
+      gl.uniform4f(loc.uDisplace, amp || 0, freq || 1, wt, mode || 0);
+    }
   }
   function drawDisplacedPrim(dispMode, amp, freq, t, type, w, h, d, colorHex, emissiveHex, spec, texObj, unlit, signLines, noOutline) {
     setDisplace(amp, freq, t, dispMode);
@@ -10337,6 +10368,9 @@
     const view = M4.lookAt(state.camPos, state.camTarget, [0, 1, 0]);
     vpMat = M4.mul(proj, view);
 
+    if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) {
+      switchToCanvas2D('WebGL context lost');
+    }
     if (gl) {
       const usePost = gfxUltra && ensurePostTargets();
       { const _wf = usePost ? '' : ('brightness(' + brightnessVal.toFixed(2) + ')');
