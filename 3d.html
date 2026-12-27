@@ -3014,6 +3014,10 @@
   let gl = null;
   let ctx2d = null;
   let prog = null, loc = {};
+  let shadowProg = null, shadowLoc = null;
+  let shadowFBO = null, shadowTex = null, shadowDepth = null;
+  let shadowSize = 0, shadowFailed = false, _shadowPass = false;
+  let lightVPMat = null;
   let texAnisoExt = null;
   const meshes = {};
   const texCache = {};
@@ -3045,6 +3049,17 @@
         0, f, 0, 0,
         0, 0, (far+near)*nf, -1,
         0, 0, 2*far*near*nf, 0
+      ]);
+    },
+    ortho: (left, right, bottom, top, near, far) => {
+      const rl = 1 / (right - left);
+      const tb = 1 / (top - bottom);
+      const fn = 1 / (near - far);
+      return new Float32Array([
+        2 * rl, 0, 0, 0,
+        0, 2 * tb, 0, 0,
+        0, 0, 2 * fn, 0,
+        -(right + left) * rl, -(top + bottom) * tb, (near + far) * fn, 1
       ]);
     },
     lookAt: (eye, target, up) => {
@@ -3537,6 +3552,11 @@
     if (reason) console.warn('Switching renderer to Canvas2D:', reason);
     gl = null;
     prog = null;
+    shadowProg = null;
+    shadowLoc = null;
+    shadowFBO = shadowTex = shadowDepth = null;
+    shadowSize = 0;
+    _shadowPass = false;
     postProg = null;
     fxPointProg = null;
     if (typeof instProg !== 'undefined') instProg = null;
@@ -3585,15 +3605,22 @@
         uniform mat4 uMVP;
         uniform mat4 uModel;
         uniform mat4 uVP;
+        uniform mat4 uLightVP;
         uniform float uOutline;
         uniform float uSkinned;
         uniform mat4 uBones[20];
+        uniform mediump vec3 uLightDir;
         uniform mediump vec4 uDisplace;
         uniform mediump vec4 uImpactWave;
         uniform mediump float uTime;
         varying vec3 vNorm;
         varying vec3 vWorld;
         varying vec2 vUV;
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+        varying highp vec4 vShadowCoord;
+#else
+        varying mediump vec4 vShadowCoord;
+#endif
         mat4 getBone(float idx) {
           if (idx < 9.5) {
             if (idx < 4.5) {
@@ -3694,10 +3721,16 @@
             }
             vWorld = w.xyz;
             vUV = aUV;
+            vShadowCoord = vec4(0.0);
             gl_Position = uVP * w;
           } else {
             vWorld = w.xyz;
             vUV = aUV;
+            vec3 nBiasDir = length(wn) > 0.0001 ? normalize(wn) : vec3(0.0, 1.0, 0.0);
+            vec3 lDirN = length(uLightDir) > 0.0001 ? normalize(uLightDir) : vec3(0.0, 1.0, 0.0);
+            float nOff = 0.018 * (1.0 - max(dot(nBiasDir, lDirN), 0.0));
+            vec4 sClip = uLightVP * vec4(w.xyz + nBiasDir * nOff, 1.0);
+            vShadowCoord = vec4(sClip.xyz * 0.5 + sClip.w * 0.5, sClip.w);
             gl_Position = uVP * w;
           }
         }
@@ -3706,7 +3739,7 @@
         precision mediump float;
         uniform vec3 uColor;
         uniform vec3 uEmissive;
-        uniform vec3 uLightDir;
+        uniform mediump vec3 uLightDir;
         uniform vec3 uSkyColor;
         uniform vec3 uGroundColor;
         uniform vec3 uCamPos;
@@ -3725,9 +3758,17 @@
         uniform mediump float uMirrorPass;
         uniform mediump float uHdrOut;
         uniform sampler2D uTex;
+        uniform sampler2D uShadowMap;
+        uniform mediump vec2 uShadowTexel;
+        uniform mediump float uShadowEnabled;
         varying vec3 vNorm;
         varying vec3 vWorld;
         varying vec2 vUV;
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+        varying highp vec4 vShadowCoord;
+#else
+        varying mediump vec4 vShadowCoord;
+#endif
         float hash2(vec2 p) {
           vec2 mp = mod(p, 64.0);
           return fract(sin(dot(mp, vec2(12.9898, 78.233))) * 437.5453);
@@ -3753,6 +3794,63 @@
           if (uHdrOut < 1.5) return p;
           return clamp(sqrt(p / (p + vec3(1.0))), 0.0, 0.996);
         }
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+        highp float unpackDepth24(vec3 rgb) {
+          return rgb.r + (rgb.g + rgb.b / 255.0) / 255.0;
+        }
+        float sampleShadowVis(float ndlRaw, float seed) {
+          if (uShadowEnabled < 0.5 || vShadowCoord.w <= 0.0001) return 1.0;
+          highp vec3 sc = vShadowCoord.xyz / vShadowCoord.w;
+          if (sc.z >= 0.998 || sc.x <= 0.005 || sc.x >= 0.995 || sc.y <= 0.005 || sc.y >= 0.995) return 1.0;
+          highp float bias = max(0.0018 * (1.0 - max(ndlRaw, 0.0)), 0.00055);
+          highp float curD = sc.z - bias;
+          float ang = seed * 6.2831853;
+          float cs = cos(ang), sn = sin(ang);
+          mat2 rotM = mat2(cs, -sn, sn, cs);
+          vec2 rad = uShadowTexel * 2.15;
+          highp float lit = 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2( 0.00,  0.00)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2(-0.74, -0.24)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2( 0.68, -0.32)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2(-0.26,  0.72)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2( 0.34,  0.66)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2(-0.92,  0.42)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2( 0.94,  0.36)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2(-0.42, -0.88)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2( 0.48, -0.84)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          float pcf = lit * 0.1111111;
+          float edgeFade = smoothstep(0.005, 0.045, min(min(sc.x, 1.0 - sc.x), min(sc.y, 1.0 - sc.y)));
+          return mix(1.0, pcf, edgeFade);
+        }
+#else
+        float unpackDepth24(vec3 rgb) {
+          return rgb.r + (rgb.g + rgb.b / 255.0) / 255.0;
+        }
+        float sampleShadowVis(float ndlRaw, float seed) {
+          if (uShadowEnabled < 0.5 || vShadowCoord.w <= 0.0001) return 1.0;
+          vec3 sc = vShadowCoord.xyz / vShadowCoord.w;
+          if (sc.z >= 0.998 || sc.x <= 0.005 || sc.x >= 0.995 || sc.y <= 0.005 || sc.y >= 0.995) return 1.0;
+          float bias = max(0.0022 * (1.0 - max(ndlRaw, 0.0)), 0.00075);
+          float curD = sc.z - bias;
+          float ang = seed * 6.2831853;
+          float cs = cos(ang), sn = sin(ang);
+          mat2 rotM = mat2(cs, -sn, sn, cs);
+          vec2 rad = uShadowTexel * 2.15;
+          float lit = 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2( 0.00,  0.00)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2(-0.74, -0.24)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2( 0.68, -0.32)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2(-0.26,  0.72)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2( 0.34,  0.66)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2(-0.92,  0.42)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2( 0.94,  0.36)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2(-0.42, -0.88)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          lit += curD <= unpackDepth24(texture2D(uShadowMap, clamp(sc.xy + (rotM * vec2( 0.48, -0.84)) * rad, 0.001, 0.999)).rgb) ? 1.0 : 0.0;
+          float pcf = lit * 0.1111111;
+          float edgeFade = smoothstep(0.005, 0.045, min(min(sc.x, 1.0 - sc.x), min(sc.y, 1.0 - sc.y)));
+          return mix(1.0, pcf, edgeFade);
+        }
+#endif
         void main() {
           if (uMirrorPass > 0.5 && vWorld.y > 0.03) discard;
           if (uFlags.w > 0.5) {
@@ -3900,18 +3998,19 @@
           specBRDF = min(specBRDF, vec3(2.0));
           vec3 kd = (vec3(1.0) - F) * (1.0 - isMetal);
 
-          // Sun key light with soft realistic terminator
+          // Sun key light with real-time 9-tap Poisson PCF Shadow Mapping
+          float shadowVis = sampleShadowVis(ndlRaw, hash2(floor(gl_FragCoord.xy)));
           float wrapAmt = isSkin * 0.42 + isCloth * 0.16 + isHair * 0.08;
           float diffWrap = clamp((ndlRaw + wrapAmt) / (1.0 + wrapAmt), 0.0, 1.0);
           float terminator = smoothstep(-0.18, 0.10, ndlRaw);
           vec3 sunCol = uSunColor;
-          vec3 direct = sunCol * diffWrap * terminator;
-          vec3 directSpec = sunCol * specBRDF * terminator * 1.15;
+          vec3 direct = sunCol * diffWrap * terminator * shadowVis;
+          vec3 directSpec = sunCol * specBRDF * terminator * 1.15 * shadowVis;
 
-          // Hemisphere sky/ground ambient bounce
+          // Hemisphere sky/ground ambient bounce (subtle penumbra occlusion inside shadows)
           vec3 ambSky = uSkyColor * (0.52 + 0.48 * hemiMix);
           vec3 ambGround = uGroundColor * 0.28 * (1.0 - hemiMix);
-          vec3 ambient = (ambSky + ambGround) * 0.62;
+          vec3 ambient = (ambSky + ambGround) * 0.62 * mix(0.84, 1.0, shadowVis);
           ambient *= mix(0.68, 1.0, smoothstep(-0.55, 0.15, n.y)) * cavityAO;
 
           // Soft fill light
@@ -3983,8 +4082,8 @@
 
           float d = length(vWorld - uCamPos);
           float hFog = exp(-max(0.0, vWorld.y - 0.15) * 0.28) * 0.62 + 0.38;
-          float shaft = 0.80 + 0.38 * fbm2(vec2(vWorld.x * 0.20 + vWorld.y * 0.14 - uTime * 0.035, vWorld.z * 0.16));
-          float mie = pow(max(dot(-v, l), 0.0), 4.5);
+          float shaft = (0.76 + 0.38 * fbm2(vec2(vWorld.x * 0.20 + vWorld.y * 0.14 - uTime * 0.035, vWorld.z * 0.16))) * mix(0.32, 1.0, shadowVis);
+          float mie = pow(max(dot(-v, l), 0.0), 4.5) * mix(0.35, 1.0, shadowVis);
           float fog = clamp((1.0 - exp(-max(0.0, d - 4.5) * uFogDensity * hFog * shaft)) + mie * 0.08 * smoothstep(4.0, 26.0, d), 0.0, 0.86);
           vec3 volFogCol = mix(uFogColor, uSunColor * 0.60, mie * 0.55);
           col = mix(col, volFogCol, fog);
@@ -4036,6 +4135,7 @@
         uMVP: gl.getUniformLocation(prog, 'uMVP'),
         uModel: gl.getUniformLocation(prog, 'uModel'),
         uVP: gl.getUniformLocation(prog, 'uVP'),
+        uLightVP: gl.getUniformLocation(prog, 'uLightVP'),
         uOutline: gl.getUniformLocation(prog, 'uOutline'),
         uSkinned: gl.getUniformLocation(prog, 'uSkinned'),
         uBones: Array.from({ length: 20 }, (_, i) => gl.getUniformLocation(prog, 'uBones[' + i + ']')),
@@ -4059,7 +4159,10 @@
         uTime: gl.getUniformLocation(prog, 'uTime'),
         uMirrorPass: gl.getUniformLocation(prog, 'uMirrorPass'),
         uHdrOut: gl.getUniformLocation(prog, 'uHdrOut'),
-        uTex: gl.getUniformLocation(prog, 'uTex')
+        uTex: gl.getUniformLocation(prog, 'uTex'),
+        uShadowMap: gl.getUniformLocation(prog, 'uShadowMap'),
+        uShadowTexel: gl.getUniformLocation(prog, 'uShadowTexel'),
+        uShadowEnabled: gl.getUniformLocation(prog, 'uShadowEnabled')
       };
 
       buildPrimitives();
@@ -4072,6 +4175,9 @@
       if (loc.uTime) gl.uniform1f(loc.uTime, 0.0);
       if (loc.uMirrorPass) gl.uniform1f(loc.uMirrorPass, 0.0);
       if (loc.uHdrOut) gl.uniform1f(loc.uHdrOut, 0.0);
+      if (loc.uShadowEnabled) gl.uniform1f(loc.uShadowEnabled, 0.0);
+      if (loc.uShadowTexel) gl.uniform2f(loc.uShadowTexel, 1 / 1024, 1 / 1024);
+      initShadowPipeline();
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.CULL_FACE);
     } else {
@@ -4395,6 +4501,240 @@
       return false;
     }
     return true;
+  }
+
+  /* ============================================================
+     REAL-TIME 3D DIRECTIONAL SHADOW MAPPING (24-BIT PACKED + 9-TAP POISSON PCF)
+     ============================================================ */
+  function initShadowPipeline() {
+    if (!gl || shadowProg || shadowFailed) return;
+    const svs = `
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      attribute vec2 aUV;
+      attribute vec4 aJoints;
+      attribute vec4 aWeights;
+      uniform mat4 uModel;
+      uniform mat4 uVP;
+      uniform float uSkinned;
+      uniform mat4 uBones[20];
+      uniform mediump vec4 uDisplace;
+      uniform mediump vec4 uImpactWave;
+      uniform mediump float uTime;
+      varying vec2 vUV;
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+      varying highp float vDepth;
+#else
+      varying mediump float vDepth;
+#endif
+      mat4 getBone(float idx) {
+        if (idx < 9.5) {
+          if (idx < 4.5) {
+            if (idx < 1.5) { if (idx < 0.5) return uBones[0]; return uBones[1]; }
+            if (idx < 2.5) return uBones[2];
+            if (idx < 3.5) return uBones[3];
+            return uBones[4];
+          } else {
+            if (idx < 6.5) { if (idx < 5.5) return uBones[5]; return uBones[6]; }
+            if (idx < 7.5) return uBones[7];
+            if (idx < 8.5) return uBones[8];
+            return uBones[9];
+          }
+        } else {
+          if (idx < 14.5) {
+            if (idx < 11.5) { if (idx < 10.5) return uBones[10]; return uBones[11]; }
+            if (idx < 12.5) return uBones[12];
+            if (idx < 13.5) return uBones[13];
+            return uBones[14];
+          } else {
+            if (idx < 16.5) { if (idx < 15.5) return uBones[15]; return uBones[16]; }
+            if (idx < 17.5) return uBones[17];
+            if (idx < 18.5) return uBones[18];
+            return uBones[19];
+          }
+        }
+      }
+      void main() {
+        vec3 lPos = aPos;
+        vec3 lNorm = aNorm;
+        if (uSkinned > 0.5) {
+          mat4 skinM = getBone(aJoints.x) * aWeights.x
+                     + getBone(aJoints.y) * aWeights.y
+                     + getBone(aJoints.z) * aWeights.z
+                     + getBone(aJoints.w) * aWeights.w;
+          lPos = (skinM * vec4(aPos, 1.0)).xyz;
+          lNorm = (skinM * vec4(aNorm, 0.0)).xyz;
+        }
+        vec4 w = uModel * vec4(lPos, 1.0);
+        vec3 wn = (uModel * vec4(lNorm, 0.0)).xyz;
+        float dispMode = uDisplace.w;
+        if (dispMode > 0.5) {
+          float dAmp = uDisplace.x;
+          float dFreq = max(uDisplace.y, 0.05);
+          float dTime = uDisplace.z;
+          if (dispMode < 1.5) {
+            float topMask = smoothstep(-0.02, 0.05, lPos.y);
+            float outerMask = smoothstep(7.6, 11.8, length(w.xz));
+            float px = w.x * 0.24 * dFreq + w.z * 0.14;
+            float pz = w.z * 0.28 * dFreq - w.x * 0.17;
+            float px2 = (w.x + w.z) * 0.55 * dFreq;
+            w.y += (sin(px) * 0.52 + cos(pz) * 0.48 + sin(px2) * 0.24) * dAmp * outerMask * topMask;
+          } else if (dispMode < 2.5) {
+            float f1 = sin(w.x * 2.6 * dFreq + w.y * 2.1 + dTime * 1.4);
+            float f2 = cos(w.z * 2.9 * dFreq - w.y * 1.8 - dTime * 1.1);
+            float f3 = sin((w.x + w.z) * 4.4 * dFreq + dTime * 0.7);
+            vec3 nDir = wn / max(length(wn), 0.0001);
+            w.xyz += nDir * ((f1 * 0.48 + f2 * 0.34 + f3 * 0.18) * dAmp);
+            w.x += sin(dTime * 1.3 + w.y * 1.2) * dAmp * 0.22;
+          } else if (dispMode < 3.5) {
+            float flutter = sin(w.x * 6.5 + w.y * 8.0 - dTime * 4.2) * cos(w.z * 5.5 + dTime * 2.6);
+            float hemWeight = clamp(1.28 - w.y, 0.0, 1.0);
+            w.xz += wn.xz * (flutter * dAmp * hemWeight);
+          } else {
+            float tipW = clamp(lPos.y, 0.0, 1.0);
+            float gSway = sin(w.x * 1.85 + w.z * 1.45 + uTime * 2.6) * cos(w.z * 1.25 - uTime * 1.7);
+            w.x += gSway * dAmp * tipW * tipW;
+            w.z += cos(w.z * 2.1 + uTime * 2.2) * dAmp * 0.65 * tipW * tipW;
+          }
+        }
+        vUV = aUV;
+        vec4 sClip = uVP * w;
+        gl_Position = sClip;
+        vDepth = clamp(sClip.z * 0.5 + 0.5, 0.0, 1.0);
+      }
+    `;
+    const sfs = `
+      precision mediump float;
+      uniform vec4 uFlags;
+      uniform sampler2D uTex;
+      varying vec2 vUV;
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+      varying highp float vDepth;
+      vec4 packDepth24(highp float d) {
+        highp float dc = clamp(d, 0.0, 0.999998);
+        highp float c1 = dc * 255.0;
+        highp float r = floor(c1);
+        highp float c2 = (c1 - r) * 255.0;
+        highp float g = floor(c2);
+        highp float b = clamp(c2 - g, 0.0, 0.999998);
+        return vec4(r / 255.0, g / 255.0, b, 1.0);
+      }
+#else
+      varying mediump float vDepth;
+      vec4 packDepth24(float d) {
+        float dc = clamp(d, 0.0, 0.9999);
+        float c1 = dc * 255.0;
+        float r = floor(c1);
+        float c2 = (c1 - r) * 255.0;
+        float g = floor(c2);
+        float b = clamp(c2 - g, 0.0, 0.9999);
+        return vec4(r / 255.0, g / 255.0, b, 1.0);
+      }
+#endif
+      void main() {
+        if (uFlags.x > 0.5 && uFlags.z > 5.5 && uFlags.z < 6.5) {
+          if (texture2D(uTex, vUV).a < 0.36) discard;
+        }
+        gl_FragColor = packDepth24(vDepth);
+      }
+    `;
+    const vsObj = postShader(gl.VERTEX_SHADER, svs);
+    const fsObj = postShader(gl.FRAGMENT_SHADER, sfs);
+    if (!vsObj || !fsObj) { shadowFailed = true; return; }
+    const sp = gl.createProgram();
+    gl.attachShader(sp, vsObj);
+    gl.attachShader(sp, fsObj);
+    gl.linkProgram(sp);
+    if (!gl.getProgramParameter(sp, gl.LINK_STATUS)) {
+      console.warn('Shadow shader link failed:', gl.getProgramInfoLog(sp));
+      shadowFailed = true;
+      return;
+    }
+    shadowProg = sp;
+    shadowLoc = {
+      aPos: gl.getAttribLocation(sp, 'aPos'),
+      aNorm: gl.getAttribLocation(sp, 'aNorm'),
+      aUV: gl.getAttribLocation(sp, 'aUV'),
+      aJoints: gl.getAttribLocation(sp, 'aJoints'),
+      aWeights: gl.getAttribLocation(sp, 'aWeights'),
+      uModel: gl.getUniformLocation(sp, 'uModel'),
+      uVP: gl.getUniformLocation(sp, 'uVP'),
+      uSkinned: gl.getUniformLocation(sp, 'uSkinned'),
+      uBones: Array.from({ length: 20 }, (_, i) => gl.getUniformLocation(sp, 'uBones[' + i + ']')),
+      uDisplace: gl.getUniformLocation(sp, 'uDisplace'),
+      uImpactWave: gl.getUniformLocation(sp, 'uImpactWave'),
+      uTime: gl.getUniformLocation(sp, 'uTime'),
+      uFlags: gl.getUniformLocation(sp, 'uFlags'),
+      uTex: gl.getUniformLocation(sp, 'uTex')
+    };
+  }
+
+  function destroyShadowTargets() {
+    if (!gl) return;
+    if (shadowFBO) gl.deleteFramebuffer(shadowFBO);
+    if (shadowTex) gl.deleteTexture(shadowTex);
+    if (shadowDepth) gl.deleteRenderbuffer(shadowDepth);
+    shadowFBO = shadowTex = shadowDepth = null;
+    shadowSize = 0;
+  }
+
+  function ensureShadowTargets() {
+    if (!gl || shadowFailed) return false;
+    initShadowPipeline();
+    if (!shadowProg) return false;
+    const wantRes = gfxUltra ? 1024 : 512;
+    if (shadowFBO && shadowTex && shadowSize === wantRes) return true;
+    destroyShadowTargets();
+
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, wantRes, wantRes, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+
+    const rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, wantRes, wantRes);
+
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+
+    if (!complete) {
+      shadowTex = t; shadowDepth = rb; shadowFBO = fbo;
+      destroyShadowTargets();
+      shadowFailed = true;
+      return false;
+    }
+    shadowTex = t; shadowDepth = rb; shadowFBO = fbo; shadowSize = wantRes;
+    return true;
+  }
+
+  function computeLightVP(env, res) {
+    const ld = (env && env.light) || [-0.5, 0.8, 0.5];
+    const len = Math.hypot(ld[0], ld[1], ld[2]) || 1;
+    const nx = ld[0] / len, ny = ld[1] / len, nz = ld[2] / len;
+    const cx = 0.0, cy = 1.0, cz = -3.0;
+    const dist = 30.0;
+    const eye = [cx + nx * dist, cy + ny * dist, cz + nz * dist];
+    const up = Math.abs(ny) > 0.92 ? [0, 0, -1] : [0, 1, 0];
+    const lView = M4.lookAt(eye, [cx, cy, cz], up);
+    const halfW = 17.5, halfH = 16.5;
+    if (res > 0) {
+      const txW = (halfW * 2) / res;
+      const txH = (halfH * 2) / res;
+      lView[12] = Math.round(lView[12] / txW) * txW;
+      lView[13] = Math.round(lView[13] / txH) * txH;
+    }
+    const lProj = M4.ortho(-halfW, halfW, -halfH, halfH, 2.0, 64.0);
+    return M4.mul(lProj, lView);
   }
 
   function drawPostPass(mode, srcTex, texelX, texelY, timeSec) {
@@ -5155,43 +5495,48 @@
 
   function disableSkinAttribs() {
     if (!gl) return;
-    if (loc.uSkinned) gl.uniform1f(loc.uSkinned, 0.0);
-    if (loc.aJoints >= 0 && gl.disableVertexAttribArray) {
-      gl.disableVertexAttribArray(loc.aJoints);
-      if (gl.vertexAttrib4f) gl.vertexAttrib4f(loc.aJoints, 0, 0, 0, 0);
+    const L = _shadowPass ? shadowLoc : loc;
+    if (!L) return;
+    if (L.uSkinned) gl.uniform1f(L.uSkinned, 0.0);
+    if (L.aJoints >= 0 && gl.disableVertexAttribArray) {
+      gl.disableVertexAttribArray(L.aJoints);
+      if (gl.vertexAttrib4f) gl.vertexAttrib4f(L.aJoints, 0, 0, 0, 0);
     }
-    if (loc.aWeights >= 0 && gl.disableVertexAttribArray) {
-      gl.disableVertexAttribArray(loc.aWeights);
-      if (gl.vertexAttrib4f) gl.vertexAttrib4f(loc.aWeights, 1, 0, 0, 0);
+    if (L.aWeights >= 0 && gl.disableVertexAttribArray) {
+      gl.disableVertexAttribArray(L.aWeights);
+      if (gl.vertexAttrib4f) gl.vertexAttrib4f(L.aWeights, 1, 0, 0, 0);
     }
   }
 
   function drawGLBProp(key, w, h, d, spec, fallbackFn) {
     const mObj = glbModels[key];
     if (gl && mObj && mObj.ready && mObj.mesh) {
+      const L = _shadowPass ? shadowLoc : loc;
       disableSkinAttribs();
       const m = mObj.mesh;
       const model = M4.scale(topMat(), w, h, d);
       if (lastBoundMesh !== m) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
-        gl.bindBuffer(gl.ARRAY_BUFFER, m.n); gl.enableVertexAttribArray(loc.aNorm); gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
-        if (loc.aUV >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, m.u); gl.enableVertexAttribArray(loc.aUV); gl.vertexAttribPointer(loc.aUV, 2, gl.FLOAT, false, 0, 0); }
+        if (L.aPos >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.enableVertexAttribArray(L.aPos); gl.vertexAttribPointer(L.aPos, 3, gl.FLOAT, false, 0, 0); }
+        if (L.aNorm >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, m.n); gl.enableVertexAttribArray(L.aNorm); gl.vertexAttribPointer(L.aNorm, 3, gl.FLOAT, false, 0, 0); }
+        if (L.aUV >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, m.u); gl.enableVertexAttribArray(L.aUV); gl.vertexAttribPointer(L.aUV, 2, gl.FLOAT, false, 0, 0); }
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i);
         lastBoundMesh = m;
       }
-      if (loc.uOutline) gl.uniform1f(loc.uOutline, 0.0);
-      gl.uniformMatrix4fv(loc.uModel, false, model);
-      gl.uniformMatrix4fv(loc.uMVP, false, M4.mul(vpMat, model));
-      gl.uniform3f(loc.uColor, 1.0, 1.0, 1.0);
-      gl.uniform3f(loc.uEmissive, 0.04, 0.04, 0.04);
-      gl.uniform1f(loc.uSpec, spec || 0.78);
-      if (mObj.tex) {
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, mObj.tex);
-        gl.uniform1i(loc.uTex, 0);
+      if (L.uOutline) gl.uniform1f(L.uOutline, 0.0);
+      gl.uniformMatrix4fv(L.uModel, false, model);
+      if (L.uMVP) gl.uniformMatrix4fv(L.uMVP, false, M4.mul(vpMat, model));
+      if (!_shadowPass) {
+        if (L.uColor) gl.uniform3f(L.uColor, 1.0, 1.0, 1.0);
+        if (L.uEmissive) gl.uniform3f(L.uEmissive, 0.04, 0.04, 0.04);
+        if (L.uSpec) gl.uniform1f(L.uSpec, spec || 0.78);
+        if (mObj.tex) {
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, mObj.tex);
+          gl.uniform1i(L.uTex, 0);
+        }
       }
-      if (loc.uFlags) gl.uniform4f(loc.uFlags, mObj.tex ? 1.0 : 0.0, 0.0, matClass, 0.0);
-      if (loc.uDisplace) gl.uniform4f(loc.uDisplace, 0.0, 1.0, 0.0, 0.0);
+      if (L.uFlags) gl.uniform4f(L.uFlags, (!_shadowPass && mObj.tex) ? 1.0 : 0.0, 0.0, matClass, 0.0);
+      if (L.uDisplace) gl.uniform4f(L.uDisplace, 0.0, 1.0, 0.0, 0.0);
       gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
       return true;
     }
@@ -5344,9 +5689,10 @@
 
   let _stageWindT = 0;
   function setDisplace(amp, freq, time, mode) {
-    if (gl && loc.uDisplace) {
+    const L = _shadowPass ? shadowLoc : loc;
+    if (gl && L && L.uDisplace) {
       const wt = (time || 0) % 628.3185;
-      gl.uniform4f(loc.uDisplace, amp || 0, freq || 1, wt, mode || 0);
+      gl.uniform4f(L.uDisplace, amp || 0, freq || 1, wt, mode || 0);
     }
   }
   function drawDisplacedPrim(dispMode, amp, freq, t, type, w, h, d, colorHex, emissiveHex, spec, texObj, unlit, signLines, noOutline) {
@@ -6385,43 +6731,44 @@
   function drawPrim(type, w, h, d, colorHex, emissiveHex, spec, texObj, unlit, signLines, noOutline) {
     const model = M4.scale(topMat(), w, h, d);
     if (gl) {
+      const L = _shadowPass ? shadowLoc : loc;
       disableSkinAttribs();
       const m = meshes[type] || meshes.cube;
       if (lastBoundMesh !== m) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
-        gl.bindBuffer(gl.ARRAY_BUFFER, m.n); gl.enableVertexAttribArray(loc.aNorm); gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
-        if (loc.aUV >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, m.u); gl.enableVertexAttribArray(loc.aUV); gl.vertexAttribPointer(loc.aUV, 2, gl.FLOAT, false, 0, 0); }
+        if (L.aPos >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.enableVertexAttribArray(L.aPos); gl.vertexAttribPointer(L.aPos, 3, gl.FLOAT, false, 0, 0); }
+        if (L.aNorm >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, m.n); gl.enableVertexAttribArray(L.aNorm); gl.vertexAttribPointer(L.aNorm, 3, gl.FLOAT, false, 0, 0); }
+        if (L.aUV >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, m.u); gl.enableVertexAttribArray(L.aUV); gl.vertexAttribPointer(L.aUV, 2, gl.FLOAT, false, 0, 0); }
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i);
         lastBoundMesh = m;
       }
-      const mvp = M4.mul(vpMat, model);
-      gl.uniformMatrix4fv(loc.uModel, false, model);
-      gl.uniformMatrix4fv(loc.uMVP, false, mvp);
+      gl.uniformMatrix4fv(L.uModel, false, model);
+      if (L.uMVP) gl.uniformMatrix4fv(L.uMVP, false, M4.mul(vpMat, model));
 
-      const minDim = Math.min(w, h, d);
-      if (inkOutlineW > 0 && !noOutline && minDim >= 0.03) {
-        const effW = Math.min(inkOutlineW, minDim * 0.24);
-        if (loc.uOutline) gl.uniform1f(loc.uOutline, effW);
-        if (loc.uFlags) gl.uniform4f(loc.uFlags, 0.0, 0.0, 0.0, 1.0);
-        gl.cullFace(gl.FRONT);
-        gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
-        gl.cullFace(gl.BACK);
-        if (loc.uOutline) gl.uniform1f(loc.uOutline, 0.0);
-      } else if (loc.uOutline) {
-        gl.uniform1f(loc.uOutline, 0.0);
+      if (!_shadowPass) {
+        const minDim = Math.min(w, h, d);
+        if (inkOutlineW > 0 && !noOutline && minDim >= 0.03) {
+          const effW = Math.min(inkOutlineW, minDim * 0.24);
+          if (loc.uOutline) gl.uniform1f(loc.uOutline, effW);
+          if (loc.uFlags) gl.uniform4f(loc.uFlags, 0.0, 0.0, 0.0, 1.0);
+          gl.cullFace(gl.FRONT);
+          gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
+          gl.cullFace(gl.BACK);
+          if (loc.uOutline) gl.uniform1f(loc.uOutline, 0.0);
+        } else if (loc.uOutline) {
+          gl.uniform1f(loc.uOutline, 0.0);
+        }
+        const c = hexToRgb(colorHex || '#ffffff');
+        const e = emissiveHex ? hexToRgb(emissiveHex) : [0, 0, 0];
+        gl.uniform3f(loc.uColor, c[0], c[1], c[2]);
+        gl.uniform3f(loc.uEmissive, e[0], e[1], e[2]);
+        gl.uniform1f(loc.uSpec, spec || 0.08);
       }
-
-      const c = hexToRgb(colorHex || '#ffffff');
-      const e = emissiveHex ? hexToRgb(emissiveHex) : [0, 0, 0];
-      gl.uniform3f(loc.uColor, c[0], c[1], c[2]);
-      gl.uniform3f(loc.uEmissive, e[0], e[1], e[2]);
-      gl.uniform1f(loc.uSpec, spec || 0.08);
-      if (texObj) {
+      if (texObj && (!_shadowPass || matClass === 6.0)) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, texObj);
-        gl.uniform1i(loc.uTex, 0);
+        if (L.uTex) gl.uniform1i(L.uTex, 0);
       }
-      if (loc.uFlags) gl.uniform4f(loc.uFlags, texObj ? 1.0 : 0.0, unlit ? 1.0 : 0.0, matClass, 0.0);
+      if (L.uFlags) gl.uniform4f(L.uFlags, texObj ? 1.0 : 0.0, unlit ? 1.0 : 0.0, matClass, 0.0);
       gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
     } else if (ctx2d) {
       const corners = [
@@ -6510,17 +6857,19 @@
   let _mirrorPass = false;
   let _planarReflActive = false;
   function drawDirectionalShadow(x, z, sx, sz, alpha, objH) {
-    if (!gl || !meshes.quad || _mirrorPass) return;
+    if (!gl || !meshes.quad || _mirrorPass || _shadowPass) return;
     const env = STAGE_ENV[state.stageId] || STAGE_ENV.basketball;
     const ly = Math.max(0.38, env.light[1] || 0.8);
-    const dirX = -(env.light[0] || 0) / ly;
-    const dirZ = -(env.light[2] || 0) / ly;
-    const shift = Math.min(0.95, (objH || 1.2) * 0.26);
+    const hasSM = !!(shadowTex && !shadowFailed);
+    const dirX = hasSM ? 0 : -(env.light[0] || 0) / ly;
+    const dirZ = hasSM ? 0 : -(env.light[2] || 0) / ly;
+    const shift = hasSM ? 0 : Math.min(0.95, (objH || 1.2) * 0.26);
+    const effA = hasSM ? alpha * 0.28 : alpha;
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     gl.disable(gl.CULL_FACE);
-    drawSoftShadowQuad(x + dirX * shift, z + dirZ * shift, sx, sz, alpha);
+    drawSoftShadowQuad(x + dirX * shift, z + dirZ * shift, sx, sz, effA);
     gl.enable(gl.CULL_FACE);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
@@ -6540,7 +6889,7 @@
   }
 
   function drawSoftShadowQuad(x, z, sx, sz, alpha) {
-    if (!gl || !meshes.quad) return;
+    if (!gl || !meshes.quad || _shadowPass) return;
     disableSkinAttribs();
     const m = meshes.quad;
     if (lastBoundMesh !== m) {
@@ -6626,14 +6975,14 @@
     const texTile = getWallTexture('roof', '#b54428', '#98351c', 'tile');
     const texMarble = getWallTexture('marble', '#eee3cc', 'rgba(148,130,102,0.35)', 'marble');
 
-    // Expansive Scenic Daylight Campus Sky Backdrop
-    pushMat(M4.translate(topMat(), 0, 12.5, -34));
-    drawPrim('cube', 92, 34, 0.2, '#87ceeb', null, 0, getSkyTexture(false), true);
-    popMat();
-
-    // Distant Rolling Hills + Heritage Sandstone Boundary Wall & Pier Pillars
-    pushMat(M4.translate(topMat(), -22, 2.2, -26)); drawDisplacedPrim(2, 0.42, 0.42, 0.0, 'sphere', 28, 6.5, 8, '#ffffff', null, 0.06, getProceduralTexture('grass', '#2d6834', '#4b8f42', '#6a8238')); popMat();
-    pushMat(M4.translate(topMat(),  22, 2.5, -26)); drawSphere(30, 7.2, 8, '#468a4d', null, 0.04); popMat();
+    // Expansive Scenic Daylight Campus Sky Backdrop & Distant Rolling Hills (skip base sky/hills in shadow pass)
+    if (!_shadowPass) {
+      pushMat(M4.translate(topMat(), 0, 12.5, -34));
+      drawPrim('cube', 92, 34, 0.2, '#87ceeb', null, 0, getSkyTexture(false), true);
+      popMat();
+      pushMat(M4.translate(topMat(), -22, 2.2, -26)); drawDisplacedPrim(2, 0.42, 0.42, 0.0, 'sphere', 28, 6.5, 8, '#ffffff', null, 0.06, getProceduralTexture('grass', '#2d6834', '#4b8f42', '#6a8238')); popMat();
+      pushMat(M4.translate(topMat(),  22, 2.5, -26)); drawSphere(30, 7.2, 8, '#468a4d', null, 0.04); popMat();
+    }
     pushMat(M4.translate(topMat(), 0, 1.15, -20.5)); drawBox(68, 2.3, 0.6, '#c4b49a', null, 0.04, false, texStucco); popMat();
     for (const wx of [-24, -18, 18, 24]) {
       pushMat(M4.translate(topMat(), wx, 1.65, -20.1)); drawBox(0.95, 3.3, 0.95, '#d8c8ad', null, 0.12, false, texMarble); popMat();
@@ -6731,18 +7080,20 @@
     _stageWindT = t || 0;
     if (stageId === 'basketball') {
       // Expanded Championship Maple Hardwood Court FIRST so Planar Reflection blends cleanly before outer grass
-      pushMat(M4.translate(topMat(), 0, -0.01, 0));
-      if (gl && _planarReflActive) {
-        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 0.85);
+      if (!_shadowPass) {
+        pushMat(M4.translate(topMat(), 0, -0.01, 0));
+        if (gl && _planarReflActive) {
+          gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 0.85);
+        }
+        drawDisplacedPrim(1, 0.0, 1.0, t, 'displaceFloor', 20.6, 0.05, 12.6, '#c8783c', null, 0.78, getFloorTexture('basketball'), false);
+        if (gl && _planarReflActive) {
+          if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
+          gl.disable(gl.BLEND);
+        }
+        popMat();
+        pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawDisplacedPrim(1, 0.55, 0.92, t, 'displaceFloor', 74, 0.5, 62, '#ffffff', null, 0.08, getProceduralTexture('grass', '#2c6b36', '#4c9445', '#6e8c3f')); popMat();
       }
-      drawDisplacedPrim(1, 0.0, 1.0, t, 'displaceFloor', 20.6, 0.05, 12.6, '#c8783c', null, 0.78, getFloorTexture('basketball'), false);
-      if (gl && _planarReflActive) {
-        if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
-        gl.disable(gl.BLEND);
-      }
-      popMat();
-      pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawDisplacedPrim(1, 0.55, 0.92, t, 'displaceFloor', 74, 0.5, 62, '#ffffff', null, 0.08, getProceduralTexture('grass', '#2c6b36', '#4c9445', '#6e8c3f')); popMat();
       // 3-Tier Stadium Spectator Bleachers along Sides & Sideline Gallery
       for (const side of [-1, 1]) {
         const bx = side * 13.6;
@@ -6827,10 +7178,12 @@
       renderTree3D( 21.2, -11.5);
       renderSchoolBackdrop('BASKETBALL GROUND', 'sign_basketball', '#1b4d8a', t);
     } else if (stageId === 'playground') {
-      pushMat(M4.translate(topMat(), 0, -0.02, 0));
-      drawDisplacedPrim(1, 0.14, 1.2, t, 'displaceFloor', 25.5, 0.05, 20.5, '#44924a', null, 0.09, getFloorTexture('playground'), false);
-      popMat();
-      pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawDisplacedPrim(1, 0.58, 0.95, t, 'displaceFloor', 74, 0.5, 62, '#ffffff', null, 0.08, getProceduralTexture('grass', '#2a7034', '#4d9c44', '#709440')); popMat();
+      if (!_shadowPass) {
+        pushMat(M4.translate(topMat(), 0, -0.02, 0));
+        drawDisplacedPrim(1, 0.14, 1.2, t, 'displaceFloor', 25.5, 0.05, 20.5, '#44924a', null, 0.09, getFloorTexture('playground'), false);
+        popMat();
+        pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawDisplacedPrim(1, 0.58, 0.95, t, 'displaceFloor', 74, 0.5, 62, '#ffffff', null, 0.08, getProceduralTexture('grass', '#2a7034', '#4d9c44', '#709440')); popMat();
+      }
       // Left Park Play Zone: Animated Swing Set & Balancing Seesaw
       const texSwingRed = getProceduralTexture('metal', '#dc2626', '#991b1b', '#fca5a5');
       const texSwingGold = getProceduralTexture('metal', '#facc15', '#b45309', '#fef08a');
@@ -6917,26 +7270,27 @@
       // GRAND ENLARGED KSVM PRAYER HALL (44m x 36m Marble Auditorium, Carved Sandstone Mandapa Wall, Enclosed Stained-Glass Wings, Towering Corinthian Pillars, Raised Cultural Manch + NVIDIA Saraswati Altar & Brass Deepstambh Towers)
       const texMarblePillar = getWallTexture('ph_marble', '#f2e8d4', 'rgba(160,130,90,0.28)', 'marble');
       const texPrayerWall = getWallTexture('prayer_mandapa', '#f0dec0', 'rgba(140,100,60,0.28)', 'prayer_wall');
-      pushMat(M4.translate(topMat(), 0, 12.0, -30));
-      drawPrim('cube', 90, 32, 0.2, '#3a2216', null, 0, getSkyTexture(true), true);
-      popMat();
-      pushMat(M4.translate(topMat(), 0, -0.01, 0));
-      if (gl && _planarReflActive) {
-        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 0.72);
-      }
-      drawDisplacedPrim(1, 0.0, 1.0, t, 'displaceFloor', 42, 0.05, 34, '#e7dcc8', null, 0.88, getFloorTexture('prayerhall'), false);
-      if (gl && _planarReflActive) {
-        if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
-        gl.disable(gl.BLEND);
-      }
-      popMat();
-      pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawBox(46, 0.5, 38, '#d8ccb4', null, 0.2); popMat();
-
-      // Grand Carved Rajasthan Sandstone & Teakwood Rear Hall Wall (46m wide x 13.8m tall at z = -17.2) + High Coffered Vault Ceiling
       const texTeakWood = getProceduralTexture('wood', '#5c2c16', '#331507', '#7c2d12');
+      if (!_shadowPass) {
+        pushMat(M4.translate(topMat(), 0, 12.0, -30));
+        drawPrim('cube', 90, 32, 0.2, '#3a2216', null, 0, getSkyTexture(true), true);
+        popMat();
+        pushMat(M4.translate(topMat(), 0, -0.01, 0));
+        if (gl && _planarReflActive) {
+          gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 0.72);
+        }
+        drawDisplacedPrim(1, 0.0, 1.0, t, 'displaceFloor', 42, 0.05, 34, '#e7dcc8', null, 0.88, getFloorTexture('prayerhall'), false);
+        if (gl && _planarReflActive) {
+          if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
+          gl.disable(gl.BLEND);
+        }
+        popMat();
+        pushMat(M4.translate(topMat(), 0, -0.28, 0)); drawBox(46, 0.5, 38, '#d8ccb4', null, 0.2); popMat();
+        pushMat(M4.translate(topMat(), 0, 13.5, -4.5)); drawBox(44, 0.65, 28, '#8a4824', null, 0.32, false, texTeakWood); popMat();
+      }
+      // Grand Carved Rajasthan Sandstone & Teakwood Rear Hall Wall (46m wide x 13.8m tall at z = -17.2) + High Coffered Vault Ceiling
       pushMat(M4.translate(topMat(), 0, 6.9, -17.2)); drawBox(46, 13.8, 0.7, '#efe2ca', null, 0.18, false, texPrayerWall); popMat();
-      pushMat(M4.translate(topMat(), 0, 13.5, -4.5)); drawBox(44, 0.65, 28, '#8a4824', null, 0.32, false, texTeakWood); popMat();
       // Ornate Dark Teak Ceiling Rafters & Golden Glowing Ceiling Coves
       for (const rz of [-14.0, -9.0, -4.0, 1.0]) {
         pushMat(M4.translate(topMat(), 0, 12.85, rz)); drawBox(42, 0.55, 0.55, '#6b3216', '#92400e', 0.45, false, texTeakWood); popMat();
@@ -7889,14 +8243,16 @@
     }
 
     const baseModel = M4.scale(M4.translate(topMat(), 0, -charObj.minY * sc, 0), sc, sc, sc);
-    if (gl && loc.uSkinned && loc.uBones) {
-      gl.uniform1f(loc.uSkinned, 1.0);
+    const L = _shadowPass ? shadowLoc : loc;
+    if (gl && L && L.uSkinned && L.uBones) {
+      if (_shadowPass) gl.cullFace(gl.BACK);
+      gl.uniform1f(L.uSkinned, 1.0);
       for (let i = 0; i < 20; i++) {
-        if (loc.uBones[i]) gl.uniformMatrix4fv(loc.uBones[i], false, D[i]);
+        if (L.uBones[i]) gl.uniformMatrix4fv(L.uBones[i], false, D[i]);
       }
-      if (loc.uOutline) gl.uniform1f(loc.uOutline, 0.0);
-      gl.uniformMatrix4fv(loc.uModel, false, baseModel);
-      gl.uniformMatrix4fv(loc.uMVP, false, M4.mul(vpMat, baseModel));
+      if (L.uOutline) gl.uniform1f(L.uOutline, 0.0);
+      gl.uniformMatrix4fv(L.uModel, false, baseModel);
+      if (L.uMVP) gl.uniformMatrix4fv(L.uMVP, false, M4.mul(vpMat, baseModel));
 
       const drawOrder = charObj.parts.slice().sort((a, b) => {
         const oa = (a.name.toLowerCase().includes('hair') || a.name.toLowerCase().includes('lash')) ? 1 : 0;
@@ -7905,33 +8261,38 @@
       });
       for (const part of drawOrder) {
         const pm = part.mesh;
-        gl.bindBuffer(gl.ARRAY_BUFFER, pm.p); gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
-        gl.bindBuffer(gl.ARRAY_BUFFER, pm.n); gl.enableVertexAttribArray(loc.aNorm); gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
-        if (loc.aUV >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, pm.u); gl.enableVertexAttribArray(loc.aUV); gl.vertexAttribPointer(loc.aUV, 2, gl.FLOAT, false, 0, 0); }
-        if (loc.aJoints >= 0 && pm.j) { gl.bindBuffer(gl.ARRAY_BUFFER, pm.j); gl.enableVertexAttribArray(loc.aJoints); gl.vertexAttribPointer(loc.aJoints, 4, gl.FLOAT, false, 0, 0); }
-        if (loc.aWeights >= 0 && pm.w) { gl.bindBuffer(gl.ARRAY_BUFFER, pm.w); gl.enableVertexAttribArray(loc.aWeights); gl.vertexAttribPointer(loc.aWeights, 4, gl.FLOAT, false, 0, 0); }
+        if (L.aPos >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, pm.p); gl.enableVertexAttribArray(L.aPos); gl.vertexAttribPointer(L.aPos, 3, gl.FLOAT, false, 0, 0); }
+        if (L.aNorm >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, pm.n); gl.enableVertexAttribArray(L.aNorm); gl.vertexAttribPointer(L.aNorm, 3, gl.FLOAT, false, 0, 0); }
+        if (L.aUV >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, pm.u); gl.enableVertexAttribArray(L.aUV); gl.vertexAttribPointer(L.aUV, 2, gl.FLOAT, false, 0, 0); }
+        if (L.aJoints >= 0 && pm.j) { gl.bindBuffer(gl.ARRAY_BUFFER, pm.j); gl.enableVertexAttribArray(L.aJoints); gl.vertexAttribPointer(L.aJoints, 4, gl.FLOAT, false, 0, 0); }
+        if (L.aWeights >= 0 && pm.w) { gl.bindBuffer(gl.ARRAY_BUFFER, pm.w); gl.enableVertexAttribArray(L.aWeights); gl.vertexAttribPointer(L.aWeights, 4, gl.FLOAT, false, 0, 0); }
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pm.i);
         lastBoundMesh = pm;
 
         setMatType(part.matType);
-        const texObj = getCharSubmeshTex(def, mKey, part.name, part.imgIdx, charObj);
-        gl.uniform3f(loc.uColor, 1.0, 1.0, 1.0);
-        gl.uniform3f(loc.uEmissive, 0.02, 0.02, 0.02);
-        gl.uniform1f(loc.uSpec, part.spec || 0.28);
-        if (texObj) {
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, texObj);
-          gl.uniform1i(loc.uTex, 0);
+        if (!_shadowPass) {
+          const texObj = getCharSubmeshTex(def, mKey, part.name, part.imgIdx, charObj);
+          gl.uniform3f(L.uColor, 1.0, 1.0, 1.0);
+          gl.uniform3f(L.uEmissive, 0.02, 0.02, 0.02);
+          gl.uniform1f(L.uSpec, part.spec || 0.28);
+          if (texObj) {
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, texObj);
+            gl.uniform1i(L.uTex, 0);
+          }
+          if (L.uFlags) gl.uniform4f(L.uFlags, texObj ? 1.0 : 0.0, 0.0, matClass, 0.0);
+        } else {
+          if (L.uFlags) gl.uniform4f(L.uFlags, 0.0, 0.0, matClass, 0.0);
         }
-        if (loc.uFlags) gl.uniform4f(loc.uFlags, texObj ? 1.0 : 0.0, 0.0, matClass, 0.0);
-        if (loc.uDisplace) {
-          if (part.matType === 'cloth') gl.uniform4f(loc.uDisplace, 0.011, 1.0, time, 3.0);
-          else gl.uniform4f(loc.uDisplace, 0.0, 1.0, 0.0, 0.0);
+        if (L.uDisplace) {
+          if (part.matType === 'cloth') gl.uniform4f(L.uDisplace, 0.011, 1.0, time, 3.0);
+          else gl.uniform4f(L.uDisplace, 0.0, 1.0, 0.0, 0.0);
         }
         gl.drawElements(gl.TRIANGLES, pm.count, gl.UNSIGNED_SHORT, 0);
       }
-      if (loc.uDisplace) gl.uniform4f(loc.uDisplace, 0.0, 1.0, 0.0, 0.0);
+      if (L.uDisplace) gl.uniform4f(L.uDisplace, 0.0, 1.0, 0.0, 0.0);
       disableSkinAttribs();
+      if (_shadowPass) gl.cullFace(gl.FRONT);
     }
 
     // Bone-Anchored Dress Code Signature Details & Accessories (rigidly following posed GLB bones)
@@ -8246,33 +8607,35 @@
     const texSaree = isSaree ? getClothTexture(def, 'cloth') : null;
     const motionWave = Math.sin(time * 5.2 + (f.side || 1)) * (0.06 + Math.abs(f.vx || 0) * 0.9);
 
-    // Soft Articulated Multi-Tier Directional Penumbra + Contact Shadows (skipped on mirror reflection pass)
+    // Soft Ground Contact AO + Shadow Mapping handoff (skipped in mirror/shadow passes)
     setToonStyle(false, 0);
     setMatType('cloth');
     const shScale = Math.max(0.45, 1.20 - f.y * 0.22);
-    if (!_mirrorPass) {
+    if (!_mirrorPass && !_shadowPass) {
       if (gl && meshes.quad) {
+        const hasSM = !!(shadowTex && !shadowFailed);
         const sEnv = STAGE_ENV[state.stageId] || STAGE_ENV.basketball;
         const sLy = Math.max(0.38, sEnv.light[1] || 0.8);
         const sOffX = -(sEnv.light[0] || 0) / sLy * (0.36 + f.y * 0.32);
         const sOffZ = -(sEnv.light[2] || 0) / sLy * (0.36 + f.y * 0.32);
         const cyYaw = Math.cos(f.curYaw), snYaw = Math.sin(f.curYaw);
         const footStr = Math.max(0, 1 - f.y * 1.4);
+        const aoScale = hasSM ? 0.32 : 1.0;
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
         gl.disable(gl.CULL_FACE);
-        // Sun-projected broad soft penumbra shadow
-        drawSoftShadowQuad(f.x + sOffX, f.z + sOffZ, 2.25 * shScale, 1.88 * shScale, (gfxUltra ? 0.44 : 0.34) * shScale);
-        // Tight contact core + left/right foot contact AO
-        drawSoftShadowQuad(f.x, f.z, 1.45 * shScale, 1.22 * shScale, gfxUltra ? 0.62 : 0.50);
+        if (!hasSM) {
+          drawSoftShadowQuad(f.x + sOffX, f.z + sOffZ, 2.25 * shScale, 1.88 * shScale, (gfxUltra ? 0.44 : 0.34) * shScale);
+        }
+        drawSoftShadowQuad(f.x, f.z, 1.45 * shScale, 1.22 * shScale, (gfxUltra ? 0.62 : 0.50) * aoScale);
         if (footStr > 0.1) {
           const lx = f.x + cyYaw * 0.19 - snYaw * ((j.hipLx || 0) * 0.32);
           const lz = f.z - snYaw * 0.19 - cyYaw * ((j.hipLx || 0) * 0.32);
           const rx = f.x - cyYaw * 0.19 - snYaw * ((j.hipRx || 0) * 0.32);
           const rz = f.z + snYaw * 0.19 - cyYaw * ((j.hipRx || 0) * 0.32);
-          drawSoftShadowQuad(lx, lz, 0.54, 0.48, (gfxUltra ? 0.46 : 0.34) * footStr);
-          drawSoftShadowQuad(rx, rz, 0.54, 0.48, (gfxUltra ? 0.46 : 0.34) * footStr);
+          drawSoftShadowQuad(lx, lz, 0.54, 0.48, (gfxUltra ? 0.46 : 0.34) * footStr * aoScale);
+          drawSoftShadowQuad(rx, rz, 0.54, 0.48, (gfxUltra ? 0.46 : 0.34) * footStr * aoScale);
         }
         gl.enable(gl.CULL_FACE);
         gl.depthMask(true);
@@ -10975,8 +11338,45 @@
     }
     if (gl) {
       const usePost = gfxUltra && ensurePostTargets();
+      const xrayOn = state.xrayTimer > 0 && state.xrayTarget;
+      const useShadow = !xrayOn && ensureShadowTargets();
       { const _wf = usePost ? '' : ('brightness(' + brightnessVal.toFixed(2) + ')');
         if (canvas.style.filter !== _wf) canvas.style.filter = _wf; }
+
+      // Real-Time Directional Shadow Map Pass (24-bit RGBA depth, texel-snapped ortho, front-face cull)
+      if (useShadow) {
+        lightVPMat = computeLightVP(env, shadowSize);
+        gl.activeTexture(gl.TEXTURE3);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+        gl.viewport(0, 0, shadowSize, shadowSize);
+        gl.clearColor(1.0, 1.0, 1.0, 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(shadowProg);
+        _shadowPass = true;
+        vpMat = lightVPMat;
+        lastBoundMesh = null;
+        if (shadowLoc.uVP) gl.uniformMatrix4fv(shadowLoc.uVP, false, lightVPMat);
+        if (shadowLoc.uTime) gl.uniform1f(shadowLoc.uTime, (timeSec || 0) % 628.3185);
+        if (shadowLoc.uDisplace) gl.uniform4f(shadowLoc.uDisplace, 0.0, 1.0, 0.0, 0.0);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(gl.FRONT);
+        renderStage3D(state.stageId, timeSec);
+        if (state.playing && f1 && f2) {
+          renderFighter3D(f1, timeSec, 0);
+          renderFighter3D(f2, timeSec, 0);
+        } else {
+          const [mf1, mf2] = getMenuShowcaseFighters();
+          if (mf1 && mf2) { renderFighter3D(mf1, timeSec, 0); renderFighter3D(mf2, timeSec, 0); }
+        }
+        gl.cullFace(gl.BACK);
+        _shadowPass = false;
+        vpMat = M4.mul(proj, view);
+        lastBoundMesh = null;
+      }
+
       if (usePost) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO);
         gl.viewport(0, 0, postW, postH);
@@ -10984,7 +11384,6 @@
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, canvas.width, canvas.height);
       }
-      const xrayOn = state.xrayTimer > 0 && state.xrayTarget;
       const sky = xrayOn ? [0.01, 0.03, 0.08] : hexToRgb(env.sky);
       const gnd = xrayOn ? [0.02, 0.08, 0.14] : hexToRgb(env.ground || env.sky);
       const fog = xrayOn ? [0.01, 0.04, 0.10] : hexToRgb(env.fog);
@@ -10992,6 +11391,16 @@
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.useProgram(prog);
       if (loc.uVP) gl.uniformMatrix4fv(loc.uVP, false, vpMat);
+      if (useShadow && shadowTex) {
+        gl.activeTexture(gl.TEXTURE3);
+        gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+        if (loc.uShadowMap) gl.uniform1i(loc.uShadowMap, 3);
+        if (loc.uLightVP) gl.uniformMatrix4fv(loc.uLightVP, false, lightVPMat);
+        if (loc.uShadowTexel) gl.uniform2f(loc.uShadowTexel, 1 / shadowSize, 1 / shadowSize);
+        if (loc.uShadowEnabled) gl.uniform1f(loc.uShadowEnabled, 1.0);
+      } else if (loc.uShadowEnabled) {
+        gl.uniform1f(loc.uShadowEnabled, 0.0);
+      }
       if (loc.uOutline) gl.uniform1f(loc.uOutline, 0.0);
       if (loc.uFlags) gl.uniform4f(loc.uFlags, 0.0, 0.0, 0.0, 0.0);
       if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
@@ -11051,6 +11460,7 @@
       if (_planarReflActive) {
         _mirrorPass = true;
         if (loc.uMirrorPass) gl.uniform1f(loc.uMirrorPass, 1.0);
+        if (loc.uShadowEnabled) gl.uniform1f(loc.uShadowEnabled, 0.0);
         gl.cullFace(gl.FRONT);
         pushMat(M4.scale(topMat(), 1, -1, 1));
         if (state.playing && f1 && f2) {
@@ -11070,6 +11480,7 @@
         }
         _mirrorPass = false;
         if (loc.uMirrorPass) gl.uniform1f(loc.uMirrorPass, 0.0);
+        if (loc.uShadowEnabled) gl.uniform1f(loc.uShadowEnabled, useShadow ? 1.0 : 0.0);
         gl.cullFace(gl.BACK);
         popMat();
         gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -11101,6 +11512,11 @@
         renderInstancedFlora(state.stageId, timeSec, env, state.stageId === 'prayerhall');
       }
       updateAndDrawFX(1, timeSec, !xrayOn);
+      if (useShadow) {
+        gl.activeTexture(gl.TEXTURE3);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.activeTexture(gl.TEXTURE0);
+      }
       if (usePost) renderPostFX(timeSec);
     } else if (ctx2d) {
       { const _wf = 'brightness(' + brightnessVal.toFixed(2) + ')';
