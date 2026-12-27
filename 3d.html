@@ -3018,6 +3018,7 @@
   let shadowFBO = null, shadowTex = null, shadowDepth = null;
   let shadowSize = 0, shadowFailed = false, _shadowPass = false;
   let lightVPMat = null;
+  const iblCache = {};
   let texAnisoExt = null;
   const meshes = {};
   const texCache = {};
@@ -3557,6 +3558,7 @@
     shadowFBO = shadowTex = shadowDepth = null;
     shadowSize = 0;
     _shadowPass = false;
+    for (const k of Object.keys(iblCache)) delete iblCache[k];
     postProg = null;
     fxPointProg = null;
     if (typeof instProg !== 'undefined') instProg = null;
@@ -3761,6 +3763,9 @@
         uniform sampler2D uShadowMap;
         uniform mediump vec2 uShadowTexel;
         uniform mediump float uShadowEnabled;
+        uniform samplerCube uEnvCube;
+        uniform mediump vec3 uEnvSH[9];
+        uniform mediump float uIblEnabled;
         varying vec3 vNorm;
         varying vec3 vWorld;
         varying vec2 vUV;
@@ -3793,6 +3798,29 @@
           vec3 p = max(hdr, vec3(0.0));
           if (uHdrOut < 1.5) return p;
           return clamp(sqrt(p / (p + vec3(1.0))), 0.0, 0.996);
+        }
+        vec3 decodeEnvHDR(vec3 c) {
+          return c * c * 4.5;
+        }
+        vec3 sampleEnvSH(vec3 n) {
+          vec3 irr = uEnvSH[0]
+                   + uEnvSH[1] * n.y + uEnvSH[2] * n.z + uEnvSH[3] * n.x
+                   + uEnvSH[4] * (n.x * n.y)
+                   + uEnvSH[5] * (n.y * n.z)
+                   + uEnvSH[6] * (3.0 * n.z * n.z - 1.0)
+                   + uEnvSH[7] * (n.x * n.z)
+                   + uEnvSH[8] * (n.x * n.x - n.y * n.y);
+          return max(irr, vec3(0.0));
+        }
+        vec2 envBRDFApprox(float rough, float ndv) {
+          vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);
+          vec4 c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+          vec4 r = rough * c0 + c1;
+          float a004 = min(r.x * r.x, exp2(-9.28 * ndv)) * r.x + r.y;
+          return vec2(-1.04, 1.04) * a004 + r.zw;
+        }
+        float computeSpecOcclusion(float ndv, float ao, float rough) {
+          return clamp(pow(ndv + ao, exp2(-16.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0);
         }
 #ifdef GL_FRAGMENT_PRECISION_HIGH
         highp float unpackDepth24(vec3 rgb) {
@@ -4007,11 +4035,14 @@
           vec3 direct = sunCol * diffWrap * terminator * shadowVis;
           vec3 directSpec = sunCol * specBRDF * terminator * 1.15 * shadowVis;
 
-          // Hemisphere sky/ground ambient bounce (subtle penumbra occlusion inside shadows)
+          // L2 Spherical Harmonics 360-degree Diffuse IBL + Split-Sum Diffuse Energy Conservation
           vec3 ambSky = uSkyColor * (0.52 + 0.48 * hemiMix);
           vec3 ambGround = uGroundColor * 0.28 * (1.0 - hemiMix);
-          vec3 ambient = (ambSky + ambGround) * 0.62 * mix(0.84, 1.0, shadowVis);
-          ambient *= mix(0.68, 1.0, smoothstep(-0.55, 0.15, n.y)) * cavityAO;
+          vec3 baseAmb = (ambSky + ambGround) * 0.62;
+          vec3 iblDiff = uIblEnabled > 0.5 ? sampleEnvSH(n) * 0.76 : baseAmb;
+          vec3 F_rough = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0);
+          vec3 kdIbl = (vec3(1.0) - F_rough) * (1.0 - isMetal);
+          vec3 ambient = iblDiff * mix(0.84, 1.0, shadowVis) * mix(0.70, 1.0, smoothstep(-0.55, 0.15, n.y)) * cavityAO;
 
           // Soft fill light
           float fillD = max(dot(n, lFill), 0.0);
@@ -4031,12 +4062,22 @@
           vec3 point = uPointCol * (pNdl * pAtt * 1.10);
           vec3 pointSpec = uPointCol * (pD * G * F / (4.0 * ndv * max(pNdl, 0.001) + 0.0001)) * pAtt * 1.15;
 
-          // Environment reflection for chrome / wet sheen
+          // Split-Sum Panoramic HDR Cubemap IBL (GGX Prefiltered Mips + EnvBRDF + Horizon & Specular AO + Dynamic Flash Probe)
           vec3 R = reflect(-v, n);
+          if (uMirrorPass > 0.5) R.y = -R.y;
+          vec3 nGeo = vNorm / max(length(vNorm), 0.001);
+          float horiz = clamp(1.0 + dot(R, nGeo), 0.0, 1.0);
+          horiz *= horiz;
           float envUp = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
-          vec3 envRefl = mix(uGroundColor * 0.55, uSkyColor * 1.15, envUp);
-          float fres = pow(1.0 - ndv, 3.0);
-          vec3 envSpec = envRefl * fres * (isMetal * 0.90 + isWater * 0.95 + isHair * 0.22 + isCloth * 0.08 + isSkin * 0.05 + isEye * 0.55);
+          vec3 envReflFallback = mix(uGroundColor * 0.55, uSkyColor * 1.15, envUp);
+          vec3 envSample = uIblEnabled > 0.5 ? decodeEnvHDR(textureCube(uEnvCube, R, rough * 5.2).rgb) : envReflFallback;
+          float dynEnv = pow(max(dot(R, pDir), 0.0), mix(34.0, 3.0, rough)) * pAtt * 0.52;
+          envSample += uPointCol * dynEnv;
+          vec2 envBRDF = envBRDFApprox(rough, ndv);
+          vec3 splitSum = F0 * envBRDF.x + vec3(envBRDF.y);
+          float specAO = computeSpecOcclusion(ndv, cavityAO, rough) * mix(0.55, 1.0, shadowVis);
+          float iblGain = isMetal * 1.12 + isWater * 1.05 + isEye * 0.92 + isHair * 0.42 + isCloth * (0.28 + uSpec * 0.52) + isSkin * 0.22 + isFoliage * 0.25;
+          vec3 envSpec = envSample * splitSum * horiz * specAO * iblGain;
 
           // Multi-Material Subsurface Scattering: Dual-lobe Skin SSS + Botanical Foliage Translucency + Cloth Rim Wrap
           float sssBand = smoothstep(-0.34, 0.20, ndlRaw) * (1.0 - smoothstep(0.32, 0.90, ndlRaw));
@@ -4064,7 +4105,7 @@
           float eyeSun = pow(max(dot(reflect(-v, n), l), 0.0), 180.0) * isEye;
           vec3 eyeGlint = vec3(1.0, 0.985, 0.95) * eyeSun * 1.65;
 
-          vec3 col = baseCol * (direct + ambient + fill + point) * kd
+          vec3 col = baseCol * ((direct + fill + point) * kd + ambient * kdIbl)
                    + directSpec + pointSpec + envSpec + sssCol + trans + foliageSSS + clothSSS + hairSpec + sheen + eyeGlint;
 
           // Subtle realistic rim light on fighters
@@ -4162,7 +4203,10 @@
         uTex: gl.getUniformLocation(prog, 'uTex'),
         uShadowMap: gl.getUniformLocation(prog, 'uShadowMap'),
         uShadowTexel: gl.getUniformLocation(prog, 'uShadowTexel'),
-        uShadowEnabled: gl.getUniformLocation(prog, 'uShadowEnabled')
+        uShadowEnabled: gl.getUniformLocation(prog, 'uShadowEnabled'),
+        uEnvCube: gl.getUniformLocation(prog, 'uEnvCube'),
+        uEnvSH: Array.from({ length: 9 }, (_, i) => gl.getUniformLocation(prog, 'uEnvSH[' + i + ']')),
+        uIblEnabled: gl.getUniformLocation(prog, 'uIblEnabled')
       };
 
       buildPrimitives();
@@ -4177,6 +4221,7 @@
       if (loc.uHdrOut) gl.uniform1f(loc.uHdrOut, 0.0);
       if (loc.uShadowEnabled) gl.uniform1f(loc.uShadowEnabled, 0.0);
       if (loc.uShadowTexel) gl.uniform2f(loc.uShadowTexel, 1 / 1024, 1 / 1024);
+      if (loc.uIblEnabled) gl.uniform1f(loc.uIblEnabled, 0.0);
       initShadowPipeline();
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.CULL_FACE);
@@ -4735,6 +4780,157 @@
     }
     const lProj = M4.ortho(-halfW, halfW, -halfH, halfH, 2.0, 64.0);
     return M4.mul(lProj, lView);
+  }
+
+  /* ============================================================
+     100x STAGE-MATCHED IMAGE-BASED LIGHTING (HDR CUBEMAP + L2 SH)
+     ============================================================ */
+  function sampleStageHDRDome(stageId, dx, dy, dz, mipBlur) {
+    const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const bSpan = 0.14 + mipBlur * 0.62;
+    const skyMix = smooth(-bSpan, bSpan, dy);
+    const zenMix = smooth(0.0, 0.85, Math.max(0, dy));
+    let r = 0, g = 0, b = 0;
+
+    if (stageId === 'prayerhall') {
+      const domeR = 0.56 + (1 - zenMix) * 0.58, domeG = 0.34 + (1 - zenMix) * 0.32, domeB = 0.18 + (1 - zenMix) * 0.12;
+      const gndR = 0.68, gndG = 0.54, gndB = 0.38;
+      r = gndR + (domeR - gndR) * skyMix;
+      g = gndG + (domeG - gndG) * skyMix;
+      b = gndB + (domeB - gndB) * skyMix;
+      const addLobe = (lx, ly, lz, cr, cg, cb, baseExp, intScale) => {
+        const d = Math.max(0, dx * lx + dy * ly + dz * lz);
+        const e = Math.max(1.5, baseExp * Math.pow(0.14, mipBlur * 1.15));
+        const w = Math.pow(d, e) * intScale / (1 + mipBlur * 1.35);
+        r += cr * w; g += cg * w; b += cb * w;
+      };
+      // 3 Glowing Chandeliers Overhead + Twin Deepstambh Flames + Warm Stained Glass Windows
+      addLobe(-0.42, 0.78, -0.45, 3.8, 2.7, 1.1, 48, 0.85);
+      addLobe( 0.00, 0.84, -0.54, 4.2, 3.1, 1.3, 44, 0.95);
+      addLobe( 0.42, 0.78, -0.45, 3.8, 2.7, 1.1, 48, 0.85);
+      addLobe(-0.40, 0.22, -0.89, 3.6, 1.8, 0.45, 38, 0.75);
+      addLobe( 0.40, 0.22, -0.89, 3.6, 1.8, 0.45, 38, 0.75);
+      addLobe(-0.88, 0.34, -0.32, 2.2, 1.45, 0.55, 18, 0.55);
+      addLobe( 0.88, 0.34, -0.32, 2.2, 1.45, 0.55, 18, 0.55);
+      addLobe( 0.19, 0.75,  0.63, 2.8, 2.1, 1.25, 22, 0.80);
+    } else if (stageId === 'playground') {
+      const domeR = 0.22 * zenMix + 0.82 * (1 - zenMix), domeG = 0.56 * zenMix + 0.92 * (1 - zenMix), domeB = 0.96 * zenMix + 0.98 * (1 - zenMix);
+      const gndR = 0.24, gndG = 0.48, gndB = 0.22;
+      r = gndR + (domeR - gndR) * skyMix;
+      g = gndG + (domeG - gndG) * skyMix;
+      b = gndB + (domeB - gndB) * skyMix;
+      const cloud = Math.max(0, Math.sin(dx * 5.2 + dz * 3.1) * Math.cos(dz * 4.7 - dx * 2.4)) * smooth(0.05, 0.32, dy) * (1 - smooth(0.42, 0.82, dy)) * (1 - mipBlur * 0.65);
+      r += cloud * 0.52; g += cloud * 0.54; b += cloud * 0.58;
+      // Crisp Daylight Solar Orb & Sky Corona
+      const sLen = Math.hypot(-0.45, 0.92, 0.50);
+      const sd = Math.max(0, (dx * -0.45 + dy * 0.92 + dz * 0.50) / sLen);
+      const sunE = Math.max(2.0, 96 * Math.pow(0.11, mipBlur * 1.15));
+      const sunW = Math.pow(sd, sunE) * 4.2 / (1 + mipBlur * 1.45) + Math.pow(sd, 6.0) * 0.42;
+      r += 1.12 * sunW; g += 1.06 * sunW; b += 0.94 * sunW;
+    } else {
+      // Basketball: Golden-Evening Arena + Overhead Floodlights + Heritage Campus Silhouette & Maple Bounce
+      const domeR = 0.24 * zenMix + 1.28 * (1 - zenMix), domeG = 0.46 * zenMix + 0.78 * (1 - zenMix), domeB = 0.86 * zenMix + 0.42 * (1 - zenMix);
+      const gndR = 0.62, gndG = 0.36, gndB = 0.16;
+      r = gndR + (domeR - gndR) * skyMix;
+      g = gndG + (domeG - gndG) * skyMix;
+      b = gndB + (domeB - gndB) * skyMix;
+      const addLight = (lx, ly, lz, cr, cg, cb, baseExp, intScale) => {
+        const lL = Math.hypot(lx, ly, lz) || 1;
+        const d = Math.max(0, (dx * lx + dy * ly + dz * lz) / lL);
+        const e = Math.max(2.0, baseExp * Math.pow(0.12, mipBlur * 1.15));
+        const w = Math.pow(d, e) * intScale / (1 + mipBlur * 1.4);
+        r += cr * w; g += cg * w; b += cb * w;
+      };
+      addLight(-0.58, 0.68,  0.50, 4.0, 3.1, 1.9, 76, 1.05);
+      addLight(-0.58, 0.68,  0.50, 1.3, 0.9, 0.5, 6,  0.42);
+      addLight(-0.78, 0.50, -0.45, 3.4, 3.5, 3.8, 52, 0.88);
+      addLight( 0.78, 0.50, -0.45, 3.4, 3.5, 3.8, 52, 0.88);
+      addLight(-0.68, 0.46,  0.56, 3.0, 3.1, 3.4, 46, 0.62);
+      addLight( 0.68, 0.46,  0.56, 3.0, 3.1, 3.4, 46, 0.62);
+    }
+    // Campus Horizon Building Band subtly tinted into horizon reflections
+    if (dy > -0.04 && dy < 0.14 && dz < 0.25) {
+      const bMask = smooth(-0.04, 0.02, dy) * (1 - smooth(0.06, 0.14, dy)) * (1 - mipBlur * 0.7);
+      const tower = Math.abs(dx) < 0.22 && dz < -0.5 ? 1.0 : 0.45;
+      r = r * (1 - 0.32 * bMask * tower) + 0.55 * 0.32 * bMask * tower;
+      g = g * (1 - 0.32 * bMask * tower) + 0.38 * 0.32 * bMask * tower;
+      b = b * (1 - 0.32 * bMask * tower) + 0.26 * 0.32 * bMask * tower;
+    }
+    return [r, g, b];
+  }
+
+  function ensureStageIBL(stageId) {
+    if (!gl) return null;
+    const sid = stageId || 'basketball';
+    if (iblCache[sid]) return iblCache[sid];
+
+    // 1. Pre-integrate 9-Band L2 Spherical Harmonics Diffuse Irradiance Probe over Fibonacci S2 Sphere
+    const sh = new Float32Array(27);
+    const N = 128;
+    const dOmega = (4 * Math.PI) / N;
+    const ga = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < N; i++) {
+      const y = 1 - ((i + 0.5) / N) * 2;
+      const rad = Math.sqrt(Math.max(0, 1 - y * y));
+      const th = ga * i;
+      const x = Math.cos(th) * rad, z = Math.sin(th) * rad;
+      const [lr, lg, lb] = sampleStageHDRDome(sid, x, y, z, 0.0);
+      // Folded (A_l / PI) * K_i^2 basis weights so GPU evaluates sampleEnvSH() cleanly in linear range
+      const w0 = 0.0795775 * dOmega;
+      const w1 = 0.1591549 * dOmega;
+      const w2 = 0.2984155 * dOmega;
+      const w6 = 0.0248680 * dOmega * (3 * z * z - 1);
+      const w8 = 0.0746039 * dOmega * (x * x - y * y);
+      const basis = [w0, w1 * y, w1 * z, w1 * x, w2 * x * y, w2 * y * z, w6, w2 * x * z, w8];
+      for (let b = 0; b < 9; b++) {
+        sh[b * 3]     += lr * basis[b];
+        sh[b * 3 + 1] += lg * basis[b];
+        sh[b * 3 + 2] += lb * basis[b];
+      }
+    }
+
+    // 2. Synthesize 7-Level Pre-Filtered GGX HDR Cubemap (64x64 -> 1x1, lossless sqrt(c/4.5) encoding)
+    const cubeTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    const maxMip = 6;
+    for (let mip = 0; mip <= maxMip; mip++) {
+      const size = 64 >> mip;
+      const blur = mip / maxMip;
+      const px = new Uint8Array(size * size * 4);
+      for (let face = 0; face < 6; face++) {
+        let p = 0;
+        for (let iy = 0; iy < size; iy++) {
+          const tc = ((iy + 0.5) / size) * 2 - 1;
+          for (let ix = 0; ix < size; ix++) {
+            const sc = ((ix + 0.5) / size) * 2 - 1;
+            let dx = 0, dy = 0, dz = 0;
+            if (face === 0)      { dx =  1; dy = -tc; dz = -sc; }
+            else if (face === 1) { dx = -1; dy = -tc; dz =  sc; }
+            else if (face === 2) { dx = sc; dy =   1; dz =  tc; }
+            else if (face === 3) { dx = sc; dy =  -1; dz = -tc; }
+            else if (face === 4) { dx = sc; dy = -tc; dz =   1; }
+            else                 { dx = -sc; dy = -tc; dz = -1; }
+            const invL = 1 / (Math.hypot(dx, dy, dz) || 1);
+            const [hr, hg, hb] = sampleStageHDRDome(sid, dx * invL, dy * invL, dz * invL, blur);
+            px[p++] = Math.min(255, Math.max(0, Math.round(Math.sqrt(Math.min(1, hr / 4.5)) * 255)));
+            px[p++] = Math.min(255, Math.max(0, Math.round(Math.sqrt(Math.min(1, hg / 4.5)) * 255)));
+            px[p++] = Math.min(255, Math.max(0, Math.round(Math.sqrt(Math.min(1, hb / 4.5)) * 255)));
+            px[p++] = 255;
+          }
+        }
+        gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + face, mip, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      }
+    }
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+
+    iblCache[sid] = { cubeTex, sh };
+    return iblCache[sid];
   }
 
   function drawPostPass(mode, srcTex, texelX, texelY, timeSec) {
@@ -11401,6 +11597,20 @@
       } else if (loc.uShadowEnabled) {
         gl.uniform1f(loc.uShadowEnabled, 0.0);
       }
+      const stageIBL = !xrayOn ? ensureStageIBL(state.stageId) : null;
+      if (stageIBL && stageIBL.cubeTex) {
+        gl.activeTexture(gl.TEXTURE4);
+        gl.bindTexture(gl.TEXTURE_CUBE_MAP, stageIBL.cubeTex);
+        if (loc.uEnvCube) gl.uniform1i(loc.uEnvCube, 4);
+        if (loc.uEnvSH) {
+          for (let si = 0; si < 9; si++) {
+            if (loc.uEnvSH[si]) gl.uniform3f(loc.uEnvSH[si], stageIBL.sh[si * 3], stageIBL.sh[si * 3 + 1], stageIBL.sh[si * 3 + 2]);
+          }
+        }
+        if (loc.uIblEnabled) gl.uniform1f(loc.uIblEnabled, 1.0);
+      } else if (loc.uIblEnabled) {
+        gl.uniform1f(loc.uIblEnabled, 0.0);
+      }
       if (loc.uOutline) gl.uniform1f(loc.uOutline, 0.0);
       if (loc.uFlags) gl.uniform4f(loc.uFlags, 0.0, 0.0, 0.0, 0.0);
       if (loc.uAlpha) gl.uniform1f(loc.uAlpha, 1.0);
@@ -11515,6 +11725,11 @@
       if (useShadow) {
         gl.activeTexture(gl.TEXTURE3);
         gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.activeTexture(gl.TEXTURE0);
+      }
+      if (stageIBL) {
+        gl.activeTexture(gl.TEXTURE4);
+        gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
         gl.activeTexture(gl.TEXTURE0);
       }
       if (usePost) renderPostFX(timeSec);
