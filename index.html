@@ -3723,6 +3723,7 @@
         uniform mediump vec4 uImpactWave;
         uniform mediump float uTime;
         uniform mediump float uMirrorPass;
+        uniform mediump float uHdrOut;
         uniform sampler2D uTex;
         varying vec3 vNorm;
         varying vec3 vWorld;
@@ -3746,6 +3747,11 @@
           v += 0.30 * vnoise(p * 2.07 + vec2(13.1, 7.7));
           v += 0.15 * vnoise(p * 4.19 - vec2(5.3, 19.4));
           return v;
+        }
+        vec3 outHDRColor(vec3 hdr) {
+          vec3 p = max(hdr, vec3(0.0));
+          if (uHdrOut < 1.5) return p;
+          return clamp(sqrt(p / (p + vec3(1.0))), 0.0, 0.996);
         }
         void main() {
           if (uMirrorPass > 0.5 && vWorld.y > 0.03) discard;
@@ -3777,7 +3783,15 @@
             return;
           }
           if (uFlags.y > 0.5) {
-            gl_FragColor = vec4(baseCol + uEmissive, uAlpha);
+            float emP = max(uEmissive.r, max(uEmissive.g, uEmissive.b));
+            vec3 unlitHdr = baseCol * 0.92 + uEmissive * (0.95 + 2.60 * smoothstep(0.32, 0.92, emP));
+            if (uHdrOut < 0.5) {
+              vec3 lc = unlitHdr * 0.94;
+              lc = (lc * (2.51 * lc + 0.03)) / (lc * (2.43 * lc + 0.59) + 0.14);
+              gl_FragColor = vec4(clamp(lc, 0.0, 1.0), uAlpha);
+            } else {
+              gl_FragColor = vec4(outHDRColor(unlitHdr), uAlpha);
+            }
             return;
           }
           float nLen = max(length(vNorm), 0.0001);
@@ -3952,7 +3966,7 @@
           vec3 eyeGlint = vec3(1.0, 0.985, 0.95) * eyeSun * 1.65;
 
           vec3 col = baseCol * (direct + ambient + fill + point) * kd
-                   + directSpec + pointSpec + envSpec + sssCol + trans + foliageSSS + clothSSS + hairSpec + sheen + eyeGlint + uEmissive * 0.45;
+                   + directSpec + pointSpec + envSpec + sssCol + trans + foliageSSS + clothSSS + hairSpec + sheen + eyeGlint;
 
           // Subtle realistic rim light on fighters
           if (uCharRim > 0.5) {
@@ -3960,28 +3974,34 @@
             col += mix(vec3(0.55, 0.72, 1.0), vec3(1.0, 0.84, 0.62), 0.42) * rim * 0.26;
           }
 
-          // Balanced ACES filmic tone mapping + clean emissive glow + Volumetric Light-Shaft Fog
-          col *= 0.94;
-          col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
-          float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-          vec3 coolShadow = vec3(0.985, 0.995, 1.02);
-          vec3 warmHigh = vec3(1.015, 1.005, 0.985);
-          col *= mix(coolShadow, warmHigh, smoothstep(0.12, 0.74, luma));
           float emPeak = max(uEmissive.r, max(uEmissive.g, uEmissive.b));
-          float emHot = smoothstep(0.35, 0.95, emPeak);
-          col += uEmissive * (0.28 + 0.62 * emHot);
+          float emHot = smoothstep(0.30, 0.92, emPeak);
+          col += uEmissive * (0.85 + 2.65 * emHot);
           if (uMirrorPass > 0.5) {
             col *= mix(0.86, 0.24, clamp(-vWorld.y * 0.28, 0.0, 1.0));
           }
-          col = clamp(col, 0.0, 1.0);
 
           float d = length(vWorld - uCamPos);
           float hFog = exp(-max(0.0, vWorld.y - 0.15) * 0.28) * 0.62 + 0.38;
           float shaft = 0.80 + 0.38 * fbm2(vec2(vWorld.x * 0.20 + vWorld.y * 0.14 - uTime * 0.035, vWorld.z * 0.16));
           float mie = pow(max(dot(-v, l), 0.0), 4.5);
           float fog = clamp((1.0 - exp(-max(0.0, d - 4.5) * uFogDensity * hFog * shaft)) + mie * 0.08 * smoothstep(4.0, 26.0, d), 0.0, 0.86);
-          vec3 volFogCol = mix(uFogColor, uSunColor * 0.74, mie * 0.55);
-          gl_FragColor = vec4(mix(col, volFogCol, fog), uAlpha);
+          vec3 volFogCol = mix(uFogColor, uSunColor * 0.60, mie * 0.55);
+          col = mix(col, volFogCol, fog);
+
+          if (uHdrOut < 0.5) {
+            // Direct LDR path (GFX SMOOTH / non-post fallback): run balanced ACES + film grade in FS
+            col *= 0.94;
+            col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+            float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+            vec3 coolShadow = vec3(0.985, 0.995, 1.02);
+            vec3 warmHigh = vec3(1.015, 1.005, 0.985);
+            col *= mix(coolShadow, warmHigh, smoothstep(0.12, 0.74, luma));
+            gl_FragColor = vec4(clamp(col, 0.0, 1.0), uAlpha);
+          } else {
+            // True Linear HDR output to FBO (ACES runs AFTER multi-scale HDR Bloom in postFX)
+            gl_FragColor = vec4(outHDRColor(col), uAlpha);
+          }
         }
       `;
       function comp(type, src) {
@@ -4038,6 +4058,7 @@
         uImpactWave: gl.getUniformLocation(prog, 'uImpactWave'),
         uTime: gl.getUniformLocation(prog, 'uTime'),
         uMirrorPass: gl.getUniformLocation(prog, 'uMirrorPass'),
+        uHdrOut: gl.getUniformLocation(prog, 'uHdrOut'),
         uTex: gl.getUniformLocation(prog, 'uTex')
       };
 
@@ -4050,6 +4071,7 @@
       if (loc.uImpactWave) gl.uniform4f(loc.uImpactWave, 0.0, 0.0, 0.0, 1.0);
       if (loc.uTime) gl.uniform1f(loc.uTime, 0.0);
       if (loc.uMirrorPass) gl.uniform1f(loc.uMirrorPass, 0.0);
+      if (loc.uHdrOut) gl.uniform1f(loc.uHdrOut, 0.0);
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.CULL_FACE);
     } else {
@@ -4064,7 +4086,9 @@
   let postProg = null, postLoc = null;
   let sceneFBO = null, sceneTex = null, sceneDepth = null;
   let bloomFBO = [null, null], bloomTex = [null, null];
-  let postW = 0, postH = 0, bloomW = 0, bloomH = 0;
+  let bloomWideFBO = [null, null], bloomWideTex = [null, null];
+  let postW = 0, postH = 0, bloomW = 0, bloomH = 0, wideW = 0, wideH = 0;
+  let hdrMode = 2.0; // 1.0 = OES_texture_half_float linear HDR, 2.0 = Reversible Gamma-Reinhard HDR
   let postQuad = null, postFailed = false;
   // User brightness (MENU slider), 0.6-1.6, persisted. Applied via post exposure
   // when post-FX is on, else via CSS filter so Canvas2D/SMOOTH also respond.
@@ -4113,15 +4137,39 @@
       varying vec2 vUV;
       uniform sampler2D uScene;
       uniform sampler2D uBloom;
+      uniform sampler2D uBloomWide;
       uniform vec2 uTexel;
       uniform float uTime;
       uniform float uBloomStrength;
+      uniform float uBloomThresh;
+      uniform float uHdrMode;
       uniform float uMode;
       uniform float uExposure;
       uniform vec3 uGrade;
 
       float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      vec3 decodeHDR(vec3 c) {
+        if (uHdrMode < 1.5) return max(c, vec3(0.0));
+        vec3 s = c * c;
+        return s / max(vec3(1.0) - s, vec3(0.012));
+      }
+      vec3 encodeHDR(vec3 h) {
+        vec3 p = max(h, vec3(0.0));
+        if (uHdrMode < 1.5) return p;
+        return clamp(sqrt(p / (p + vec3(1.0))), 0.0, 0.996);
+      }
+      vec3 sampleBloomTap(vec2 uv) {
+        vec3 h = decodeHDR(texture2D(uScene, uv).rgb);
+        float br = max(h.r, max(h.g, h.b));
+        float knee = 0.34;
+        float rq = clamp(br - (uBloomThresh - knee), 0.0, 2.0 * knee);
+        rq = (rq * rq) / (4.0 * knee + 0.0001);
+        float w = max(rq, br - uBloomThresh) / max(br, 0.0001);
+        vec3 bloomVal = h * w;
+        // Karis luma suppression avoids single-pixel specular aliasing fireflies
+        return bloomVal / (1.0 + luma(bloomVal) * 0.25);
+      }
 
       vec3 fxaa(vec2 uv, vec2 texel) {
         vec3 rgbM  = texture2D(uScene, uv).rgb;
@@ -4152,48 +4200,56 @@
 
       void main() {
         if (uMode < 0.5) {
-          vec2 h = uTexel * 0.5;
-          vec3 c = (texture2D(uScene, vUV + vec2(-h.x, -h.y)).rgb +
-                    texture2D(uScene, vUV + vec2( h.x, -h.y)).rgb +
-                    texture2D(uScene, vUV + vec2(-h.x,  h.y)).rgb +
-                    texture2D(uScene, vUV + vec2( h.x,  h.y)).rgb) * 0.25;
-          float peak = max(c.r, max(c.g, c.b));
-          float br = smoothstep(0.74, 0.98, peak) * 0.72 + smoothstep(0.78, 0.99, luma(c)) * 0.18;
-          gl_FragColor = vec4(c * clamp(br, 0.0, 0.95), 1.0);
+          vec2 h = uTexel * 0.65;
+          vec3 hdr = (sampleBloomTap(vUV + vec2(-h.x, -h.y)) +
+                      sampleBloomTap(vUV + vec2( h.x, -h.y)) +
+                      sampleBloomTap(vUV + vec2(-h.x,  h.y)) +
+                      sampleBloomTap(vUV + vec2( h.x,  h.y))) * 0.25;
+          gl_FragColor = vec4(encodeHDR(hdr), 1.0);
           return;
         }
         if (uMode < 1.5) {
           vec2 d = vec2(uTexel.x, 0.0);
-          vec3 c = texture2D(uScene, vUV).rgb * 0.227027;
-          c += (texture2D(uScene, vUV + d * 1.3846).rgb + texture2D(uScene, vUV - d * 1.3846).rgb) * 0.316216;
-          c += (texture2D(uScene, vUV + d * 3.2308).rgb + texture2D(uScene, vUV - d * 3.2308).rgb) * 0.070270;
-          gl_FragColor = vec4(c, 1.0);
+          vec3 c = decodeHDR(texture2D(uScene, vUV).rgb) * 0.227027;
+          c += (decodeHDR(texture2D(uScene, vUV + d * 1.3846).rgb) + decodeHDR(texture2D(uScene, vUV - d * 1.3846).rgb)) * 0.316216;
+          c += (decodeHDR(texture2D(uScene, vUV + d * 3.2308).rgb) + decodeHDR(texture2D(uScene, vUV - d * 3.2308).rgb)) * 0.070270;
+          gl_FragColor = vec4(encodeHDR(c), 1.0);
           return;
         }
         if (uMode < 2.5) {
           vec2 d = vec2(0.0, uTexel.y);
-          vec3 c = texture2D(uScene, vUV).rgb * 0.227027;
-          c += (texture2D(uScene, vUV + d * 1.3846).rgb + texture2D(uScene, vUV - d * 1.3846).rgb) * 0.316216;
-          c += (texture2D(uScene, vUV + d * 3.2308).rgb + texture2D(uScene, vUV - d * 3.2308).rgb) * 0.070270;
-          gl_FragColor = vec4(c, 1.0);
+          vec3 c = decodeHDR(texture2D(uScene, vUV).rgb) * 0.227027;
+          c += (decodeHDR(texture2D(uScene, vUV + d * 1.3846).rgb) + decodeHDR(texture2D(uScene, vUV - d * 1.3846).rgb)) * 0.316216;
+          c += (decodeHDR(texture2D(uScene, vUV + d * 3.2308).rgb) + decodeHDR(texture2D(uScene, vUV - d * 3.2308).rgb)) * 0.070270;
+          gl_FragColor = vec4(encodeHDR(c), 1.0);
+          return;
+        }
+        if (uMode > 3.5) {
+          vec2 d = uTexel * 0.75;
+          vec3 c = (decodeHDR(texture2D(uScene, vUV + vec2(-d.x, -d.y)).rgb) +
+                    decodeHDR(texture2D(uScene, vUV + vec2( d.x, -d.y)).rgb) +
+                    decodeHDR(texture2D(uScene, vUV + vec2(-d.x,  d.y)).rgb) +
+                    decodeHDR(texture2D(uScene, vUV + vec2( d.x,  d.y)).rgb)) * 0.25;
+          gl_FragColor = vec4(encodeHDR(c), 1.0);
           return;
         }
 
-        vec3 col = fxaa(vUV, uTexel);
+        vec3 rawCol = fxaa(vUV, uTexel);
         vec2 caQ = vUV - 0.5;
         float caAmt = dot(caQ, caQ) * 0.005;
-        col.r = mix(col.r, texture2D(uScene, vUV + caQ * caAmt).r, 0.5);
-        col.b = mix(col.b, texture2D(uScene, vUV - caQ * caAmt).b, 0.5);
-        vec3 bloom = texture2D(uBloom, vUV).rgb;
-        col += bloom * uBloomStrength;
+        rawCol.r = mix(rawCol.r, texture2D(uScene, vUV + caQ * caAmt).r, 0.5);
+        rawCol.b = mix(rawCol.b, texture2D(uScene, vUV - caQ * caAmt).b, 0.5);
+        vec3 linScene = decodeHDR(rawCol);
+        vec3 bloomTight = decodeHDR(texture2D(uBloom, vUV).rgb);
+        vec3 bloomWide = decodeHDR(texture2D(uBloomWide, vUV).rgb);
+        vec3 col = linScene + (bloomTight * 0.58 + bloomWide * 0.74) * uBloomStrength;
 
-        col *= uExposure;
+        col *= uExposure * 0.94;
+        col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
         col *= vec3(1.0 + uGrade.x, 1.0, 1.0 - uGrade.x);
         float l = luma(col);
         col = mix(vec3(l), col, uGrade.y);
-        col = col / (col * 0.10 + 0.92);
-        col = pow(max(col, vec3(0.0)), vec3(0.97));
-        float shadows = 1.0 - smoothstep(0.10, 0.68, l);
+        float shadows = 1.0 - smoothstep(0.10, 0.70, l);
         col *= mix(vec3(0.985, 0.995, 1.02), vec3(1.02, 1.005, 0.985), 1.0 - shadows);
 
         vec2 q = vUV - 0.5;
@@ -4223,9 +4279,12 @@
       aUV: gl.getAttribLocation(p, 'aUV'),
       uScene: gl.getUniformLocation(p, 'uScene'),
       uBloom: gl.getUniformLocation(p, 'uBloom'),
+      uBloomWide: gl.getUniformLocation(p, 'uBloomWide'),
       uTexel: gl.getUniformLocation(p, 'uTexel'),
       uTime: gl.getUniformLocation(p, 'uTime'),
       uBloomStrength: gl.getUniformLocation(p, 'uBloomStrength'),
+      uBloomThresh: gl.getUniformLocation(p, 'uBloomThresh'),
+      uHdrMode: gl.getUniformLocation(p, 'uHdrMode'),
       uMode: gl.getUniformLocation(p, 'uMode'),
       uExposure: gl.getUniformLocation(p, 'uExposure'),
       uGrade: gl.getUniformLocation(p, 'uGrade')
@@ -4241,10 +4300,10 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
   }
 
-  function makePostTex(w, h) {
+  function makePostTex(w, h, pxType) {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, pxType || gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -4259,25 +4318,24 @@
     for (let i = 0; i < 2; i++) {
       if (bloomFBO[i]) gl.deleteFramebuffer(bloomFBO[i]);
       if (bloomTex[i]) gl.deleteTexture(bloomTex[i]);
+      if (bloomWideFBO[i]) gl.deleteFramebuffer(bloomWideFBO[i]);
+      if (bloomWideTex[i]) gl.deleteTexture(bloomWideTex[i]);
     }
     sceneFBO = sceneTex = sceneDepth = null;
     bloomFBO = [null, null]; bloomTex = [null, null];
-    postW = postH = bloomW = bloomH = 0;
+    bloomWideFBO = [null, null]; bloomWideTex = [null, null];
+    postW = postH = bloomW = bloomH = wideW = wideH = 0;
   }
 
-  function ensurePostTargets() {
-    if (!gl || postFailed) return false;
-    if (!postProg) initPostFX();
-    if (!postProg) return false;
-    const W = canvas.width | 0, H = canvas.height | 0;
-    if (W < 2 || H < 2) return false;
-    if (W === postW && H === postH && sceneFBO && bloomFBO[0]) return true;
+  function allocPostTargetsWithType(W, H, pxType) {
     destroyPostTargets();
     postW = W; postH = H;
     bloomW = Math.max(1, W >> 2);
     bloomH = Math.max(1, H >> 2);
+    wideW = Math.max(1, W >> 3);
+    wideH = Math.max(1, H >> 3);
 
-    sceneTex = makePostTex(W, H);
+    sceneTex = makePostTex(W, H, pxType);
     sceneFBO = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
@@ -4288,18 +4346,51 @@
 
     let ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     for (let i = 0; i < 2 && ok; i++) {
-      bloomTex[i] = makePostTex(bloomW, bloomH);
+      bloomTex[i] = makePostTex(bloomW, bloomH, pxType);
       bloomFBO[i] = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO[i]);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, bloomTex[i], 0);
       ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     }
+    for (let i = 0; i < 2 && ok; i++) {
+      bloomWideTex[i] = makePostTex(wideW, wideH, pxType);
+      bloomWideFBO[i] = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, bloomWideFBO[i]);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, bloomWideTex[i], 0);
+      ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindRenderbuffer(gl.RENDERBUFFER, null);
     gl.bindTexture(gl.TEXTURE_2D, null);
+    return ok;
+  }
+
+  function ensurePostTargets() {
+    if (!gl || postFailed) return false;
+    if (!postProg) initPostFX();
+    if (!postProg) return false;
+    const W = canvas.width | 0, H = canvas.height | 0;
+    if (W < 2 || H < 2) return false;
+    if (W === postW && H === postH && sceneFBO && bloomFBO[0] && bloomWideFBO[0]) return true;
+
+    let ok = false;
+    try {
+      const extHF = gl.getExtension('OES_texture_half_float');
+      const extHFLin = gl.getExtension('OES_texture_half_float_linear');
+      if (extHF && extHFLin && extHF.HALF_FLOAT_OES) {
+        ok = allocPostTargetsWithType(W, H, extHF.HALF_FLOAT_OES);
+        if (ok) hdrMode = 1.0;
+      }
+    } catch (_) { ok = false; }
+
+    if (!ok) {
+      ok = allocPostTargetsWithType(W, H, gl.UNSIGNED_BYTE);
+      if (ok) hdrMode = 2.0;
+    }
     if (!ok) {
       console.warn('Post FBO incomplete, using direct render');
       destroyPostTargets();
+      hdrMode = 0.0;
       postFailed = true;
       return false;
     }
@@ -4319,14 +4410,19 @@
     gl.bindTexture(gl.TEXTURE_2D, srcTex);
     gl.uniform1i(postLoc.uScene, 0);
     gl.activeTexture(gl.TEXTURE1);
-    // Avoid sampling the texture that is currently attached to the render target
-    // (bright/horizontal/vertical passes never read the bloom input).
-    gl.bindTexture(gl.TEXTURE_2D, mode > 2.5 ? bloomTex[0] : sceneTex);
+    gl.bindTexture(gl.TEXTURE_2D, Math.abs(mode - 3.0) < 0.25 ? bloomTex[0] : sceneTex);
     gl.uniform1i(postLoc.uBloom, 1);
+    if (postLoc.uBloomWide) {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, Math.abs(mode - 3.0) < 0.25 ? bloomWideTex[0] : sceneTex);
+      gl.uniform1i(postLoc.uBloomWide, 2);
+    }
     gl.uniform2f(postLoc.uTexel, texelX, texelY);
     gl.uniform1f(postLoc.uTime, timeSec || 0);
-    const dynamicBloom = (state.impactFlash || state.rageCutscene > 0 || (f1 && f1.rage) || (f2 && f2.rage)) ? 0.48 : 0.28;
+    const dynamicBloom = (state.impactFlash || state.rageCutscene > 0 || (f1 && f1.rage) || (f2 && f2.rage)) ? 0.54 : 0.34;
     gl.uniform1f(postLoc.uBloomStrength, dynamicBloom);
+    if (postLoc.uBloomThresh) gl.uniform1f(postLoc.uBloomThresh, 0.98);
+    if (postLoc.uHdrMode) gl.uniform1f(postLoc.uHdrMode, hdrMode);
     let _grade = [0.015, 1.03, 0.98];
     try {
       const _env = STAGE_ENV[state.stageId];
@@ -4346,27 +4442,43 @@
     gl.disable(gl.CULL_FACE);
     gl.depthMask(false);
 
+    // 1. Karis-Weighted HDR Prefilter (1/4 res)
     gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO[0]);
     gl.viewport(0, 0, bloomW, bloomH);
     drawPostPass(0, sceneTex, 1 / postW, 1 / postH, timeSec);
 
+    // 2. Tight Bloom Blur Pyramid (1/4 res)
     gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO[1]);
     gl.viewport(0, 0, bloomW, bloomH);
     drawPostPass(1, bloomTex[0], 1 / bloomW, 1 / bloomH, timeSec);
-
     gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO[0]);
     gl.viewport(0, 0, bloomW, bloomH);
     drawPostPass(2, bloomTex[1], 1 / bloomW, 1 / bloomH, timeSec);
 
+    // 3. Downsample & Wide Optical Bloom Pyramid (1/8 res)
+    if (bloomWideFBO[0] && bloomWideFBO[1]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, bloomWideFBO[0]);
+      gl.viewport(0, 0, wideW, wideH);
+      drawPostPass(4, bloomTex[0], 1 / bloomW, 1 / bloomH, timeSec);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, bloomWideFBO[1]);
+      gl.viewport(0, 0, wideW, wideH);
+      drawPostPass(1, bloomWideTex[0], 1 / wideW, 1 / wideH, timeSec);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, bloomWideFBO[0]);
+      gl.viewport(0, 0, wideW, wideH);
+      drawPostPass(2, bloomWideTex[1], 1 / wideW, 1 / wideH, timeSec);
+    }
+
+    // 4. Composite Linear HDR + Tight/Wide Bloom -> ACES Filmic Tone Map -> Display
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     drawPostPass(3, sceneTex, 1 / canvas.width, 1 / canvas.height, timeSec);
 
-    gl.activeTexture(gl.TEXTURE0);
+    gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     gl.depthMask(true);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
@@ -8990,6 +9102,7 @@
     `;
     const fs = `
       precision mediump float;
+      uniform mediump float uHdrOut;
       varying vec3 vColor;
       varying float vAlpha;
       void main() {
@@ -8997,7 +9110,9 @@
         float d = length(pc) * 2.0;
         float a = smoothstep(1.0, 0.08, d) * vAlpha;
         if (a < 0.008) discard;
-        gl_FragColor = vec4(vColor, a);
+        vec3 c = max(vColor, vec3(0.0));
+        if (uHdrOut > 1.5) c = clamp(sqrt(c / (c + vec3(1.0))), 0.0, 0.996);
+        gl_FragColor = vec4(c, a);
       }
     `;
     const vsObj = fxPointShader(gl.VERTEX_SHADER, vs);
@@ -9023,7 +9138,8 @@
       aColor: gl.getAttribLocation(p, 'aColor'),
       aAlpha: gl.getAttribLocation(p, 'aAlpha'),
       uVP: gl.getUniformLocation(p, 'uVP'),
-      uProjScale: gl.getUniformLocation(p, 'uProjScale')
+      uProjScale: gl.getUniformLocation(p, 'uProjScale'),
+      uHdrOut: gl.getUniformLocation(p, 'uHdrOut')
     };
     fxPointBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, fxPointBuffer);
@@ -9177,6 +9293,7 @@
     gl.vertexAttribPointer(fxPointLoc.aAlpha, 1, gl.FLOAT, false, stride, 28);
     gl.uniformMatrix4fv(fxPointLoc.uVP, false, vpMat);
     gl.uniform1f(fxPointLoc.uProjScale, canvas.height * 1.12);
+    if (fxPointLoc.uHdrOut) gl.uniform1f(fxPointLoc.uHdrOut, (gfxUltra && sceneFBO && !postFailed) ? hdrMode : 0.0);
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -9243,6 +9360,7 @@
     const ifs = `
       precision mediump float;
       uniform mediump float uTime;
+      uniform mediump float uHdrOut;
       uniform vec3 uLightDir;
       uniform vec3 uSunColor;
       uniform vec3 uFogColor;
@@ -9260,8 +9378,8 @@
         if (vMode > 1.5) {
           float petalMask = 1.0 - smoothstep(0.18, 0.48, length(vUV - vec2(0.5)));
           if (petalMask < 0.08) discard;
-          vec3 petalCol = vMode > 2.5 ? vec3(1.0, 0.85, 0.25) : vec3(0.98, 0.56, 0.76);
-          col = petalCol * (0.95 + 0.35 * sin(uTime * 3.0 + vTint * 6.0));
+          vec3 petalCol = vMode > 2.5 ? vec3(2.35, 1.70, 0.45) : vec3(0.92, 0.52, 0.72);
+          col = petalCol * (0.95 + 0.30 * sin(uTime * 3.0 + vTint * 6.0));
         } else {
           vec4 tx = texture2D(uTex, vUV);
           if (tx.a < 0.36) discard;
@@ -9272,7 +9390,17 @@
         }
         float d = length(vWorld - uCamPos);
         float fog = clamp(1.0 - exp(-max(0.0, d - 5.0) * uFogDensity), 0.0, 0.82);
-        gl_FragColor = vec4(mix(clamp(col, 0.0, 1.0), uFogColor, fog), 1.0);
+        vec3 outC = mix(col, uFogColor, fog);
+        if (uHdrOut < 0.5) {
+          vec3 tc = outC * 0.94;
+          tc = (tc * (2.51 * tc + 0.03)) / (tc * (2.43 * tc + 0.59) + 0.14);
+          gl_FragColor = vec4(clamp(tc, 0.0, 1.0), 1.0);
+        } else if (uHdrOut < 1.5) {
+          gl_FragColor = vec4(max(outC, vec3(0.0)), 1.0);
+        } else {
+          vec3 p = max(outC, vec3(0.0));
+          gl_FragColor = vec4(clamp(sqrt(p / (p + vec3(1.0))), 0.0, 0.996), 1.0);
+        }
       }
     `;
     const compI = (type, src) => {
@@ -9301,6 +9429,7 @@
       aInstMeta: gl.getAttribLocation(p, 'aInstMeta'),
       uVP: gl.getUniformLocation(p, 'uVP'),
       uTime: gl.getUniformLocation(p, 'uTime'),
+      uHdrOut: gl.getUniformLocation(p, 'uHdrOut'),
       uLightDir: gl.getUniformLocation(p, 'uLightDir'),
       uSunColor: gl.getUniformLocation(p, 'uSunColor'),
       uFogColor: gl.getUniformLocation(p, 'uFogColor'),
@@ -9354,6 +9483,7 @@
       gl.disable(gl.CULL_FACE);
       gl.uniformMatrix4fv(instLoc.uVP, false, vpMat);
       gl.uniform1f(instLoc.uTime, wt);
+      if (instLoc.uHdrOut) gl.uniform1f(instLoc.uHdrOut, (gfxUltra && sceneFBO && !postFailed) ? hdrMode : 0.0);
       gl.uniform3f(instLoc.uLightDir, env.light[0], env.light[1], env.light[2]);
       const sc = env.sunCol || [1.3, 1.2, 1.0];
       gl.uniform3f(instLoc.uSunColor, sc[0], sc[1], sc[2]);
@@ -10869,6 +10999,7 @@
       if (loc.uSpec) gl.uniform1f(loc.uSpec, 0.12);
       if (loc.uTime) gl.uniform1f(loc.uTime, (timeSec || 0) % 628.3185);
       if (loc.uMirrorPass) gl.uniform1f(loc.uMirrorPass, 0.0);
+      if (loc.uHdrOut) gl.uniform1f(loc.uHdrOut, usePost ? hdrMode : 0.0);
 
       if (loc.uLightDir) gl.uniform3f(loc.uLightDir, env.light[0], env.light[1], env.light[2]);
       if (loc.uSunColor) {
